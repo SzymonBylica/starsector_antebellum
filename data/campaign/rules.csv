@@ -50,6 +50,19 @@ $menuState == main
 AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum: Second AI War tools,
 ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,,,Handles every ante_dbg_* option.
 ,,,,,,
-# New game: Galatia tutorial does not fit Antebellum's c178 Sector.,,,,,,
-ante_ngcTutorial,NGCTutorialOptions,AnteNGCCMD isAntebellum score:1000,"SetEnabled ngcTutorial false
-SetEnabled ngcSkip true","Antebellum starts in the wider Sector (cycle 178), not the Galatia tutorial scenario.",1:ngcSkip:Continue without tutorial,
+# New game: Galatia tutorial does not fit Antebellum's c178 Sector. Intercepts replace vanilla FireAll so option orders stay 0..n without gaps.,,,,,,
+ante_ngcOccupations,FireAllIntercept,"$fireAllTrigger == AddNewGameChoices
+AnteNGCCMD isAntebellum
+!$extendedMode
+!$nex_legacyStart score:1000",AnteNGCCMD occupationTooltips,Your most recent occupation was as...,"0:ngcWolf:A bounty hunter, commanding a Wolf-class frigate
+1:ngcWayfarer:A scavenger, commanding a Wayfarer-class combat freighter
+2:ngcExplorer:An explorer, leading a salvage expedition from aboard an Apogee-class cruiser (faster start)
+3:ngcMerc:A mercenary, leading a small force from aboard a Hammerhead-class destroyer (faster start)
+4:ngcRandom:A freelancer, doing whatever jobs you've been able to find (randomized start)",
+ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOptions
+AnteNGCCMD isAntebellum score:1000",,"Antebellum starts in the wider Sector (cycle 178), not the Galatia Academy tutorial.",0:ante_ngcSkip:Continue without tutorial,
+ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
+NGCAddCharacterPoints 1
+NGCSetStartingLocation Corvus -2500 3000
+NGCAddStandardStartingScript
+NGCDone",,,
