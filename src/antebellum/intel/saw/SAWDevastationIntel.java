@@ -17,7 +17,7 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation: 0 to 500 in five levels.
- * Stages only post intel updates and set a global memory value for now; map changes will hang off notifyStageReached().
+ * Map effects at configured devastation thresholds run from {@link #setProgress(int)} via {@link SAWMapEffects}.
  */
 public class SAWDevastationIntel extends BaseEventIntel {
 
@@ -79,12 +79,17 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	}
 
 	@Override
+	public void setProgress(int progress) {
+		int before = getProgress();
+		super.setProgress(progress);
+		SAWMapEffects.applyThresholds(before, getProgress());
+	}
+
+	@Override
 	protected void notifyStageReached(EventStageData stage) {
 		int level = ((Stage) stage.id).ordinal();
 		int prev = (int) Global.getSector().getMemoryWithoutUpdate().getFloat(MEM_LEVEL);
 		if (level > prev) Global.getSector().getMemoryWithoutUpdate().set(MEM_LEVEL, level);
-		// Planned (Second AI War design): thresholds before LEVEL_1 flip Garnir/Donn to pirates;
-		// LEVEL_1 (~100) razes Hanan Pacha; further stages change faction/destruction on other worlds.
 	}
 
 	@Override
