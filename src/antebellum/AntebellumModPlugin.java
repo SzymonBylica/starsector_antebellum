@@ -1,0 +1,31 @@
+package antebellum;
+
+import org.apache.log4j.Logger;
+
+import com.fs.starfarer.api.BaseModPlugin;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.SectorAPI;
+
+import antebellum.world.AnteFactions;
+import antebellum.world.C178Sector;
+
+public class AntebellumModPlugin extends BaseModPlugin {
+
+	public static Logger log = Global.getLogger(AntebellumModPlugin.class);
+
+	@Override
+	public void onNewGame() {
+		SectorAPI sector = Global.getSector();
+		C178Sector.apply(sector);
+		AnteFactions.apply(sector);
+		sector.getMemoryWithoutUpdate().set(AnteIds.MEM_C178_START, true);
+		log.info("Antebellum: applied the c" + AnteIds.START_CYCLE + " sector changes");
+	}
+
+	@Override
+	public void onGameLoad(boolean newGame) {
+		if (!newGame && !Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
+			log.warn("Antebellum: this save was not started with Antebellum enabled; the c178 map changes only apply to new games");
+		}
+	}
+}
