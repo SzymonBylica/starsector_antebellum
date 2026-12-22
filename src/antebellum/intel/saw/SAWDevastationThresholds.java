@@ -12,6 +12,12 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int PLAYTEST_GARNIR_PIRATE_FLIP = 100;
 
+	/**
+	 * Playtest only: planet-killer on Hanan Pacha and decivilize Killa (vanilla end states).
+	 * Not the canonical design threshold.
+	 */
+	public static final int PLAYTEST_HANAN_PACHA_PLANETKILLER = 200;
+
 	private SAWDevastationThresholds() {
 	}
 }

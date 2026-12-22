@@ -61,6 +61,10 @@ AnteNGCCMD isAntebellum
 4:ngcRandom:A freelancer, doing whatever jobs you've been able to find (randomized start)",
 ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOptions
 AnteNGCCMD isAntebellum score:1000",,"Antebellum starts in the wider Sector (cycle 178), not the Galatia Academy tutorial.",0:ante_ngcSkip:Continue without tutorial,
+# Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
+ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"HideVisual
+PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
+,,,,,,
 ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
 NGCAddCharacterPoints 1
 NGCSetStartingLocation Corvus -2500 3000

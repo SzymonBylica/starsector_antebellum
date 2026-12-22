@@ -25,6 +25,10 @@ public class SAWMapEffects {
 				&& progressAfter >= SAWDevastationThresholds.PLAYTEST_GARNIR_PIRATE_FLIP) {
 			applyPlaytestGarnirPirateFlip();
 		}
+		if (progressBefore < SAWDevastationThresholds.PLAYTEST_HANAN_PACHA_PLANETKILLER
+				&& progressAfter >= SAWDevastationThresholds.PLAYTEST_HANAN_PACHA_PLANETKILLER) {
+			SAWYmaWarEffects.applyPlaytestHananPachaPlanetKiller();
+		}
 	}
 
 	public static void applyPlaytestGarnirPirateFlip() {
