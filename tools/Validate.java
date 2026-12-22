@@ -320,7 +320,7 @@ public class Validate {
 
 	static Set<String> vanillaEntityIds() throws IOException {
 		Set<String> ids = new HashSet<>();
-		Pattern lit = Pattern.compile("\"([a-z0-9_]+)\"");
+		Pattern lit = Pattern.compile("\"([a-zA-Z0-9_]+)\"");
 		try (Stream<Path> s = Files.walk(core.resolve("data/scripts/world"))) {
 			for (Path p : (Iterable<Path>) s.filter(x -> x.toString().endsWith(".java"))::iterator) {
 				Matcher m = lit.matcher(read(p));
