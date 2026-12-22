@@ -83,6 +83,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		int level = ((Stage) stage.id).ordinal();
 		int prev = (int) Global.getSector().getMemoryWithoutUpdate().getFloat(MEM_LEVEL);
 		if (level > prev) Global.getSector().getMemoryWithoutUpdate().set(MEM_LEVEL, level);
+		// Planned (Second AI War design): thresholds before LEVEL_1 flip Garnir/Donn to pirates;
+		// LEVEL_1 (~100) razes Hanan Pacha; further stages change faction/destruction on other worlds.
 	}
 
 	@Override

@@ -12,5 +12,7 @@
 		"data/campaign/econ/algebbar.json",
 		"data/campaign/econ/kumarikandam.json",
 		"data/campaign/econ/askonia.json",
+		"data/campaign/econ/corvus.json",
+		"data/campaign/econ/hybrasil.json",
 	],
 }
