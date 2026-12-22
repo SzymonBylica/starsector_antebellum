@@ -1,2 +1,45 @@
-# Starsector Antebellum
-Prequel for starsector - new start date and new alternate history possibilities!
+# Starsector: Antebellum
+
+Prequel for Starsector - new start date and new alternate history possibilities!
+
+A new game starts in **cycle 178**, years before the Second AI War. This is a proof of concept:
+
+- **The c178 map.** In Yma, Hanan Pacha is a living garden world and Killa a domed mining city (both independent), and Qaras is a Hegemony world with a patrol HQ. Epiphany has an independent civilian government, and Kanni is an independent corporate concession guarded by underpaid mercenaries. These worlds get new descriptions, and the objectives in Yma, Al Gebbar and Kumari Kandam change owner to match. Askonia is a placeholder: the **Chartery of Opis** owns its markets instead of the Sindrian Diktat.
+- **Second AI War event templates.** Two event intels modeled on vanilla's civil war: a **balance** meter (Hegemony vs Tri-Tachyon, with desperation and victory stages) and a **devastation** meter (five levels, like vanilla's). For now they only move and post intel updates; nothing in the Sector reacts to them yet. Neither starts on its own; use the debug tools.
+- **Debug tools** to start and end the war event and to push either meter, from a market dialog or from the console.
+
+## Install
+
+1. Starsector **0.98.5a-RC10**. Put this folder in `Starsector/mods/` (cloning the repository there works) and enable *Starsector: Antebellum* in the launcher.
+2. **Start a new game.** The map changes are made when a game is created, so existing saves are not converted.
+3. Optional, for the console commands: [LazyLib](https://fractalsoftworks.com/forum/index.php?topic=5444.0) **3.0** and [Console Commands](https://fractalsoftworks.com/forum/index.php?topic=4106.0) **4.0.9** (Console Commands needs LazyLib). Both are built for 0.98a-RC5 and are the newest releases; the launcher may flag the version difference, but they work on 0.98.5a. Antebellum does not require them.
+
+## Debug tools
+
+**Market menu:** every market dialog shows *[Debug] Antebellum: Second AI War tools* while `"antebellum_debugMenu": true` is set in `data/config/settings.json` (or when the game runs in dev mode). Set it to `false` to hide the option.
+
+**Console** (campaign only):
+
+| Command | Effect |
+|---|---|
+| `AnteWarStart` | Starts the event (both intels appear under the Story tab) |
+| `AnteWarEnd` | Ends the event without a winner |
+| `AnteWarStatus` | Prints both meters and their monthly change |
+| `AnteWarBalance <n>` | Moves the balance: positive toward a Hegemony victory, negative toward Tri-Tachyon |
+| `AnteWarDevastation <n>` | Adds devastation (a negative value removes it) |
+
+The balance runs from 0 (Tri-Tachyon wins) to 200 (Hegemony wins) and starts at 100; at 40 the Hegemony is desperate and at 160 Tri-Tachyon is. A win ends both intels. Devastation runs from 0 to 500 with a new level every 100. Both meters drift each month by placeholder amounts.
+
+## Building
+
+```powershell
+.\build.ps1                 # compile jars/antebellum.jar, then validate
+.\build.ps1 -SkipValidate
+```
+
+The script uses the JDK bundled with Starsector and assumes the mod sits in `<game>/mods/`; otherwise pass `-GameDir` (or set `STARSECTOR_DIR`). Java sources are in `src/`. The validator (`tools/Validate.java`) checks the data files against the game's own data (ids, sprites, rule commands, options, econ files) and scans the jar for APIs the game's script sandbox forbids. The built jar is committed so the mod runs straight from a clone; rebuild and commit it with any change to `src/`.
+
+## Known issues
+
+- Story content still assumes the vanilla c206 setting. The Diktat questline and Andrada's people still exist, now on Chartery of Opis worlds; K-O Jove still appears on Qaras; Luddic pilgrims call Killa a ruin; and inside the Killa ossuary the vanilla Pilgrim's Path text still plays.
+- The Chartery of Opis is a placeholder faction that borrows Tri-Tachyon's logo and crest.
