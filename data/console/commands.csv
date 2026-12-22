@@ -4,3 +4,5 @@ AnteWarEnd,antebellum.console.AnteWarEnd,"antebellum,campaign",antewarend,"Ends 
 AnteWarStatus,antebellum.console.AnteWarStatus,"antebellum,campaign",antewarstatus,"Shows the Second AI War balance and devastation meters."
 AnteWarBalance,antebellum.console.AnteWarBalance,"antebellum,campaign",antewarbalance <points>,"Moves the Second AI War balance meter. Positive points favor the Hegemony, negative favor Tri-Tachyon. 0 = Tri-Tachyon victory, 200 = Hegemony victory, starts at 100."
 AnteWarDevastation,antebellum.console.AnteWarDevastation,"antebellum,campaign",antewardevastation <points>,"Adds devastation to the Second AI War (negative removes it). Levels at 100/200/300/400, ruin at 500."
+AnteCredits,antebellum.console.AnteCredits,"antebellum,campaign",antecredits [amount],"Adds credits to the player fleet (default 1,000,000)."
+AnteDiplo,antebellum.console.AnteDiplo,"antebellum,campaign",antediplo <friendly|hostile|normal>,"Sets player standing with every faction for debug, or restores a one-time snapshot on normal."

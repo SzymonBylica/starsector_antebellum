@@ -1,7 +1,7 @@
 {
 	id:"chartery_of_opis",
-	# placeholder faction: amber colors, Tri-Tachyon-style logo until real art exists
-	"color":[255,176,40,255],
+	# placeholder faction: deep corporate blue on the map (canon is silent on colours); logo still borrowed from TT
+	"color":[48,95,175,255],
 	"displayName":"Chartery of Opis",
 	"displayNameWithArticle":"the Chartery of Opis",
 	"displayNameLong":"Chartery of Opis",

@@ -49,3 +49,7 @@ ante_debugMenuOption,PopulateOptions,"$hasMarket
 $menuState == main
 AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum: Second AI War tools,
 ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,,,Handles every ante_dbg_* option.
+,,,,,,
+# New game: Galatia tutorial does not fit Antebellum's c178 Sector.,,,,,,
+ante_ngcTutorial,NGCTutorialOptions,AnteNGCCMD isAntebellum score:1000,"SetEnabled ngcTutorial false
+SetEnabled ngcSkip true","Antebellum starts in the wider Sector (cycle 178), not the Galatia tutorial scenario.",1:ngcSkip:Continue without tutorial,

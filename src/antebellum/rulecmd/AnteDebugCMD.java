@@ -17,6 +17,8 @@ import com.fs.starfarer.api.util.Misc;
 import com.fs.starfarer.api.util.Misc.Token;
 
 import antebellum.AnteIds;
+import antebellum.debug.AnteDebugUtils;
+import antebellum.debug.AnteDebugUtils.DiploMode;
 import antebellum.intel.saw.SecondAIWar;
 
 /**
@@ -35,6 +37,10 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 	public static final String END = PREFIX + "end";
 	public static final String BALANCE = PREFIX + "balance_";
 	public static final String DEVASTATION = PREFIX + "devastation_";
+	public static final String CREDITS = PREFIX + "credits";
+	public static final String DIPLO_FRIENDLY = PREFIX + "diplo_friendly";
+	public static final String DIPLO_HOSTILE = PREFIX + "diplo_hostile";
+	public static final String DIPLO_NORMAL = PREFIX + "diplo_normal";
 
 	protected static final int[] BALANCE_STEPS = {10, 50, -10, -50};
 	protected static final int[] DEVASTATION_STEPS = {25, 100, -25, -100};
@@ -69,6 +75,11 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 			return;
 		}
 
+		if (OPEN.equals(option)) {
+			showMenu(dialog);
+			return;
+		}
+
 		if (START.equals(option)) {
 			SecondAIWar.start(text);
 		} else if (END.equals(option)) {
@@ -78,6 +89,14 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 			SecondAIWar.addBalance(parseAmount(option, BALANCE), dialog);
 		} else if (option.startsWith(DEVASTATION)) {
 			SecondAIWar.addDevastation(parseAmount(option, DEVASTATION), dialog);
+		} else if (CREDITS.equals(option)) {
+			AnteDebugUtils.addCredits(AnteDebugUtils.DEFAULT_CREDIT_GRANT, text);
+		} else if (DIPLO_FRIENDLY.equals(option)) {
+			AnteDebugUtils.setDiploMode(DiploMode.FRIENDLY, text);
+		} else if (DIPLO_HOSTILE.equals(option)) {
+			AnteDebugUtils.setDiploMode(DiploMode.HOSTILE, text);
+		} else if (DIPLO_NORMAL.equals(option)) {
+			AnteDebugUtils.setDiploMode(DiploMode.NORMAL, text);
 		}
 
 		showMenu(dialog);
@@ -111,6 +130,10 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 			}
 			options.addOption("End the Second AI War event (no winner)", END);
 		}
+		options.addOption("Add 1,000,000 credits", CREDITS);
+		options.addOption("Set diplomacy: friendly with everyone", DIPLO_FRIENDLY);
+		options.addOption("Set diplomacy: hostile with everyone", DIPLO_HOSTILE);
+		options.addOption("Set diplomacy: back to normal", DIPLO_NORMAL);
 		options.addOption("Back", BACK);
 		options.setShortcut(BACK, Keyboard.KEY_ESCAPE, false, false, false, true);
 	}

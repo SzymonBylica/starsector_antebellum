@@ -11,7 +11,7 @@ A new game starts in **cycle 178**, years before the Second AI War. This is a pr
 ## Install
 
 1. Starsector **0.98.5a-RC10**. Put this folder in `Starsector/mods/` (cloning the repository there works) and enable *Starsector: Antebellum* in the launcher.
-2. **Start a new game.** The map changes are made when a game is created, so existing saves are not converted.
+2. **Start a new game.** The map changes are made when a game is created, so existing saves are not converted. The Galatia tutorial start is hidden while Antebellum is enabled; other occupation starts remain.
 3. Optional, for the console commands: [LazyLib](https://fractalsoftworks.com/forum/index.php?topic=5444.0) **3.0** and [Console Commands](https://fractalsoftworks.com/forum/index.php?topic=4106.0) **4.0.9** (Console Commands needs LazyLib). Both are built for 0.98a-RC5 and are the newest releases; the launcher may flag the version difference, but they work on 0.98.5a. Antebellum does not require them.
 
 ## Debug tools
@@ -27,6 +27,8 @@ A new game starts in **cycle 178**, years before the Second AI War. This is a pr
 | `AnteWarStatus` | Prints both meters and their monthly change |
 | `AnteWarBalance <n>` | Moves the balance: positive toward a Hegemony victory, negative toward Tri-Tachyon |
 | `AnteWarDevastation <n>` | Adds devastation (a negative value removes it) |
+| `AnteCredits [amount]` | Adds credits (default 1,000,000) |
+| `AnteDiplo friendly\|hostile\|normal` | Sets standing with every faction, or restores the snapshot taken before the first debug change |
 
 The balance runs from 0 (Tri-Tachyon wins) to 200 (Hegemony wins) and starts at 100; at 40 the Hegemony is desperate and at 160 Tri-Tachyon is. A win ends both intels. Devastation runs from 0 to 500 with a new level every 100. Both meters drift each month by placeholder amounts.
 
