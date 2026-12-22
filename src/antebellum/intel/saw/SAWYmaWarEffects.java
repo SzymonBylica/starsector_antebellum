@@ -13,6 +13,7 @@ import com.fs.starfarer.api.impl.campaign.ids.Planets;
 import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.intel.deciv.DecivTracker;
 import com.fs.starfarer.api.impl.campaign.procgen.StarSystemGenerator;
+import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
 import com.fs.starfarer.api.util.Misc;
 
 import antebellum.AntebellumModPlugin;
@@ -26,6 +27,9 @@ public class SAWYmaWarEffects {
 	public static final String MEM_HANAN_PK_DONE = "$ante_saw_hananPachaPk_done";
 	public static final String ENTITY_HANAN = "hanan_pacha";
 	public static final String MARKET_KILLA = "killa";
+	/** Vanilla c206 short/long text; separate ids because Antebellum overrides {@code planet_hanan_pacha} / {@code planet_killa} for c178. */
+	public static final String DESC_HANAN_RUINED = "planet_hanan_pacha_vanilla_ruined";
+	public static final String DESC_KILLA_RUINED = "planet_killa_vanilla_ruined";
 
 	public static void applyPlaytestHananPachaPlanetKiller() {
 		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(MEM_HANAN_PK_DONE)) return;
@@ -57,7 +61,7 @@ public class SAWYmaWarEffects {
 
 		killa.changeType(Planets.BARREN_BOMBARDED, StarSystemGenerator.random);
 		killa.applySpecChanges();
-		killa.setCustomDescriptionId("planet_killa");
+		killa.setCustomDescriptionId(DESC_KILLA_RUINED);
 		killa.setFaction(Factions.NEUTRAL);
 
 		ensureKillaConditionMarket(killa);
@@ -88,7 +92,7 @@ public class SAWYmaWarEffects {
 		hanan.getSpec().setAtmosphereColor(new Color(150, 120, 100, 250));
 		hanan.getSpec().setCloudColor(new Color(150, 120, 120, 150));
 		hanan.applySpecChanges();
-		hanan.setCustomDescriptionId("planet_hanan_pacha");
+		hanan.setCustomDescriptionId(DESC_HANAN_RUINED);
 		hanan.setCustomInteractionDialogImageVisual(null);
 		hanan.setFaction(Factions.NEUTRAL);
 		hanan.removeTag(Tags.PLANET_NO_COLONIZATION);
@@ -108,6 +112,27 @@ public class SAWYmaWarEffects {
 			if (mc.getSpec().isDecivRemove()) {
 				market.removeSpecificCondition(mc.getIdForPluginModifications());
 			}
+		}
+	}
+
+	/** Same hit-glow bursts as {@link MarketCMD#addBombardVisual}; runs even off-screen for timing. */
+	public static MarketCMD.BombardmentAnimation startSaturationBombardmentVisual(SectorEntityToken target) {
+		int num = (int) (target.getRadius() * target.getRadius() / 300f);
+		num *= 2;
+		if (num > 150) num = 150;
+		if (num < 10) num = 10;
+		MarketCMD.BombardmentAnimation anim = new MarketCMD.BombardmentAnimation(num, target);
+		target.addScript(anim);
+		return anim;
+	}
+
+	public static void removeHananColonyIfPresent() {
+		MarketAPI colony = Global.getSector().getEconomy().getMarket(ENTITY_HANAN);
+		if (colony == null) {
+			return;
+		}
+		if (!colony.isPlanetConditionMarketOnly()) {
+			DecivTracker.removeColony(colony, false);
 		}
 	}
 

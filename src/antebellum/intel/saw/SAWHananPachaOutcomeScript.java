@@ -5,23 +5,20 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignUIAPI;
 import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
-import com.fs.starfarer.api.impl.campaign.PlanetExplosionScript;
-import com.fs.starfarer.api.impl.campaign.ids.Tags;
-import com.fs.starfarer.api.impl.campaign.intel.events.sd.SDResolution;
+import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
 import com.fs.starfarer.api.util.Misc;
 
 /**
- * Playtest sequence: decivilize Killa, run vanilla {@link PlanetExplosionScript} on Hanan Pacha,
- * restore vanilla irradiated Hanan and show a short outcome dialog.
+ * Playtest sequence: decivilize Killa, saturation-bombardment visuals on Hanan Pacha
+ * (vanilla {@link MarketCMD.BombardmentAnimation}), then vanilla ruined Hanan state and outcome dialog.
  */
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	protected PlanetAPI hanan;
-	protected PlanetExplosionScript explosion;
+	protected MarketCMD.BombardmentAnimation bombardment;
 	protected boolean started;
-	protected boolean killaApplied;
 	protected boolean hananRestored;
-	protected boolean skipExplosion;
+	protected boolean skipBombardment;
 	protected float dialogDelayDays = 1f;
 	protected Boolean dialogDone;
 
@@ -46,28 +43,26 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (!started) {
 			started = true;
 			SAWYmaWarEffects.applyVanillaKillaState();
-			killaApplied = true;
 			MarketAPI colony = Global.getSector().getEconomy().getMarket(SAWYmaWarEffects.ENTITY_HANAN);
 			if (colony == null) {
 				colony = hanan.getMarket();
 			}
 			if (colony != null && !colony.isPlanetConditionMarketOnly()) {
-				hanan.addTag(Tags.PLANET_NO_COLONIZATION);
-				SDResolution.cleanUpFleetsAffectedByPlanetOrFactionDestruction();
-				explosion = new PlanetExplosionScript(hanan);
+				bombardment = SAWYmaWarEffects.startSaturationBombardmentVisual(hanan);
 			} else {
-				skipExplosion = true;
+				skipBombardment = true;
 				SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
 				hananRestored = true;
 			}
 			return;
 		}
 
-		if (!skipExplosion && explosion != null && !explosion.isDone()) {
+		if (!skipBombardment && bombardment != null && !bombardment.isDone()) {
 			return;
 		}
 
 		if (!hananRestored) {
+			SAWYmaWarEffects.removeHananColonyIfPresent();
 			SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
 			hananRestored = true;
 		}

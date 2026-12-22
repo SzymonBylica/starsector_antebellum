@@ -58,7 +58,6 @@ public class SAWMapEffects {
 				Misc.getHighlightColor(),
 				Global.getSector().getFaction(Factions.PIRATES).getColor());
 		intel.setIcon(Global.getSettings().getSpriteName("events", "sd_devastation"));
-		Global.getSector().getCampaignUI().addMessage(intel);
 		Global.getSector().getIntelManager().addIntel(intel);
 	}
 }
