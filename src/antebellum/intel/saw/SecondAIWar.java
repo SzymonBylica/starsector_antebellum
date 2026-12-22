@@ -29,6 +29,7 @@ public class SecondAIWar {
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
 		new SAWBalanceIntel(text, true);
+		SAWWarRelations.apply();
 		return true;
 	}
 
@@ -47,6 +48,7 @@ public class SecondAIWar {
 
 	protected static void endIntels() {
 		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+		SAWWarRelations.clear();
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance != null) balance.endImmediately();
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();
