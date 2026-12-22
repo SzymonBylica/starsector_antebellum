@@ -1,0 +1,6 @@
+command,class,tags,syntax,help
+AnteWarStart,antebellum.console.AnteWarStart,"antebellum,campaign",antewarstart,"Starts the Antebellum Second AI War event (balance and devastation intel)."
+AnteWarEnd,antebellum.console.AnteWarEnd,"antebellum,campaign",antewarend,"Ends the Second AI War event without a winner."
+AnteWarStatus,antebellum.console.AnteWarStatus,"antebellum,campaign",antewarstatus,"Shows the Second AI War balance and devastation meters."
+AnteWarBalance,antebellum.console.AnteWarBalance,"antebellum,campaign",antewarbalance <points>,"Moves the Second AI War balance meter. Positive points favor the Hegemony, negative favor Tri-Tachyon. 0 = Tri-Tachyon victory, 200 = Hegemony victory, starts at 100."
+AnteWarDevastation,antebellum.console.AnteWarDevastation,"antebellum,campaign",antewardevastation <points>,"Adds devastation to the Second AI War (negative removes it). Levels at 100/200/300/400, ruin at 500."

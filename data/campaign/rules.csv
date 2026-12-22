@@ -44,3 +44,8 @@ ante_killaShrineLeaveEnd,DialogOptionSelected,$option == ante_killaShrineLeaveEn
 $menuState = main 0
 FireAll PopulateOptions",,,
 ,,,,,,
+# Debug menu for the Second AI War event (settings.json: antebellum_debugMenu). Options inside the menu are added by AnteDebugCMD.,,,,,,
+ante_debugMenuOption,PopulateOptions,"$hasMarket
+$menuState == main
+AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum: Second AI War tools,
+ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,,,Handles every ante_dbg_* option.
