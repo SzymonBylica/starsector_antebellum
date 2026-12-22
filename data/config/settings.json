@@ -1,0 +1,17 @@
+{
+	"ruleCommandPackages":[
+		"antebellum.rulecmd",
+	],
+
+	# Shows the "[Debug] Antebellum" option in market dialogs. Turn off for normal play.
+	"antebellum_debugMenu":true,
+
+	"graphics":{
+		"events":{
+			"ante_saw_balance":"graphics/icons/intel/faction_conflict.png",
+			"ante_saw_desperate":"graphics/icons/intel/war.png",
+			"ante_saw_hegemony":"graphics/factions/crest_hegemony.png",
+			"ante_saw_tritachyon":"graphics/factions/crest_tritachyon.png",
+		},
+	},
+}
