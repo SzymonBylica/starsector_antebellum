@@ -1,0 +1,47 @@
+{
+	"starSystem":"yma",
+	# c178: Qaras is a Hegemony patrol station watching Hanan Pacha.
+	# Hanan Pacha and Killa are inhabited; their markets are created in code (antebellum.world.C178Sector)
+	# because vanilla gives those planets condition-only markets during sector generation.
+	"markets":[
+		{
+			"entities":["qaras"],
+			"faction":"hegemony",
+			"size":5,
+			"startingConditions":[
+				"population_5",
+				"habitable",
+				"volatiles_diffuse",
+				"organics_common",
+				"farmland_poor",
+			],
+			"industries":[
+				"population",
+				"farming",
+				"spaceport",
+				"mining",
+				"heavybatteries",
+				"patrolhq",
+			],
+		},
+		{
+			"entities":["salamanca"],
+			"faction":"persean",
+			"size":5,
+			"startingConditions":[
+				"dense_atmosphere",
+				"organics_plentiful",
+				"population_5",
+				"cold",
+				"extreme_weather",
+			],
+			"industries":[
+				"population",
+				"spaceport",
+				"mining",
+				"grounddefenses",
+				"patrolhq",
+			],
+		},
+	],
+}

@@ -1,0 +1,28 @@
+{
+	"starSystem":"algebbar",
+	# c178: Epiphany has an independent civilian government; the Path has not taken it yet.
+	"markets":[
+		{
+			"entities":["epiphany"],
+			"faction":"independent",
+			"size":4,
+			"startingConditions":[
+				"luddic_majority",
+				"population_4",
+				"no_atmosphere",
+				"low_gravity",
+				"ore_sparse",
+				"volatiles_trace",
+				"cold",
+			],
+			"industries":[
+				"population",
+				"spaceport",
+				"mining",
+				"lightindustry",
+				"grounddefenses",
+				"patrolhq",
+			],
+		},
+	],
+}

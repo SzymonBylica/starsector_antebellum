@@ -1,0 +1,46 @@
+id,trigger,conditions,script,text,options,notes
+# Killa (c178): a living mining city. Dock as a normal market instead of vanilla's killaOverride (score 100); the shrine is offered from the market menu.,,,,,,
+ante_killaMarketOpen,OpenInteractionDialog,"$id == killa
+$hasMarket score:1000","ShowDefaultVisual
+PrintDescription 3
+FireBest MarketPostOpen",Your $shipOrFleet approaches $entityName.,,Same as vanilla marketOpen; outranks killaOverride.
+ante_killaShrineOption,PopulateOptions,"$id == killa
+$hasMarket
+$menuState == main
+$tag:luddic_shrine
+$global.lpp_inProgress
+!$global.lpp_visitedShrineKilla",,,5:ante_killaShrineVisit:Take a shuttle to the Luddic ossuary,
+ante_killaShrineOptionAgain,PopulateOptions,"$id == killa
+$hasMarket
+$menuState == main
+$tag:luddic_shrine
+$global.lpp_visitedShrineKilla",,,5:ante_killaShrineVisitAgain:Take a shuttle to the Luddic ossuary,
+ante_killaShrineVisit,DialogOptionSelected,$option == ante_killaShrineVisit,ShowLargePlanet,"Your shuttle follows the Church beacon away from the domes and the mining cuts, out to an old lava-sea peppered with craters. The miners do not come out here; there is nothing worth digging.
+
+A careless scattering of hulls and cold transport rovers lies half-buried in the regolith, the graveyard of a slaughter from an older war. Dusty footprints lead from the landing pad toward an airlock set into an escarpment.","lpp_killaVisitStartFollow:Follow the footprints
+ante_killaShrineCancel:Return to the docks",Joins the vanilla Pilgrim's Path ossuary chain.
+ante_killaShrineVisitAgain,DialogOptionSelected,$option == ante_killaShrineVisitAgain,ShowLargePlanet,"Your shuttle leaves the domes of Killa behind and follows the Church beacon to the old battlefield. The wrecked hulls lie as you left them.
+
+You follow the dusty footsteps of previous pilgrims to a humble airlock set into an escarpment of crumbling regolith.","lpp_killaShrineVisitAgain1:Enter the airlock
+ante_killaShrineCancel:Return to the docks",
+ante_killaShrineCancel,DialogOptionSelected,$option == ante_killaShrineCancel,"ShowDefaultVisual
+$menuState = main 0
+FireAll PopulateOptions",Your shuttle returns to the docks.,,
+ante_killaShrineFirstLeave,DialogOptionSelected,"$id == killa
+$option == lpp_killaShrineFirstLeaveStart score:1000","ShrineCMD endMusic
+ShowLargePlanet
+ShrineCMD setVisited
+FireBest LPPShrineVisitXP
+SetShortcut ante_killaShrineLeaveEnd ""ESCAPE""","You leave the dead in their tombs, far out on the old lava-sea where the miners of Killa never go.
+
+The flight back to the domes is uneventful.",ante_killaShrineLeaveEnd:Return to the docks,Same script as vanilla lppKillaShrineLeaveStart; returns to the market.
+ante_killaShrineLeave,DialogOptionSelected,"$id == killa
+$option == lpp_killaShrineLeaveStart score:1000","ShrineCMD resumeMusic
+ShowLargePlanet
+SetShortcut ante_killaShrineLeaveEnd ""ESCAPE""","You leave the dead in their tombs, far out on the old lava-sea where the miners of Killa never go.
+
+The flight back to the domes is uneventful.",ante_killaShrineLeaveEnd:Return to the docks,Same script as vanilla lppKillaShrineLeave2; returns to the market.
+ante_killaShrineLeaveEnd,DialogOptionSelected,$option == ante_killaShrineLeaveEnd,"ShowDefaultVisual
+$menuState = main 0
+FireAll PopulateOptions",,,
+,,,,,,
