@@ -30,6 +30,8 @@ A new game starts in **cycle 178**, years before the Second AI War. This is a pr
 | `AnteCredits [amount]` | Adds credits (default 1,000,000) |
 | `AnteDiplo friendly\|hostile\|normal` | Sets standing with every faction, or restores the snapshot taken before the first debug change |
 | `AnteWarDisrupt [pair]` | Spawns a disrupt-planet raid. Pair: `1` Culann→Nachiketa, `2` Eochu Bres→Qaras, `3` Jangala→Tibicena, a source name/id, or `random`. Empty lists the pairs. Requires the war to be running. |
+| `AnteWarTactical [target]` | Spawns a tactical attack. Empty lists the targets. Requires the war to be running. |
+| `AnteWarBattle [place] [sources]` | Spawns a battle at Glasnir or Ratatosk. Empty lists the places and sources. `random` picks a place and both sources. Glasir does not match and is not replaced. Requires the war to be running. |
 
 The balance runs from 0 (Tri-Tachyon wins) to 200 (Hegemony wins) and starts at 100; at 40 the Hegemony is desperate and at 160 Tri-Tachyon is. A win ends both intels. Devastation runs from 0 to 500 with a new level every 100. Both meters drift each month by placeholder amounts.
 

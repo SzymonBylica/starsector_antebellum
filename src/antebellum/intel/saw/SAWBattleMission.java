@@ -1,0 +1,995 @@
+package antebellum.intel.saw;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+
+import com.fs.starfarer.api.EveryFrameScript;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.CampaignFleetAPI;
+import com.fs.starfarer.api.campaign.FactionAPI;
+import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.LocationAPI;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
+import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
+import com.fs.starfarer.api.campaign.ai.ModularFleetAIAPI;
+import com.fs.starfarer.api.campaign.ai.NavigationModulePlugin;
+import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
+import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
+import com.fs.starfarer.api.impl.campaign.intel.MessageIntel;
+import com.fs.starfarer.api.util.Misc;
+
+import antebellum.AntebellumModPlugin;
+
+/**
+ * Second AI War battle proof of concept. One Tri-Tachyon force and one Hegemony force muster at
+ * source worlds, travel to Glasnir or Ratatosk, and fight. Escorts follow the lead fleet with
+ * {@link FleetAssignment#FOLLOW}.
+ *
+ * Glasnir is the Valhalla planet id {@code glasnir}. The spelling Glasir does not match and is not
+ * replaced with another world. Ratatosk is planet id {@code ratatosk}. Neither world has a market.
+ */
+public class SAWBattleMission implements EveryFrameScript {
+
+	public static final String PLACE_GLASNIR = "glasnir";
+	public static final String PLACE_RATATOSK = "ratatosk";
+	public static final String[] PLACES = {PLACE_GLASNIR, PLACE_RATATOSK};
+	public static final String[] PLACE_NAMES = {"Glasnir", "Ratatosk"};
+
+	public static final String[] TT_SOURCES = {"culann", "eochu_bres"};
+	public static final String[] TT_SOURCE_NAMES = {"Culann", "Eochu Bres"};
+	public static final String[] HEG_SOURCES = {"jangala", "chicomoztoc"};
+	public static final String[] HEG_SOURCE_NAMES = {"Jangala", "Chicomoztoc"};
+
+	public static final float[] SIZE_FP = {190f, 220f, 240f, 270f, 300f};
+	public static final float[] SIZE_CHANCE = {0.10f, 0.25f, 0.30f, 0.25f, 0.10f};
+
+	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
+	public static final float LEASH_DAYS = 7f;
+	public static final float WINNER_STAY_DAYS = 5f;
+	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+	public static final float HUNT_RANGE = 2500f;
+	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
+	public static final int BONUS_POINTS = 10;
+
+	public static final String MEM_FLEET = "$ante_saw_battleFleet";
+	public static final String MEM_ACTIVE = "$ante_saw_battleActive";
+
+	protected enum Phase {
+		PREP,
+		TRAVEL,
+		LEASH,
+		HUNT,
+		WINNER_STAY,
+		RETREAT,
+		DONE,
+	}
+
+	protected static class Force {
+		String factionId;
+		String sourceId;
+		float rolledFP;
+		float spawnFP;
+		List<CampaignFleetAPI> fleets = new ArrayList<CampaignFleetAPI>();
+		Phase phase = Phase.PREP;
+		long arriveTimestamp;
+		long stayTimestamp;
+		boolean arrived;
+		boolean defeated;
+		boolean fightLogged;
+		boolean retreated;
+	}
+
+	protected String placeId;
+	protected Force triTachyon;
+	protected Force hegemony;
+	protected long startTimestamp;
+	protected boolean bonusAwarded;
+	protected boolean eventClosed;
+	protected String outcome;
+	protected boolean done;
+
+	public static String spawn(String args) {
+		if (!SecondAIWar.isActive()) {
+			return spawnFailure("unknown place", "The Second AI War event is not running. Use AnteWarStart first.");
+		}
+		if (isActive()) {
+			return spawnFailure("unknown place", "A battle is already active.");
+		}
+
+		ResolveResult resolved = resolve(args);
+		if (!resolved.ok) return spawnFailure(resolved.placeName, resolved.error);
+
+		SAWBattleMission mission = new SAWBattleMission();
+		String error = mission.begin(resolved);
+		if (error != null) return spawnFailure(resolved.placeName, error);
+		Global.getSector().addScript(mission);
+		return mission.describeSpawn();
+	}
+
+	public static boolean isActive() {
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWBattleMission && !script.isDone()) return true;
+		}
+		return false;
+	}
+
+	public static void abortAll() {
+		List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(Global.getSector().getScripts());
+		for (EveryFrameScript script : copy) {
+			if (script instanceof SAWBattleMission) {
+				((SAWBattleMission) script).abortBecauseWarEnded();
+			}
+		}
+	}
+
+	public static String describeOptions() {
+		return "Places: Glasnir [glasnir], Ratatosk [ratatosk]. "
+				+ "Tri-Tachyon sources: Culann [culann], Eochu Bres [eochu_bres]. "
+				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc]. "
+				+ "Glasir does not match a planet or market. Use random to pick a place and both sources.";
+	}
+
+	protected static class ResolveResult {
+		boolean ok;
+		String error;
+		String placeId;
+		String placeName;
+		String ttSourceId;
+		String hegSourceId;
+	}
+
+	/**
+	 * Empty args are not resolved here. {@code random} picks the place and both sources.
+	 * A place may be followed by one or both source worlds. Chicko resolves to Chicomoztoc.
+	 * Glasir is reported and rejected.
+	 */
+	public static ResolveResult resolve(String args) {
+		ResolveResult result = new ResolveResult();
+		result.placeName = "unknown place";
+		String raw = args == null ? "" : args.trim();
+		if (raw.isEmpty()) {
+			result.error = "No battle place given. " + describeOptions();
+			return result;
+		}
+		raw = raw.replaceAll("(?i)eochu\\s+bres", "eochu_bres");
+
+		String[] parts = raw.split("\\s+");
+		Random random = new Random();
+		int index = 0;
+		if ("random".equalsIgnoreCase(parts[0])) {
+			result.placeId = PLACES[random.nextInt(PLACES.length)];
+			index = 1;
+		} else {
+			String place = matchPlace(parts[0]);
+			if (place == null) {
+				result.error = placeMismatch(parts[0]);
+				return result;
+			}
+			result.placeId = place;
+			index = 1;
+		}
+		result.placeName = placeName(result.placeId);
+
+		String tt = null;
+		String heg = null;
+		for (int i = index; i < parts.length; i++) {
+			String source = matchSource(parts[i]);
+			if (source == null) {
+				result.error = "\"" + parts[i] + "\" did not match Culann, Eochu Bres, Jangala, or Chicomoztoc.";
+				return result;
+			}
+			if (isTtSource(source)) {
+				if (tt != null) {
+					result.error = "Two Tri-Tachyon sources were given.";
+					return result;
+				}
+				tt = source;
+			} else {
+				if (heg != null) {
+					result.error = "Two Hegemony sources were given.";
+					return result;
+				}
+				heg = source;
+			}
+		}
+		if (tt == null) tt = TT_SOURCES[random.nextInt(TT_SOURCES.length)];
+		if (heg == null) heg = HEG_SOURCES[random.nextInt(HEG_SOURCES.length)];
+		result.ttSourceId = tt;
+		result.hegSourceId = heg;
+		result.ok = true;
+		return result;
+	}
+
+	protected static String matchPlace(String token) {
+		String norm = normalize(token);
+		if ("glasir".equals(norm)) return null;
+		for (int i = 0; i < PLACES.length; i++) {
+			if (norm.equals(PLACES[i]) || norm.equals(normalize(PLACE_NAMES[i]))) return PLACES[i];
+		}
+		return null;
+	}
+
+	protected static String placeMismatch(String token) {
+		if ("glasir".equals(normalize(token))) {
+			return "\"Glasir\" did not match a planet or market. The Valhalla planet is Glasnir, id glasnir. No other world was substituted.";
+		}
+		return "\"" + token + "\" did not match Glasnir or Ratatosk. No other world was substituted.";
+	}
+
+	protected static String matchSource(String token) {
+		String norm = normalize(token);
+		if ("chicko".equals(norm) || "chicomoztoc".equals(norm)) return "chicomoztoc";
+		if ("culann".equals(norm)) return "culann";
+		if ("eochubres".equals(norm) || "eochu".equals(norm)) return "eochu_bres";
+		if ("jangala".equals(norm)) return "jangala";
+		return null;
+	}
+
+	protected static boolean isTtSource(String sourceId) {
+		return "culann".equals(sourceId) || "eochu_bres".equals(sourceId);
+	}
+
+	protected static String normalize(String value) {
+		if (value == null) return "";
+		return value.toLowerCase(Locale.ROOT).replace(" ", "").replace("_", "").replace("-", "");
+	}
+
+	protected static String placeName(String placeId) {
+		for (int i = 0; i < PLACES.length; i++) {
+			if (PLACES[i].equals(placeId)) return PLACE_NAMES[i];
+		}
+		return placeId;
+	}
+
+	protected String begin(ResolveResult resolved) {
+		placeId = resolved.placeId;
+		SectorEntityToken place = place();
+		if (place == null || place.getContainingLocation() == null) {
+			return "Battle place " + placeName(placeId) + " is missing.";
+		}
+
+		triTachyon = createForce(Factions.TRITACHYON, resolved.ttSourceId);
+		if (triTachyon == null) return "Failed to create the Tri-Tachyon force at " + sourceName(resolved.ttSourceId) + ".";
+		hegemony = createForce(Factions.HEGEMONY, resolved.hegSourceId);
+		if (hegemony == null) {
+			despawnForce(triTachyon);
+			return "Failed to create the Hegemony force at " + sourceName(resolved.hegSourceId) + ".";
+		}
+
+		startTimestamp = Global.getSector().getClock().getTimestamp();
+		givePrep(triTachyon);
+		givePrep(hegemony);
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
+
+		String message = describeSpawn();
+		AntebellumModPlugin.log.info("Antebellum: battle start " + message);
+		postMessage(message, false);
+		return null;
+	}
+
+	protected Force createForce(String factionId, String sourceId) {
+		MarketAPI source = market(sourceId);
+		if (source == null || source.getPrimaryEntity() == null) return null;
+		if (!factionId.equals(source.getFactionId())) return null;
+
+		Force force = new Force();
+		force.factionId = factionId;
+		force.sourceId = sourceId;
+		force.rolledFP = rollSize();
+		float[] pieces = split(force.rolledFP);
+		for (int i = 0; i < pieces.length; i++) {
+			CampaignFleetAPI fleet = createWarFleet(source, factionId, pieces[i], fleetType(i, pieces.length), maxShipSize(i, pieces.length));
+			if (fleet == null) {
+				despawnForce(force);
+				return null;
+			}
+			fleet.setName(fleetName(i, pieces.length));
+			fleet.getMemoryWithoutUpdate().set(MEM_FLEET, factionId);
+			placeAt(fleet, source.getPrimaryEntity(), 80f + i * 40f);
+			force.fleets.add(fleet);
+			force.spawnFP += Math.max(1f, fleet.getFleetPoints());
+		}
+		refreshForceHostility(force);
+		return force;
+	}
+
+	public static float rollSize() {
+		float r = new Random().nextFloat();
+		float cumulative = 0f;
+		for (int i = 0; i < SIZE_FP.length; i++) {
+			cumulative += SIZE_CHANCE[i];
+			if (r < cumulative) return SIZE_FP[i];
+		}
+		return SIZE_FP[SIZE_FP.length - 1];
+	}
+
+	/**
+	 * One fleet, a lead plus a small picket, or a lead plus a medium fleet plus a small picket.
+	 * The requested combat fleet points add up to the rolled size.
+	 */
+	protected float[] split(float total) {
+		float r = new Random().nextFloat();
+		if (r < 0.34f) return new float[] {total};
+		if (r < 0.67f) {
+			float small = 45f;
+			if (total - small < 80f) small = 40f;
+			return new float[] {total - small, small};
+		}
+		float small = 40f;
+		float medium = 70f;
+		return new float[] {total - small - medium, medium, small};
+	}
+
+	protected String fleetType(int index, int count) {
+		if (count == 1 || index == 0) return FleetTypes.TASK_FORCE;
+		if (index == count - 1) return FleetTypes.PATROL_SMALL;
+		return FleetTypes.PATROL_MEDIUM;
+	}
+
+	protected int maxShipSize(int index, int count) {
+		if (count > 1 && index == count - 1) return 2;
+		if (count > 2 && index == 1) return 3;
+		return -1;
+	}
+
+	protected String fleetName(int index, int count) {
+		if (count == 1 || index == 0) return "Battle Force";
+		if (index == count - 1) return "Battle Picket";
+		return "Battle Detachment";
+	}
+
+	protected CampaignFleetAPI createWarFleet(MarketAPI source, String factionId, float combatFP, String fleetType,
+			int maxShipSize) {
+		FleetParamsV3 params = new FleetParamsV3(
+				source,
+				source.getLocationInHyperspace(),
+				factionId,
+				null,
+				fleetType,
+				combatFP,
+				0f, 0f, 0f, 0f, 0f,
+				0f);
+		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+		params.withOfficers = true;
+		if (maxShipSize > 0) params.maxShipSize = maxShipSize;
+		CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+		if (fleet == null) return null;
+		fleet.setFaction(factionId, true);
+		fleet.setNoAutoDespawn(Boolean.TRUE);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_WAR_FLEET, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_FIGHT_TO_THE_LAST, true);
+		clearPlayerHostility(fleet);
+		holdMissionCourse(fleet);
+		return fleet;
+	}
+
+	protected void placeAt(CampaignFleetAPI fleet, SectorEntityToken around, float offset) {
+		around.getContainingLocation().spawnFleet(around, offset, 0f, fleet);
+	}
+
+	protected String describeSpawn() {
+		return "Battle at " + placeName(placeId) + ": "
+				+ factionName(Factions.TRITACHYON) + " from " + sourceName(triTachyon.sourceId)
+				+ " (" + describeForce(triTachyon) + ") and "
+				+ factionName(Factions.HEGEMONY) + " from " + sourceName(hegemony.sourceId)
+				+ " (" + describeForce(hegemony) + "). "
+				+ "Escorts follow the lead fleet. Prep " + (int) PREP_DAYS
+				+ " days, then travel, then a " + (int) LEASH_DAYS + "-day leash.";
+	}
+
+	protected String describeForce(Force force) {
+		return (int) force.rolledFP + " combat FP in " + force.fleets.size()
+				+ (force.fleets.size() == 1 ? " fleet" : " fleets")
+				+ ", " + (int) force.spawnFP + " FP spawned";
+	}
+
+	protected void givePrep(Force force) {
+		SectorEntityToken source = sourceEntity(force);
+		if (source == null) return;
+		float left = PREP_DAYS - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
+		if (left < 0.2f) left = 0.2f;
+		CampaignFleetAPI lead = lead(force);
+		orderLead(lead, FleetAssignment.ORBIT_PASSIVE, source, left, "preparing for battle at " + placeName(placeId));
+		orderEscorts(force);
+	}
+
+	protected void giveTravel(Force force) {
+		SectorEntityToken destination = place();
+		if (destination == null) return;
+		CampaignFleetAPI lead = lead(force);
+		orderLead(lead, FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to " + placeName(placeId));
+		ignoreInterdictionRetreat(force);
+		orderEscorts(force);
+	}
+
+	protected void giveLeash(Force force) {
+		SectorEntityToken destination = place();
+		if (destination == null) return;
+		CampaignFleetAPI lead = lead(force);
+		orderLead(lead, FleetAssignment.ORBIT_PASSIVE, destination, LEASH_DAYS + 1f,
+				"holding at " + placeName(placeId));
+		clearPlanetOrbit(lead);
+		orderEscorts(force);
+	}
+
+	protected void giveHunt(Force force, CampaignFleetAPI target) {
+		CampaignFleetAPI lead = lead(force);
+		if (lead == null) return;
+		if (target != null) {
+			orderLead(lead, FleetAssignment.INTERCEPT, target, 1f, "engaging a hostile fleet");
+		} else {
+			SectorEntityToken destination = place();
+			if (destination == null) return;
+			orderLead(lead, FleetAssignment.ORBIT_AGGRESSIVE, destination, 2f,
+					"looking for a fight near " + placeName(placeId));
+			clearPlanetOrbit(lead);
+		}
+		orderEscorts(force);
+	}
+
+	protected void giveRetreat(Force force) {
+		SectorEntityToken source = sourceEntity(force);
+		CampaignFleetAPI lead = lead(force);
+		if (lead == null || source == null) {
+			despawnForce(force);
+			force.phase = Phase.DONE;
+			return;
+		}
+		orderLead(lead, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
+				"retreating to " + sourceName(force.sourceId));
+		lead.setNoAutoDespawn(Boolean.FALSE);
+		for (int i = 1; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet)) continue;
+			fleet.clearAssignments();
+			holdMissionCourse(fleet);
+			fleet.addAssignment(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
+					"retreating to " + sourceName(force.sourceId));
+			fleet.setNoAutoDespawn(Boolean.FALSE);
+		}
+		force.phase = Phase.RETREAT;
+		force.retreated = true;
+	}
+
+	protected void orderLead(CampaignFleetAPI lead, FleetAssignment assignment, SectorEntityToken target,
+			float days, String text) {
+		if (!fleetAlive(lead) || target == null) return;
+		lead.clearAssignments();
+		holdMissionCourse(lead);
+		lead.addAssignment(assignment, target, days, text);
+	}
+
+	/**
+	 * Escorts use FOLLOW, so the force travels and fights as one group.
+	 * If the lead is gone, the next living fleet becomes the lead.
+	 */
+	protected void orderEscorts(Force force) {
+		CampaignFleetAPI lead = lead(force);
+		if (lead == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleet == lead || !fleetAlive(fleet) || fleet.getBattle() != null) continue;
+			holdMissionCourse(fleet);
+			if (isResupplying(fleet)) continue;
+			if (!assignmentIs(fleet, FleetAssignment.FOLLOW, lead)) {
+				fleet.clearAssignments();
+				fleet.addAssignment(FleetAssignment.FOLLOW, lead, 1000f, "following the battle force");
+			}
+		}
+	}
+
+	protected void holdMissionCourse(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_BUSY, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NO_MILITARY_RESPONSE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NOT_CHASING_GHOST, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS, true);
+	}
+
+	protected void ignoreInterdictionRetreat(Force force) {
+		if (force == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.getAI() == null) continue;
+			if (!(fleet.getAI() instanceof ModularFleetAIAPI)) continue;
+			NavigationModulePlugin nav = ((ModularFleetAIAPI) fleet.getAI()).getNavModule();
+			if (nav != null) nav.clearAvoidList();
+		}
+	}
+
+	protected void clearPlanetOrbit(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.getOrbit() == null) return;
+		if (fleet.getCircularOrbitPeriod() <= 0f) return;
+		fleet.setOrbit(null);
+		if (fleet.getVelocity() != null) fleet.getVelocity().set(0f, 0f);
+	}
+
+	protected void refreshForceHostility(Force force) {
+		if (force == null) return;
+		String enemy = opposing(force.factionId);
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet)) continue;
+			clearPlayerHostility(fleet);
+			Misc.makeHostileToFaction(fleet, enemy, 30f);
+		}
+	}
+
+	protected void clearPlayerHostility(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
+	}
+
+	@Override
+	public boolean isDone() {
+		return done;
+	}
+
+	@Override
+	public boolean runWhilePaused() {
+		return false;
+	}
+
+	@Override
+	public void advance(float amount) {
+		if (done) return;
+		if (!SecondAIWar.isActive()) {
+			abortBecauseWarEnded();
+			return;
+		}
+		if (place() == null) {
+			finishBattle("Battle place " + placeName(placeId) + " disappeared.");
+			return;
+		}
+
+		refreshForceHostility(triTachyon);
+		refreshForceHostility(hegemony);
+		tickForce(triTachyon, hegemony);
+		tickForce(hegemony, triTachyon);
+		resolveDefeats();
+		maybeFinish();
+	}
+
+	protected void tickForce(Force force, Force enemy) {
+		if (force == null || force.phase == Phase.DONE) return;
+		prune(force);
+		if (force.phase == Phase.RETREAT) {
+			tickRetreat(force);
+			return;
+		}
+		if (lead(force) == null) return;
+		if (forceInBattle(force)) {
+			logFight(force, enemy);
+			return;
+		}
+
+		SectorEntityToken destination = place();
+		switch (force.phase) {
+		case PREP:
+			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
+				force.phase = Phase.TRAVEL;
+				giveTravel(force);
+			} else if (needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, sourceEntity(force))) {
+				givePrep(force);
+			} else {
+				orderEscorts(force);
+			}
+			break;
+		case TRAVEL:
+			ignoreInterdictionRetreat(force);
+			if (forceNearPlace(force)) {
+				arrive(force);
+			} else if (needsLeadOrder(force, FleetAssignment.GO_TO_LOCATION, destination)) {
+				giveTravel(force);
+			} else {
+				orderEscorts(force);
+			}
+			break;
+		case LEASH:
+			if (bothArrived() && enemyAlive(enemy)) {
+				keepEngaged(force, enemy);
+			} else if (Global.getSector().getClock().getElapsedDaysSince(force.arriveTimestamp) >= LEASH_DAYS) {
+				force.phase = Phase.HUNT;
+				logHunt(force);
+				giveHunt(force, findHostile(force));
+			} else if (!forceNearPlace(force) || needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, destination)) {
+				giveLeash(force);
+			} else {
+				clearPlanetOrbit(lead(force));
+				orderEscorts(force);
+			}
+			break;
+		case HUNT:
+			if (bothArrived() && enemyAlive(enemy) && !eventClosed) {
+				keepEngaged(force, enemy);
+			} else {
+				CampaignFleetAPI hostile = findHostile(force);
+				CampaignFleetAPI lead = lead(force);
+				if (hostile != null && needsLeadOrder(force, FleetAssignment.INTERCEPT, hostile)) {
+					giveHunt(force, hostile);
+				} else if (hostile == null && destination != null
+						&& needsLeadOrder(force, FleetAssignment.ORBIT_AGGRESSIVE, destination)) {
+					giveHunt(force, null);
+				} else {
+					orderEscorts(force);
+				}
+				if (lead != null) clearPlanetOrbit(lead);
+			}
+			break;
+		case WINNER_STAY:
+			if (Global.getSector().getClock().getElapsedDaysSince(force.stayTimestamp) >= WINNER_STAY_DAYS) {
+				giveRetreat(force);
+			} else {
+				CampaignFleetAPI hostile = findHostile(force);
+				if (hostile != null && needsLeadOrder(force, FleetAssignment.INTERCEPT, hostile)) {
+					giveHunt(force, hostile);
+				} else if (hostile == null && destination != null
+						&& needsLeadOrder(force, FleetAssignment.ORBIT_AGGRESSIVE, destination)) {
+					giveHunt(force, null);
+				} else {
+					orderEscorts(force);
+				}
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	protected void arrive(Force force) {
+		force.arrived = true;
+		force.arriveTimestamp = Global.getSector().getClock().getTimestamp();
+		if (eventClosed && !force.defeated) {
+			force.phase = Phase.WINNER_STAY;
+			force.stayTimestamp = force.arriveTimestamp;
+			giveHunt(force, findHostile(force));
+		} else {
+			force.phase = Phase.LEASH;
+			giveLeash(force);
+		}
+		String message = factionName(force.factionId) + " battle force arrived at " + placeName(placeId) + ".";
+		AntebellumModPlugin.log.info("Antebellum: battle arrival " + message);
+		postMessage(message, false);
+		if (bothArrived()) {
+			String fight = "Both battle forces are at " + placeName(placeId) + " and can fight.";
+			AntebellumModPlugin.log.info("Antebellum: battle fight " + fight);
+			postMessage(fight, false);
+			engageEnemy(triTachyon, hegemony);
+			engageEnemy(hegemony, triTachyon);
+		}
+	}
+
+	protected void engageEnemy(Force force, Force enemy) {
+		CampaignFleetAPI target = lead(enemy);
+		if (target == null) target = firstAlive(enemy);
+		if (target == null) return;
+		giveHunt(force, target);
+		logFight(force, enemy);
+	}
+
+	protected void keepEngaged(Force force, Force enemy) {
+		CampaignFleetAPI target = lead(enemy);
+		if (target == null) return;
+		if (needsLeadOrder(force, FleetAssignment.INTERCEPT, target)) engageEnemy(force, enemy);
+		else orderEscorts(force);
+	}
+
+	protected void logFight(Force force, Force enemy) {
+		if (force.fightLogged) return;
+		if (!forceInBattle(force) && !bothArrived()) return;
+		force.fightLogged = true;
+		String message = factionName(force.factionId) + " battle force is fighting at " + placeName(placeId);
+		if (enemy != null) message += " against " + factionName(enemy.factionId);
+		message += ".";
+		AntebellumModPlugin.log.info("Antebellum: battle fight " + message);
+	}
+
+	protected void logHunt(Force force) {
+		String message = factionName(force.factionId) + " battle force is looking for a fight near "
+				+ placeName(placeId) + ".";
+		AntebellumModPlugin.log.info("Antebellum: battle fight " + message);
+	}
+
+	protected void resolveDefeats() {
+		boolean ttLost = triTachyon != null && !triTachyon.defeated && forceDefeated(triTachyon);
+		boolean hegLost = hegemony != null && !hegemony.defeated && forceDefeated(hegemony);
+		if (!ttLost && !hegLost) return;
+
+		if (ttLost) markDefeated(triTachyon);
+		if (hegLost) markDefeated(hegemony);
+
+		if (!bonusAwarded && ttLost && hegLost) {
+			bonusAwarded = true;
+			eventClosed = true;
+			String draw = "Battle at " + placeName(placeId) + " ended with both forces defeated. No bonus points.";
+			AntebellumModPlugin.log.info("Antebellum: battle bonus " + draw);
+			outcome = draw;
+		} else if (!bonusAwarded && ttLost) {
+			awardBonus(hegemony);
+			beginWinnerStay(hegemony);
+		} else if (!bonusAwarded && hegLost) {
+			awardBonus(triTachyon);
+			beginWinnerStay(triTachyon);
+		}
+	}
+
+	protected void markDefeated(Force loser) {
+		loser.defeated = true;
+		String message = factionName(loser.factionId) + " battle force was defeated at " + placeName(placeId) + ".";
+		AntebellumModPlugin.log.info("Antebellum: battle defeat " + message);
+		postMessage(message, true);
+		outcome = message;
+		if (lead(loser) != null) giveRetreat(loser);
+		else loser.phase = Phase.DONE;
+	}
+
+	protected void beginWinnerStay(Force winner) {
+		if (winner == null || winner.defeated || lead(winner) == null) return;
+		if (winner.phase == Phase.RETREAT || winner.phase == Phase.DONE) return;
+		if (!winner.arrived) return;
+		winner.phase = Phase.WINNER_STAY;
+		winner.stayTimestamp = Global.getSector().getClock().getTimestamp();
+		giveHunt(winner, findHostile(winner));
+	}
+
+	protected void awardBonus(Force winner) {
+		bonusAwarded = true;
+		eventClosed = true;
+		SAWBalanceIntel balance = SAWBalanceIntel.get();
+		int points = Factions.HEGEMONY.equals(winner.factionId) ? BONUS_POINTS : -BONUS_POINTS;
+		if (balance != null) {
+			String desc = factionName(winner.factionId) + " won the battle at " + placeName(placeId);
+			String tooltip = factionName(winner.factionId) + " defeated the opposing battle force at "
+					+ placeName(placeId) + " and gained " + BONUS_POINTS + " bonus balance points.";
+			balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
+			balance.checkThresholds(null);
+		}
+		String message = factionName(winner.factionId) + " gains " + BONUS_POINTS
+				+ " bonus war-balance points for the battle at " + placeName(placeId) + ".";
+		AntebellumModPlugin.log.info("Antebellum: battle bonus " + message);
+		postMessage(message, false);
+		outcome = message;
+	}
+
+	protected boolean forceDefeated(Force force) {
+		if (force == null) return true;
+		prune(force);
+		if (force.spawnFP <= 0f) return false;
+		float remaining = remainingFP(force);
+		return remaining <= force.spawnFP * MOSTLY_DESTROYED_FRACTION;
+	}
+
+	protected float remainingFP(Force force) {
+		float fp = 0f;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleetAlive(fleet) && !fleet.isEmpty()) fp += fleet.getFleetPoints();
+		}
+		return fp;
+	}
+
+	protected void tickRetreat(Force force) {
+		boolean any = false;
+		SectorEntityToken source = sourceEntity(force);
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet)) continue;
+			any = true;
+			if (source != null && fleet.getContainingLocation() == source.getContainingLocation()
+					&& Misc.getDistance(fleet, source) < 400f) {
+				despawnFleet(fleet);
+				continue;
+			}
+			if (fleet.getBattle() != null || isResupplying(fleet)) continue;
+			if (source != null && !assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source)) {
+				fleet.clearAssignments();
+				holdMissionCourse(fleet);
+				fleet.addAssignment(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
+						"retreating to " + sourceName(force.sourceId));
+			}
+		}
+		if (!any) force.phase = Phase.DONE;
+	}
+
+	protected CampaignFleetAPI findHostile(Force force) {
+		CampaignFleetAPI lead = lead(force);
+		SectorEntityToken destination = place();
+		if (lead == null || destination == null) return null;
+		LocationAPI location = destination.getContainingLocation();
+		if (location == null || lead.getContainingLocation() != location) return null;
+		CampaignFleetAPI best = null;
+		float bestDist = HUNT_RANGE;
+		List<CampaignFleetAPI> fleets = location.getFleets();
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (!fleetAlive(other) || other.isEmpty()) continue;
+			if (belongsTo(force, other)) continue;
+			if (!lead.isHostileTo(other)) continue;
+			float dist = Misc.getDistance(lead, other);
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = other;
+			}
+		}
+		return best;
+	}
+
+	protected boolean belongsTo(Force force, CampaignFleetAPI fleet) {
+		for (int i = 0; i < force.fleets.size(); i++) {
+			if (force.fleets.get(i) == fleet) return true;
+		}
+		return false;
+	}
+
+	protected boolean bothArrived() {
+		return triTachyon != null && hegemony != null && triTachyon.arrived && hegemony.arrived
+				&& !triTachyon.defeated && !hegemony.defeated;
+	}
+
+	protected boolean enemyAlive(Force enemy) {
+		return enemy != null && !enemy.defeated && lead(enemy) != null;
+	}
+
+	protected boolean forceNearPlace(Force force) {
+		SectorEntityToken destination = place();
+		CampaignFleetAPI lead = lead(force);
+		if (destination == null || lead == null) return false;
+		if (lead.getContainingLocation() != destination.getContainingLocation()) return false;
+		float reach = destination.getRadius() + lead.getRadius() + HOLD_MARGIN;
+		return Misc.getDistance(lead, destination) <= reach;
+	}
+
+	protected boolean forceInBattle(Force force) {
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleetAlive(fleet) && fleet.getBattle() != null) return true;
+		}
+		return false;
+	}
+
+	protected boolean needsLeadOrder(Force force, FleetAssignment assignment, SectorEntityToken target) {
+		CampaignFleetAPI lead = lead(force);
+		if (!fleetAlive(lead) || lead.getBattle() != null) return false;
+		holdMissionCourse(lead);
+		if (isResupplying(lead)) return false;
+		return !assignmentIs(lead, assignment, target);
+	}
+
+	protected boolean assignmentIs(CampaignFleetAPI fleet, FleetAssignment assignment, SectorEntityToken target) {
+		if (fleet == null) return false;
+		FleetAssignmentDataAPI current = fleet.getCurrentAssignment();
+		if (current == null || current.getAssignment() != assignment) return false;
+		return target == null || current.getTarget() == target;
+	}
+
+	protected boolean isResupplying(CampaignFleetAPI fleet) {
+		FleetAssignmentDataAPI current = fleet != null ? fleet.getCurrentAssignment() : null;
+		return current != null && current.getAssignment() == FleetAssignment.RESUPPLY;
+	}
+
+	protected CampaignFleetAPI lead(Force force) {
+		if (force == null) return null;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleetAlive(fleet) && !fleet.isEmpty()) return fleet;
+		}
+		return null;
+	}
+
+	protected CampaignFleetAPI firstAlive(Force force) {
+		return lead(force);
+	}
+
+	protected void prune(Force force) {
+		if (force == null) return;
+		for (int i = force.fleets.size() - 1; i >= 0; i--) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) force.fleets.remove(i);
+		}
+	}
+
+	protected boolean fleetAlive(CampaignFleetAPI fleet) {
+		return fleet != null && fleet.isAlive() && fleet.getContainingLocation() != null && !fleet.isDespawning();
+	}
+
+	protected void despawnForce(Force force) {
+		if (force == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) despawnFleet(force.fleets.get(i));
+		force.fleets.clear();
+	}
+
+	protected void despawnFleet(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		try {
+			if (fleet.getContainingLocation() != null) Misc.fadeAndExpire(fleet);
+			else fleet.despawn();
+		} catch (Exception e) {
+			fleet.despawn();
+		}
+	}
+
+	protected void finishBattle(String reason) {
+		outcome = describeFailure(placeName(placeId), reason);
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		despawnForce(triTachyon);
+		despawnForce(hegemony);
+		done = true;
+		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+	}
+
+	protected void abortBecauseWarEnded() {
+		if (done) return;
+		outcome = describeFailure(placeName(placeId), "War ended; battle cancelled.");
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		despawnForce(triTachyon);
+		despawnForce(hegemony);
+		done = true;
+		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+	}
+
+	protected void maybeFinish() {
+		if (forceStillOut(triTachyon) || forceStillOut(hegemony)) return;
+		done = true;
+		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+	}
+
+	protected boolean forceStillOut(Force force) {
+		if (force == null || force.phase == Phase.DONE) return false;
+		return lead(force) != null;
+	}
+
+	protected SectorEntityToken place() {
+		if (placeId == null) return null;
+		return Global.getSector().getEntityById(placeId);
+	}
+
+	protected SectorEntityToken sourceEntity(Force force) {
+		MarketAPI source = market(force.sourceId);
+		return source != null ? source.getPrimaryEntity() : null;
+	}
+
+	protected MarketAPI market(String id) {
+		return Global.getSector().getEconomy().getMarket(id);
+	}
+
+	protected String sourceName(String sourceId) {
+		MarketAPI source = market(sourceId);
+		if (source != null && source.getName() != null) return source.getName();
+		return sourceId;
+	}
+
+	protected String factionName(String factionId) {
+		FactionAPI faction = Global.getSector().getFaction(factionId);
+		return faction != null ? faction.getDisplayName() : factionId;
+	}
+
+	protected String opposing(String factionId) {
+		if (Factions.TRITACHYON.equals(factionId)) return Factions.HEGEMONY;
+		return Factions.TRITACHYON;
+	}
+
+	protected void postMessage(String text, boolean negative) {
+		MessageIntel intel = new MessageIntel(text, negative ? Misc.getNegativeHighlightColor() : Misc.getHighlightColor());
+		intel.setIcon(Global.getSettings().getSpriteName("events", "ante_saw_balance"));
+		Global.getSector().getIntelManager().addIntel(intel);
+	}
+
+	public static String spawnFailure(String place, String reason) {
+		String message = describeFailure(place, reason);
+		AntebellumModPlugin.log.info("Antebellum: " + message);
+		return message;
+	}
+
+	public static String describeFailure(String place, String reason) {
+		return "Battle failed at " + place + ": " + reason;
+	}
+}
