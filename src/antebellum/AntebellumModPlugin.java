@@ -7,6 +7,7 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.SectorAPI;
 
 import antebellum.intel.saw.SAWDisruptRaidScheduler;
+import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.world.AnteFactions;
@@ -33,6 +34,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		if (SecondAIWar.isActive()) {
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();
+			SAWTacticalAttackScheduler.ensure();
 		}
 	}
 }
