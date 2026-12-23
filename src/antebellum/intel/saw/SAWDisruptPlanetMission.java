@@ -40,12 +40,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	 * ({@code EconomyFleetRouteManager}), fast/combat/heavy patrols about 16-90 FP ({@code PatrolFleetManager}).
 	 * Vanilla Persean League crisis: Grand Armada is FleetCreatorMission difficulty 10 (HUGE); other blockade
 	 * war fleets are often difficulty 5 (LARGE). FleetGroupIntel treats difficulty as ~50 strength per point.
-	 * 88 is about 20% below the earlier 110, still above most random sector fleets and below those crisis fleets.
-	 * The same-strength defender matches the attacker. The weaker defender and the picket stay at 66 and 28.
+	 * Attacker combat FP is 75. The three Valkyries are added after the combat fleet is created,
+	 * so they are not counted inside that combat FP. Biggest defender is 70, weaker 55, picket 45.
 	 */
-	public static final float ATTACKER_COMBAT_FP = 88f;
-	public static final float PICKET_COMBAT_FP = 28f;
-	public static final float WEAKER_COMBAT_FP = 66f;
+	public static final float ATTACKER_COMBAT_FP = 75f;
+	public static final float BIGGEST_COMBAT_FP = 70f;
+	public static final float PICKET_COMBAT_FP = 45f;
+	public static final float WEAKER_COMBAT_FP = 55f;
 	public static final int ATTACKER_TRANSPORTS = 3;
 	public static final String TRANSPORT_VARIANT = "valkyrie_Elite";
 
@@ -138,7 +139,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		attackerSpawnFP = Math.max(1f, attacker.getFleetPoints());
 
 		defenderRoll = rollDefender();
-		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = ATTACKER_COMBAT_FP;
+		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = BIGGEST_COMBAT_FP;
 		else if (defenderRoll == DefenderRoll.WEAKER) defenderCombatFP = WEAKER_COMBAT_FP;
 		else defenderCombatFP = PICKET_COMBAT_FP;
 
