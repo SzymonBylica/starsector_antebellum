@@ -98,12 +98,11 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("unknown place", "The Second AI War event is not running. Use AnteWarStart first.");
 		}
-		if (isActive()) {
-			return spawnFailure("unknown place", "A battle is already active.");
-		}
-
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.placeName, resolved.error);
+		if (isDestinationBusy(resolved.placeId)) {
+			return spawnFailure(resolved.placeName, placeName(resolved.placeId) + " already has a battle.");
+		}
 
 		SAWBattleMission mission = new SAWBattleMission();
 		String error = mission.begin(resolved);
@@ -119,6 +118,28 @@ public class SAWBattleMission implements EveryFrameScript {
 		return false;
 	}
 
+	public static boolean isDestinationBusy(String placeId) {
+		if (placeId == null) return false;
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (!(script instanceof SAWBattleMission) || script.isDone()) continue;
+			if (placeId.equals(((SAWBattleMission) script).placeId)) return true;
+		}
+		return false;
+	}
+
+	public static boolean bothDestinationsBusy() {
+		return isDestinationBusy(PLACE_GLASNIR) && isDestinationBusy(PLACE_RATATOSK);
+	}
+
+	protected static String freeDestination(Random random) {
+		List<String> free = new ArrayList<String>();
+		for (int i = 0; i < PLACES.length; i++) {
+			if (!isDestinationBusy(PLACES[i])) free.add(PLACES[i]);
+		}
+		if (free.isEmpty()) return null;
+		return free.get(random.nextInt(free.size()));
+	}
+
 	public static void abortAll() {
 		List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(Global.getSector().getScripts());
 		for (EveryFrameScript script : copy) {
@@ -132,7 +153,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		return "Places: Glasnir [glasnir], Ratatosk [ratatosk]. "
 				+ "Tri-Tachyon sources: Culann [culann], Eochu Bres [eochu_bres]. "
 				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc]. "
-				+ "Glasir does not match a planet or market. Use random to pick a place and both sources.";
+				+ "Glasir does not match a planet or market. Use random to pick a free destination and both sources. "
+				+ "Glasnir and Ratatosk can each have one battle at a time.";
 	}
 
 	protected static class ResolveResult {
@@ -163,7 +185,13 @@ public class SAWBattleMission implements EveryFrameScript {
 		Random random = new Random();
 		int index = 0;
 		if ("random".equalsIgnoreCase(parts[0])) {
-			result.placeId = PLACES[random.nextInt(PLACES.length)];
+			String free = freeDestination(random);
+			if (free == null) {
+				result.placeName = "Glasnir and Ratatosk";
+				result.error = "Both battle destinations are busy.";
+				return result;
+			}
+			result.placeId = free;
 			index = 1;
 		} else {
 			String place = matchPlace(parts[0]);
@@ -700,8 +728,10 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected void resolveDefeats() {
-		boolean ttLost = triTachyon != null && !triTachyon.defeated && forceDefeated(triTachyon);
-		boolean hegLost = hegemony != null && !hegemony.defeated && forceDefeated(hegemony);
+		boolean ttLost = triTachyon != null && !triTachyon.defeated && !leavingAfterMission(triTachyon)
+				&& forceDefeated(triTachyon);
+		boolean hegLost = hegemony != null && !hegemony.defeated && !leavingAfterMission(hegemony)
+				&& forceDefeated(hegemony);
 		if (!ttLost && !hegLost) return;
 
 		if (ttLost) markDefeated(triTachyon);
@@ -760,6 +790,16 @@ public class SAWBattleMission implements EveryFrameScript {
 		outcome = message;
 	}
 
+	/**
+	 * A retreat or despawn after the battle is over is not a defeat.
+	 * Defeat is only the force dropping to the threshold or being destroyed while still fighting.
+	 */
+	protected boolean leavingAfterMission(Force force) {
+		if (force == null) return false;
+		if (force.phase == Phase.RETREAT || force.phase == Phase.DONE) return true;
+		return force.retreated;
+	}
+
 	protected boolean forceDefeated(Force force) {
 		if (force == null) return true;
 		prune(force);
@@ -812,7 +852,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		for (int i = 0; i < fleets.size(); i++) {
 			CampaignFleetAPI other = fleets.get(i);
 			if (!fleetAlive(other) || other.isEmpty()) continue;
-			if (belongsTo(force, other)) continue;
+			if (belongsTo(force, other) || belongsTo(triTachyon, other) || belongsTo(hegemony, other)) continue;
+			if (other.getMemoryWithoutUpdate().getString(MEM_FLEET) != null) continue;
 			if (!lead.isHostileTo(other)) continue;
 			float dist = Misc.getDistance(lead, other);
 			if (dist < bestDist) {
@@ -923,7 +964,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		despawnForce(triTachyon);
 		despawnForce(hegemony);
 		done = true;
-		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+		refreshActiveFlag();
 	}
 
 	protected void abortBecauseWarEnded() {
@@ -933,13 +974,18 @@ public class SAWBattleMission implements EveryFrameScript {
 		despawnForce(triTachyon);
 		despawnForce(hegemony);
 		done = true;
-		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+		refreshActiveFlag();
 	}
 
 	protected void maybeFinish() {
 		if (forceStillOut(triTachyon) || forceStillOut(hegemony)) return;
 		done = true;
-		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+		refreshActiveFlag();
+	}
+
+	protected static void refreshActiveFlag() {
+		if (isActive()) Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
+		else Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
 	}
 
 	protected boolean forceStillOut(Force force) {
