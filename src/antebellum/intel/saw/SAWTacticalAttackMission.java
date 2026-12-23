@@ -36,8 +36,12 @@ import antebellum.intel.saw.SAWDisruptPlanetPairs.ResolveResult;
  */
 public class SAWTacticalAttackMission implements EveryFrameScript {
 
-	/** Tactical attackers are twice the current raid combat roll. Valkyries stay at 3. */
+	/**
+	 * Tactical attackers are twice the current raid combat roll, plus 50 combat FP for the station fight.
+	 * 70/80/90 becomes 190/210/230. The 30/40/30 chances stay the same. Valkyries stay at 3.
+	 */
 	public static final float FLEET_MULT = 2f;
+	public static final float ATTACKER_STATION_BONUS_FP = 50f;
 	/**
 	 * Tactical defenders are weaker than twice the raid defenders, because the station is part of the fight.
 	 * Same 20/40/40 roll as raids: biggest 100, weaker 70, picket 50.
@@ -145,7 +149,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		attackerFactionId = resolved.attackerFactionId;
 		defenderFactionId = resolved.target.getFactionId();
 
-		attackerCombatFP = SAWDisruptPlanetMission.rollAttackerCombatFP() * FLEET_MULT;
+		attackerCombatFP = SAWDisruptPlanetMission.rollAttackerCombatFP() * FLEET_MULT + ATTACKER_STATION_BONUS_FP;
 		attacker = createWarFleet(resolved.source, attackerFactionId, attackerCombatFP, FleetTypes.TASK_FORCE, -1);
 		if (attacker == null) return "Failed to create the attacking fleet at " + resolved.source.getName() + ".";
 		addTransports(attacker);
