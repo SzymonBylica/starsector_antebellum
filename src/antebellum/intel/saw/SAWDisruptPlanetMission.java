@@ -51,7 +51,6 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	/** Muster wait. Shortened to 2 days for playtesting. */
 	public static final float PREP_DAYS = 2f;
 	public static final float DEFENDER_LIFETIME_DAYS = 90f;
-	public static final float RAID_RANGE = 800f;
 	/** Vanilla FleetGroupIntel: a fleet or group abort when remaining FP drops to this fraction. */
 	public static final float MOSTLY_DESTROYED_FRACTION = 0.33f;
 	public static final int VICTORY_POINTS = 15;
@@ -262,8 +261,23 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		fleet.clearAssignments();
 		fleet.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, planet, DEFENDER_LIFETIME_DAYS,
 				"defending " + target.getName());
-		float radius = planet.getRadius() + 150f;
-		fleet.setCircularOrbit(planet, (float) (Math.random() * 360f), radius, 40f);
+		// Do not call setCircularOrbit. That installs a planet CircularOrbit, which teleports the
+		// fleet onto the circle every tick while the fleet AI is still flying at burn speed.
+		// ORBIT_AGGRESSIVE lets the fleet AI create a normal CircularFleetOrbit.
+		clearPlanetOrbit(fleet);
+	}
+
+	/**
+	 * {@link SectorEntityToken#setCircularOrbit} builds a planet orbit. {@code getCircularOrbitPeriod()}
+	 * is non-zero only for that kind of orbit; a fleet orbit reports 0. The fleet AI will not replace
+	 * an existing orbit whose focus is already the assignment target, so a leftover planet orbit has
+	 * to be cleared here.
+	 */
+	protected void clearPlanetOrbit(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.getOrbit() == null) return;
+		if (fleet.getCircularOrbitPeriod() <= 0f) return;
+		fleet.setOrbit(null);
+		if (fleet.getVelocity() != null) fleet.getVelocity().set(0f, 0f);
 	}
 
 	/**
@@ -486,9 +500,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (!assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
 				&& !assignmentIs(defender, FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 			giveDefenderOrbit(defender, target);
-		} else if (defender.getOrbit() == null) {
-			SectorEntityToken planet = target.getPrimaryEntity();
-			defender.setCircularOrbit(planet, (float) (Math.random() * 360f), planet.getRadius() + 150f, 40f);
+		} else {
+			clearPlanetOrbit(defender);
 		}
 	}
 
@@ -614,10 +627,16 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		return false;
 	}
 
+	/**
+	 * Same contact distance the fleet AI uses for two tokens: the attacker must be in the
+	 * planet's location, and center distance must be at most planet radius plus fleet radius.
+	 */
 	protected boolean inRaidRange(CampaignFleetAPI fleet, MarketAPI target) {
 		if (!fleetAlive(fleet) || target.getPrimaryEntity() == null) return false;
-		if (fleet.getContainingLocation() != target.getPrimaryEntity().getContainingLocation()) return false;
-		return Misc.getDistance(fleet, target.getPrimaryEntity()) <= RAID_RANGE;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float reach = planet.getRadius() + fleet.getRadius();
+		return Misc.getDistance(fleet, planet) <= reach;
 	}
 
 	protected boolean fleetAlive(CampaignFleetAPI fleet) {
