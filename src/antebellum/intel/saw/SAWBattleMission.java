@@ -28,17 +28,33 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Second AI War battle proof of concept. One Tri-Tachyon force and one Hegemony force muster at
- * source worlds, travel to Glasnir or Ratatosk, and fight. Escorts travel with the lead fleet.
+ * source worlds, travel to a listed destination, and fight. Escorts travel with the lead fleet.
  *
  * Glasnir is the Valhalla planet id {@code glasnir}. The spelling Glasir does not match and is not
- * replaced with another world. Ratatosk is planet id {@code ratatosk}. Neither world has a market.
+ * replaced with another world. Ratatosk is planet id {@code ratatosk}. Druj is planet id
+ * {@code duzahk2} in Duzahk. Ogre is planet id {@code tia2} in Tia. Killa, Hanan Pacha, and
+ * Salamanca are Yma worlds {@code killa}, {@code hanan_pacha}, and {@code salamanca}. Nidhogg is
+ * {@code nidhogg}. Maxios is planet id {@code maxios} in Magec. There is no Maxios system and no
+ * Salamanca system. Nova Maxios, id {@code new_maxios}, is a different station and is not used
+ * for Maxios.
  */
 public class SAWBattleMission implements EveryFrameScript {
 
 	public static final String PLACE_GLASNIR = "glasnir";
 	public static final String PLACE_RATATOSK = "ratatosk";
-	public static final String[] PLACES = {PLACE_GLASNIR, PLACE_RATATOSK};
-	public static final String[] PLACE_NAMES = {"Glasnir", "Ratatosk"};
+	public static final String PLACE_DRUJ = "duzahk2";
+	public static final String PLACE_OGRE = "tia2";
+	public static final String PLACE_KILLA = "killa";
+	public static final String PLACE_HANAN_PACHA = "hanan_pacha";
+	public static final String PLACE_SALAMANCA = "salamanca";
+	public static final String PLACE_NIDHOGG = "nidhogg";
+	public static final String PLACE_MAXIOS = "maxios";
+	public static final String[] PLACES = {
+			PLACE_GLASNIR, PLACE_RATATOSK, PLACE_DRUJ, PLACE_OGRE, PLACE_KILLA,
+			PLACE_HANAN_PACHA, PLACE_SALAMANCA, PLACE_NIDHOGG, PLACE_MAXIOS};
+	public static final String[] PLACE_NAMES = {
+			"Glasnir", "Ratatosk", "Druj", "Ogre", "Killa",
+			"Hanan Pacha", "Salamanca", "Nidhogg", "Maxios"};
 
 	public static final String[] TT_SOURCES = {"culann", "eochu_bres"};
 	public static final String[] TT_SOURCE_NAMES = {"Culann", "Eochu Bres"};
@@ -127,8 +143,19 @@ public class SAWBattleMission implements EveryFrameScript {
 		return false;
 	}
 
+	public static boolean allDestinationsBusy() {
+		for (int i = 0; i < PLACES.length; i++) {
+			if (!isDestinationBusy(PLACES[i])) return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Kept for callers that still use the earlier two-destination name.
+	 * True only when every listed battle destination is busy.
+	 */
 	public static boolean bothDestinationsBusy() {
-		return isDestinationBusy(PLACE_GLASNIR) && isDestinationBusy(PLACE_RATATOSK);
+		return allDestinationsBusy();
 	}
 
 	protected static String freeDestination(Random random) {
@@ -150,11 +177,18 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Places: Glasnir [glasnir], Ratatosk [ratatosk]. "
+		StringBuilder places = new StringBuilder();
+		for (int i = 0; i < PLACES.length; i++) {
+			if (i > 0) places.append(", ");
+			places.append(PLACE_NAMES[i]).append(" [").append(PLACES[i]).append("]");
+		}
+		return "Places: " + places + ". "
 				+ "Tri-Tachyon sources: Culann [culann], Eochu Bres [eochu_bres]. "
 				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc]. "
 				+ "Glasir does not match a planet or market. Use random to pick a free destination and both sources. "
-				+ "Glasnir and Ratatosk can each have one battle at a time.";
+				+ "Each destination can have one battle at a time. "
+				+ "Yma, with Salamanca, is already an active system. There is no Salamanca system and no Maxios system. "
+				+ "Maxios is in Magec. Nova Maxios is a different station and is not used.";
 	}
 
 	protected static class ResolveResult {
@@ -180,6 +214,9 @@ public class SAWBattleMission implements EveryFrameScript {
 			return result;
 		}
 		raw = raw.replaceAll("(?i)eochu\\s+bres", "eochu_bres");
+		raw = raw.replaceAll("(?i)hanan\\s+pacha", "hanan_pacha");
+		raw = raw.replaceAll("(?i)maxios\\s+system", "maxios_system");
+		raw = raw.replaceAll("(?i)salamanca\\s+system", "salamanca_system");
 
 		String[] parts = raw.split("\\s+");
 		Random random = new Random();
@@ -187,8 +224,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		if ("random".equalsIgnoreCase(parts[0])) {
 			String free = freeDestination(random);
 			if (free == null) {
-				result.placeName = "Glasnir and Ratatosk";
-				result.error = "Both battle destinations are busy.";
+				result.placeName = "all battle destinations";
+				result.error = "All battle destinations are busy.";
 				return result;
 			}
 			result.placeId = free;
@@ -238,16 +275,29 @@ public class SAWBattleMission implements EveryFrameScript {
 		String norm = normalize(token);
 		if ("glasir".equals(norm)) return null;
 		for (int i = 0; i < PLACES.length; i++) {
-			if (norm.equals(PLACES[i]) || norm.equals(normalize(PLACE_NAMES[i]))) return PLACES[i];
+			if (norm.equals(normalize(PLACES[i])) || norm.equals(normalize(PLACE_NAMES[i]))) return PLACES[i];
 		}
 		return null;
 	}
 
 	protected static String placeMismatch(String token) {
-		if ("glasir".equals(normalize(token))) {
+		String norm = normalize(token);
+		if ("glasir".equals(norm)) {
 			return "\"Glasir\" did not match a planet or market. The Valhalla planet is Glasnir, id glasnir. No other world was substituted.";
 		}
-		return "\"" + token + "\" did not match Glasnir or Ratatosk. No other world was substituted.";
+		if ("duzhak".equals(norm) || "duzahk".equals(norm)) {
+			return "\"" + token + "\" did not match a battle place. The Duzahk world is Druj, id duzahk2. No other world was substituted.";
+		}
+		if ("maxiosystem".equals(norm)) {
+			return "\"Maxios system\" did not match a star system. Maxios is planet id maxios in Magec. No other world was substituted.";
+		}
+		if ("salamancasystem".equals(norm)) {
+			return "\"Salamanca system\" did not match a star system. Salamanca is planet id salamanca in Yma. No other world was substituted.";
+		}
+		if ("newmaxios".equals(norm) || "novamaxios".equals(norm)) {
+			return "\"" + token + "\" is not Maxios. Nova Maxios is station id new_maxios. No other world was substituted.";
+		}
+		return "\"" + token + "\" did not match a listed battle place. No other world was substituted.";
 	}
 
 	protected static String matchSource(String token) {

@@ -25,6 +25,7 @@ public class AnteWarBattle extends AnteWarCommand {
 		String result = SAWBattleMission.spawn(trimmed);
 		Console.showMessage(result);
 		if (result != null && (result.contains("failed at") || result.contains("did not match")
+				|| result.contains("is not Maxios")
 				|| result.contains("The Second AI War") || result.contains("already has a battle")
 				|| result.contains("destinations are busy"))) {
 			return CommandResult.ERROR;
