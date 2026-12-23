@@ -38,13 +38,15 @@ import antebellum.intel.saw.SAWDisruptPlanetPairs.ResolveResult;
 public class SAWTacticalAttackMission implements EveryFrameScript {
 
 	/**
-	 * Tactical attackers are twice the current raid combat roll, plus 50 combat FP for the station fight.
-	 * 70/80/90 becomes 190/210/230. The 30/40/30 chances stay the same. Valkyries stay at 3.
+	 * Normal tactical attackers: 190 / 220 / 240. Heavy attackers, used for Culann and Ragnar Complex:
+	 * 260 / 290 / 320. Same 30/40/30 chances as the raid roll. Valkyries stay at 3.
 	 */
-	public static final float FLEET_MULT = 2f;
-	public static final float ATTACKER_STATION_BONUS_FP = 50f;
-	/** Culann's high-tech battlestation needs a stronger Hegemony fleet: 270 / 290 / 310. */
-	public static final float CULANN_ATTACKER_BONUS_FP = 80f;
+	public static final float NORMAL_ATTACKER_FP_LOW = 190f;
+	public static final float NORMAL_ATTACKER_FP_MID = 220f;
+	public static final float NORMAL_ATTACKER_FP_HIGH = 240f;
+	public static final float HEAVY_ATTACKER_FP_LOW = 260f;
+	public static final float HEAVY_ATTACKER_FP_MID = 290f;
+	public static final float HEAVY_ATTACKER_FP_HIGH = 320f;
 	/**
 	 * Tactical defenders are weaker than twice the raid defenders, because the station is part of the fight.
 	 * Same 20/40/40 roll as raids: biggest 100, weaker 70, picket 50.
@@ -146,13 +148,19 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	}
 
 	/**
-	 * Normal tactical roll is 190 / 210 / 230. Culann alone uses 270 / 290 / 310.
+	 * Tibicena and Nachiketa use the normal roll. Culann and Ragnar Complex use the heavy roll.
 	 * Same 30/40/30 chances. Valkyries are added separately.
 	 */
 	public static float attackerCombatFPFor(String targetId) {
-		float combatFP = SAWDisruptPlanetMission.rollAttackerCombatFP() * FLEET_MULT + ATTACKER_STATION_BONUS_FP;
-		if ("culann".equals(targetId)) combatFP += CULANN_ATTACKER_BONUS_FP;
-		return combatFP;
+		float raidRoll = SAWDisruptPlanetMission.rollAttackerCombatFP();
+		boolean heavy = "culann".equals(targetId) || "ragnar_complex".equals(targetId);
+		if (raidRoll <= SAWDisruptPlanetMission.ATTACKER_COMBAT_FP_LOW) {
+			return heavy ? HEAVY_ATTACKER_FP_LOW : NORMAL_ATTACKER_FP_LOW;
+		}
+		if (raidRoll <= SAWDisruptPlanetMission.ATTACKER_COMBAT_FP_MID) {
+			return heavy ? HEAVY_ATTACKER_FP_MID : NORMAL_ATTACKER_FP_MID;
+		}
+		return heavy ? HEAVY_ATTACKER_FP_HIGH : NORMAL_ATTACKER_FP_HIGH;
 	}
 
 	protected String begin(ResolveResult resolved) {
