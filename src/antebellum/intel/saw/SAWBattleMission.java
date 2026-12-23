@@ -55,7 +55,7 @@ public class SAWBattleMission implements EveryFrameScript {
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
 	public static final float HUNT_RANGE = 2500f;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
-	public static final int BONUS_POINTS = 10;
+	public static final int BONUS_POINTS = 5;
 
 	public static final String MEM_FLEET = "$ante_saw_battleFleet";
 	public static final String MEM_ACTIVE = "$ante_saw_battleActive";
