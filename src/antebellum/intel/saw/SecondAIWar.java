@@ -33,6 +33,7 @@ public class SecondAIWar {
 		SAWDisruptRaidScheduler.ensure();
 		SAWTacticalAttackScheduler.ensure();
 		SAWCapitalFleets.ensure();
+		SAWWarScoreListener.ensure();
 		return true;
 	}
 
@@ -44,6 +45,7 @@ public class SecondAIWar {
 		SAWDisruptRaidScheduler.clear();
 		SAWTacticalAttackScheduler.clear();
 		SAWCapitalFleets.restore();
+		SAWWarScoreListener.clear();
 		endIntels();
 		return true;
 	}
@@ -56,6 +58,7 @@ public class SecondAIWar {
 		SAWDisruptRaidScheduler.clear();
 		SAWTacticalAttackScheduler.clear();
 		SAWCapitalFleets.restore();
+		SAWWarScoreListener.clear();
 		endIntels();
 	}
 
