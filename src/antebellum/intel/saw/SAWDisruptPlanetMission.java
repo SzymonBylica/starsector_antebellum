@@ -354,7 +354,9 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity(), RAID_DAYS + 1f,
+		// ORBIT_AGGRESSIVE sets pursue range to 250, so the raiding fleet leaves the planet to chase
+		// nearby hostile patrols. ORBIT_PASSIVE keeps pursue range at 0. The fleet still fights if attacked.
+		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), RAID_DAYS + 1f,
 				"Raiding " + target.getName());
 	}
 
@@ -464,7 +466,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				finishFleets(source);
 				return;
 			}
-			if (attackerNeedsOrder(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
+			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveRaidHold(target);
 			}
 			if (Global.getSector().getClock().getElapsedDaysSince(raidStartTimestamp) >= RAID_DAYS) {
