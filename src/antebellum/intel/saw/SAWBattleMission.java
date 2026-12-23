@@ -28,8 +28,7 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Second AI War battle proof of concept. One Tri-Tachyon force and one Hegemony force muster at
- * source worlds, travel to Glasnir or Ratatosk, and fight. Escorts follow the lead fleet with
- * {@link FleetAssignment#FOLLOW}.
+ * source worlds, travel to Glasnir or Ratatosk, and fight. Escorts travel with the lead fleet.
  *
  * Glasnir is the Valhalla planet id {@code glasnir}. The spelling Glasir does not match and is not
  * replaced with another world. Ratatosk is planet id {@code ratatosk}. Neither world has a market.
@@ -53,6 +52,7 @@ public class SAWBattleMission implements EveryFrameScript {
 	public static final float LEASH_DAYS = 7f;
 	public static final float WINNER_STAY_DAYS = 5f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+	public static final float ESCORT_RANGE = 500f;
 	public static final float HUNT_RANGE = 2500f;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
 	public static final int BONUS_POINTS = 5;
@@ -478,6 +478,7 @@ public class SAWBattleMission implements EveryFrameScript {
 			if (!fleetAlive(fleet)) continue;
 			fleet.clearAssignments();
 			holdMissionCourse(fleet);
+			clearPlanetOrbit(fleet);
 			fleet.addAssignment(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
 					"retreating to " + sourceName(force.sourceId));
 			fleet.setNoAutoDespawn(Boolean.FALSE);
@@ -495,8 +496,11 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	/**
-	 * Escorts use FOLLOW, so the force travels and fights as one group.
-	 * If the lead is gone, the next living fleet becomes the lead.
+	 * Escorts stay with the lead. {@link FleetAssignment#FOLLOW} only asks the tactical AI to chase
+	 * the lead. That chase does not break a planet orbit, and once the lead leaves the system the
+	 * strategic AI drops the chase, so the escort can keep orbiting the source while its status still
+	 * says it is following. A separated escort is sent to the lead. An escort that is with the lead
+	 * takes the same course as the lead.
 	 */
 	protected void orderEscorts(Force force) {
 		CampaignFleetAPI lead = lead(force);
@@ -506,11 +510,84 @@ public class SAWBattleMission implements EveryFrameScript {
 			if (fleet == lead || !fleetAlive(fleet) || fleet.getBattle() != null) continue;
 			holdMissionCourse(fleet);
 			if (isResupplying(fleet)) continue;
-			if (!assignmentIs(fleet, FleetAssignment.FOLLOW, lead)) {
-				fleet.clearAssignments();
-				fleet.addAssignment(FleetAssignment.FOLLOW, lead, 1000f, "following the battle force");
+			if (!escortWithLead(fleet, lead) || lead.getBattle() != null) {
+				orderEscort(fleet, FleetAssignment.GO_TO_LOCATION, lead, 1000f, "following the battle force");
+				continue;
 			}
+			orderEscortAlong(force, fleet);
 		}
+	}
+
+	protected void orderEscortAlong(Force force, CampaignFleetAPI fleet) {
+		CampaignFleetAPI lead = lead(force);
+		FleetAssignmentDataAPI leadOrder = lead != null ? lead.getCurrentAssignment() : null;
+		switch (force.phase) {
+		case PREP: {
+			SectorEntityToken source = sourceEntity(force);
+			float left = PREP_DAYS - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
+			if (left < 0.2f) left = 0.2f;
+			orderEscort(fleet, FleetAssignment.ORBIT_PASSIVE, source, left,
+					"preparing for battle at " + placeName(placeId));
+			break;
+		}
+		case TRAVEL:
+			orderEscort(fleet, FleetAssignment.GO_TO_LOCATION, place(), 1000f,
+					"traveling to " + placeName(placeId));
+			break;
+		case LEASH:
+			orderEscort(fleet, FleetAssignment.ORBIT_PASSIVE, place(), LEASH_DAYS + 1f,
+					"holding at " + placeName(placeId));
+			break;
+		case HUNT:
+		case WINNER_STAY:
+			if (leadOrder != null && leadOrder.getTarget() != null
+					&& (leadOrder.getAssignment() == FleetAssignment.INTERCEPT
+					|| leadOrder.getAssignment() == FleetAssignment.ORBIT_AGGRESSIVE
+					|| leadOrder.getAssignment() == FleetAssignment.ORBIT_PASSIVE)) {
+				orderEscort(fleet, leadOrder.getAssignment(), leadOrder.getTarget(), 2f,
+						leadOrder.getActionText());
+			} else {
+				orderEscort(fleet, FleetAssignment.ORBIT_AGGRESSIVE, place(), 2f,
+						"looking for a fight near " + placeName(placeId));
+			}
+			break;
+		default:
+			orderEscort(fleet, FleetAssignment.GO_TO_LOCATION, lead, 1000f, "following the battle force");
+			break;
+		}
+	}
+
+	protected void orderEscort(CampaignFleetAPI fleet, FleetAssignment assignment, SectorEntityToken target,
+			float days, String text) {
+		if (!fleetAlive(fleet) || assignment == null || target == null) return;
+		boolean planetOrbit = hasPlanetOrbit(fleet);
+		clearPlanetOrbit(fleet);
+		if (!planetOrbit && assignmentIs(fleet, assignment, target)) return;
+		fleet.clearAssignments();
+		holdMissionCourse(fleet);
+		if (text == null) text = "following the battle force";
+		fleet.addAssignment(assignment, target, days, text);
+	}
+
+	protected boolean escortWithLead(CampaignFleetAPI fleet, CampaignFleetAPI lead) {
+		if (!fleetAlive(fleet) || !fleetAlive(lead)) return false;
+		if (fleet.getContainingLocation() != lead.getContainingLocation()) return false;
+		float reach = ESCORT_RANGE + fleet.getRadius() + lead.getRadius();
+		return Misc.getDistance(fleet, lead) <= reach;
+	}
+
+	protected void holdLeadForEscorts(Force force) {
+		CampaignFleetAPI lead = lead(force);
+		SectorEntityToken destination = place();
+		if (!fleetAlive(lead) || destination == null || lead.getBattle() != null) return;
+		if (lead.getContainingLocation() != destination.getContainingLocation()) return;
+		float reach = destination.getRadius() + lead.getRadius() + HOLD_MARGIN;
+		if (Misc.getDistance(lead, destination) > reach) return;
+		if (needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, destination)) {
+			orderLead(lead, FleetAssignment.ORBIT_PASSIVE, destination, 2f,
+					"waiting for the battle force at " + placeName(placeId));
+		}
+		clearPlanetOrbit(lead);
 	}
 
 	protected void holdMissionCourse(CampaignFleetAPI fleet) {
@@ -534,10 +611,13 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected void clearPlanetOrbit(CampaignFleetAPI fleet) {
-		if (fleet == null || fleet.getOrbit() == null) return;
-		if (fleet.getCircularOrbitPeriod() <= 0f) return;
+		if (!hasPlanetOrbit(fleet)) return;
 		fleet.setOrbit(null);
 		if (fleet.getVelocity() != null) fleet.getVelocity().set(0f, 0f);
+	}
+
+	protected boolean hasPlanetOrbit(CampaignFleetAPI fleet) {
+		return fleet != null && fleet.getOrbit() != null && fleet.getCircularOrbitPeriod() > 0f;
 	}
 
 	protected void refreshForceHostility(Force force) {
@@ -597,6 +677,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (lead(force) == null) return;
 		if (forceInBattle(force)) {
 			logFight(force, enemy);
+			orderEscorts(force);
 			return;
 		}
 
@@ -619,6 +700,7 @@ public class SAWBattleMission implements EveryFrameScript {
 			} else if (needsLeadOrder(force, FleetAssignment.GO_TO_LOCATION, destination)) {
 				giveTravel(force);
 			} else {
+				holdLeadForEscorts(force);
 				orderEscorts(force);
 			}
 			break;
@@ -882,11 +964,17 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	protected boolean forceNearPlace(Force force) {
 		SectorEntityToken destination = place();
-		CampaignFleetAPI lead = lead(force);
-		if (destination == null || lead == null) return false;
-		if (lead.getContainingLocation() != destination.getContainingLocation()) return false;
-		float reach = destination.getRadius() + lead.getRadius() + HOLD_MARGIN;
-		return Misc.getDistance(lead, destination) <= reach;
+		if (destination == null || force == null) return false;
+		boolean any = false;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			any = true;
+			if (fleet.getContainingLocation() != destination.getContainingLocation()) return false;
+			float reach = destination.getRadius() + fleet.getRadius() + HOLD_MARGIN;
+			if (Misc.getDistance(fleet, destination) > reach) return false;
+		}
+		return any;
 	}
 
 	protected boolean forceInBattle(Force force) {
