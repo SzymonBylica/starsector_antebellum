@@ -1,0 +1,588 @@
+package antebellum.intel.saw;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import com.fs.starfarer.api.EveryFrameScript;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.CampaignFleetAPI;
+import com.fs.starfarer.api.campaign.FactionAPI;
+import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
+import com.fs.starfarer.api.campaign.econ.Industry;
+import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.fleet.FleetMemberAPI;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
+import com.fs.starfarer.api.impl.campaign.ids.Industries;
+import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
+import com.fs.starfarer.api.impl.campaign.intel.MessageIntel;
+import com.fs.starfarer.api.impl.campaign.intel.group.FleetGroupIntel;
+import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
+import com.fs.starfarer.api.util.Misc;
+
+import antebellum.AntebellumModPlugin;
+import antebellum.intel.saw.SAWDisruptPlanetPairs.ResolveResult;
+
+/**
+ * First Second AI War combat mission: an attacking task force musters at the source world, travels to the
+ * target, and raids an industry or the starport. Patterns follow vanilla {@link FleetGroupIntel} abort
+ * fractions, Persean League raid prep, {@code FGRaidAction.performRaid}, and {@link MarketCMD#doIndustryRaid}.
+ */
+public class SAWDisruptPlanetMission implements EveryFrameScript {
+
+	/**
+	 * Attacker combat fleet points. Vanilla random sector fleets: trade escorts about 10-30 combat FP
+	 * ({@code EconomyFleetRouteManager}), fast/combat/heavy patrols about 16-90 FP ({@code PatrolFleetManager}).
+	 * Vanilla Persean League crisis: Grand Armada is FleetCreatorMission difficulty 10 (HUGE); other blockade
+	 * war fleets are often difficulty 5 (LARGE). FleetGroupIntel treats difficulty as ~50 strength per point.
+	 * 110 sits above most random sector fleets and below those crisis fleets.
+	 */
+	public static final float ATTACKER_COMBAT_FP = 110f;
+	public static final float PICKET_COMBAT_FP = 28f;
+	public static final float WEAKER_DEFENDER_FRACTION = 0.6f;
+	public static final int ATTACKER_TRANSPORTS = 3;
+	public static final String TRANSPORT_VARIANT = "valkyrie_Elite";
+
+	public static final float PREP_DAYS = 7f;
+	public static final float DEFENDER_LIFETIME_DAYS = 90f;
+	public static final float RAID_RANGE = 800f;
+	/** Vanilla FleetGroupIntel: a fleet or group abort when remaining FP drops to this fraction. */
+	public static final float MOSTLY_DESTROYED_FRACTION = 0.33f;
+	public static final int VICTORY_POINTS = 15;
+
+	public static final String MEM_ATTACKER = "$ante_saw_disruptAttacker";
+	public static final String MEM_DEFENDER = "$ante_saw_disruptDefender";
+	public static final String MEM_ACTIVE = "$ante_saw_disruptActive";
+
+	protected enum Phase {
+		PREP,
+		TRAVEL,
+		RAID,
+		RETURN,
+		DONE,
+	}
+
+	protected enum DefenderRoll {
+		SAME,
+		WEAKER,
+		PICKET,
+	}
+
+	protected int pairIndex;
+	protected String sourceId;
+	protected String targetId;
+	protected String attackerFactionId;
+	protected String defenderFactionId;
+	protected DefenderRoll defenderRoll;
+	protected float attackerSpawnFP;
+	protected float defenderCombatFP;
+
+	protected CampaignFleetAPI attacker;
+	protected CampaignFleetAPI defender;
+	protected Phase phase = Phase.PREP;
+	protected long startTimestamp;
+	protected long defenderSpawnTimestamp;
+	protected boolean raidAttempted;
+	protected boolean succeeded;
+	protected boolean failed;
+	protected String outcome;
+	protected boolean done;
+
+	public static String spawn(int pairIndex) {
+		ResolveResult resolved = SAWDisruptPlanetPairs.resolve(pairIndex);
+		if (!resolved.ok) return resolved.error;
+		if (!SecondAIWar.isActive()) {
+			return "The Second AI War event is not running. Use AnteWarStart first.";
+		}
+
+		SAWDisruptPlanetMission mission = new SAWDisruptPlanetMission();
+		String error = mission.begin(resolved);
+		if (error != null) return error;
+		Global.getSector().addScript(mission);
+		return mission.describeSpawn();
+	}
+
+	public static void abortAll() {
+		List<EveryFrameScript> copy = new ArrayList<>(Global.getSector().getScripts());
+		for (EveryFrameScript script : copy) {
+			if (script instanceof SAWDisruptPlanetMission) {
+				((SAWDisruptPlanetMission) script).abortBecauseWarEnded();
+			}
+		}
+	}
+
+	protected String begin(ResolveResult resolved) {
+		pairIndex = resolved.pairIndex;
+		sourceId = resolved.source.getId();
+		targetId = resolved.target.getId();
+		attackerFactionId = resolved.attackerFactionId;
+		defenderFactionId = resolved.target.getFactionId();
+
+		attacker = createWarFleet(resolved.source, attackerFactionId, ATTACKER_COMBAT_FP, FleetTypes.TASK_FORCE, -1);
+		if (attacker == null) return "Failed to create the attacking fleet at " + resolved.source.getName() + ".";
+		addRaidTransports(attacker);
+		attackerSpawnFP = Math.max(1f, attacker.getFleetPoints());
+
+		defenderRoll = rollDefender();
+		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = ATTACKER_COMBAT_FP;
+		else if (defenderRoll == DefenderRoll.WEAKER) defenderCombatFP = ATTACKER_COMBAT_FP * WEAKER_DEFENDER_FRACTION;
+		else defenderCombatFP = PICKET_COMBAT_FP;
+
+		String defenderType = defenderRoll == DefenderRoll.PICKET ? FleetTypes.PATROL_SMALL : FleetTypes.PATROL_LARGE;
+		int maxShipSize = defenderRoll == DefenderRoll.PICKET ? 2 : -1;
+		defender = createWarFleet(resolved.target, defenderFactionId, defenderCombatFP, defenderType, maxShipSize);
+		if (defender == null) {
+			despawnFleet(attacker);
+			return "Failed to create the defending fleet at " + resolved.target.getName() + ".";
+		}
+
+		placeAt(attacker, resolved.source.getPrimaryEntity(), 80f);
+		placeAt(defender, resolved.target.getPrimaryEntity(), 120f);
+		configureAttacker(attacker, resolved.source, resolved.target);
+		configureDefender(defender, resolved.target);
+
+		startTimestamp = Global.getSector().getClock().getTimestamp();
+		defenderSpawnTimestamp = startTimestamp;
+		phase = Phase.PREP;
+		givePrepAssignments(resolved.source);
+
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
+		AntebellumModPlugin.log.info("Antebellum: disrupt-planet spawned " + resolved.source.getName() + " -> "
+				+ resolved.target.getName() + " attackerFP=" + (int) attackerSpawnFP
+				+ " defenderRoll=" + defenderRoll + " defenderCombatFP=" + (int) defenderCombatFP);
+		postMessage(describeSpawn(), false);
+		return null;
+	}
+
+	protected String describeSpawn() {
+		MarketAPI source = market(sourceId);
+		MarketAPI target = market(targetId);
+		String sourceName = source != null ? source.getName() : sourceId;
+		String targetName = target != null ? target.getName() : targetId;
+		FactionAPI attackerFaction = Global.getSector().getFaction(attackerFactionId);
+		String attackerName = attackerFaction != null ? attackerFaction.getDisplayName() : attackerFactionId;
+		return attackerName + " disrupt-planet: " + sourceName + " -> " + targetName
+				+ ". Attacker " + (int) attackerSpawnFP + " FP after transports ("
+				+ (int) ATTACKER_COMBAT_FP + " combat FP + " + ATTACKER_TRANSPORTS + " Valkyries). Defender "
+				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
+				+ "Prep " + (int) PREP_DAYS + " days, then raid. Success: " + VICTORY_POINTS
+				+ " balance points toward " + attackerName + ".";
+	}
+
+	protected DefenderRoll rollDefender() {
+		float r = new Random().nextFloat();
+		if (r < 0.20f) return DefenderRoll.SAME;
+		if (r < 0.60f) return DefenderRoll.WEAKER;
+		return DefenderRoll.PICKET;
+	}
+
+	protected CampaignFleetAPI createWarFleet(MarketAPI source, String factionId, float combatFP, String fleetType,
+			int maxShipSize) {
+		FleetParamsV3 params = new FleetParamsV3(
+				source,
+				source.getLocationInHyperspace(),
+				factionId,
+				null,
+				fleetType,
+				combatFP,
+				0f, 0f, 0f, 0f, 0f,
+				0f);
+		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+		params.withOfficers = true;
+		if (maxShipSize > 0) params.maxShipSize = maxShipSize;
+		CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+		if (fleet == null) return null;
+		fleet.setFaction(factionId, true);
+		fleet.setNoAutoDespawn(Boolean.TRUE);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_WAR_FLEET, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_HOSTILE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_FIGHT_TO_THE_LAST, true);
+		return fleet;
+	}
+
+	protected void addRaidTransports(CampaignFleetAPI fleet) {
+		for (int i = 0; i < ATTACKER_TRANSPORTS; i++) {
+			FleetMemberAPI member = Global.getFactory().createFleetMember(
+					com.fs.starfarer.api.fleet.FleetMemberType.SHIP, TRANSPORT_VARIANT);
+			if (member != null) fleet.getFleetData().addFleetMember(member);
+		}
+		fleet.getFleetData().updateCargoCapacities();
+		int cap = Math.round(fleet.getCargo().getMaxPersonnel());
+		if (cap > 0) {
+			fleet.getCargo().addMarines(Math.max(0, cap / 2 - fleet.getCargo().getMarines()));
+			fleet.getCargo().addCrew(Math.max(0, cap - fleet.getCargo().getCrew() - fleet.getCargo().getMarines()));
+		}
+		fleet.forceSync();
+	}
+
+	protected void placeAt(CampaignFleetAPI fleet, SectorEntityToken around, float offset) {
+		around.getContainingLocation().spawnFleet(around, offset, 0f, fleet);
+	}
+
+	protected void configureAttacker(CampaignFleetAPI fleet, MarketAPI source, MarketAPI target) {
+		fleet.setName(source.getFaction().getDisplayName() + " Disruption Force");
+		fleet.getMemoryWithoutUpdate().set(MEM_ATTACKER, true);
+		makeHostileTo(fleet, target.getFactionId());
+		avoidStation(fleet, target);
+	}
+
+	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target) {
+		fleet.setName(target.getName() + (defenderRoll == DefenderRoll.PICKET ? " Picket" : " Defense Fleet"));
+		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
+		makeHostileTo(fleet, attackerFactionId);
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (planet != null) {
+			float radius = planet.getRadius() + 150f;
+			fleet.setCircularOrbit(planet, (float) (Math.random() * 360f), radius, 40f);
+		}
+	}
+
+	protected void makeHostileTo(CampaignFleetAPI fleet, String factionId) {
+		Misc.setFlagWithReason(fleet.getMemoryWithoutUpdate(), MemFlags.MEMORY_KEY_MAKE_HOSTILE,
+				"ante_saw_disrupt", true, 400f);
+		FactionAPI other = Global.getSector().getFaction(factionId);
+		if (other != null && fleet.getFaction() != null && !fleet.getFaction().isHostileTo(other)) {
+			fleet.getFaction().setRelationship(factionId, com.fs.starfarer.api.campaign.RepLevel.HOSTILE);
+		}
+	}
+
+	/**
+	 * Ask the attacker not to pick a fight with the orbital station. Station AI can still engage.
+	 * NPC {@link MarketCMD#doIndustryRaid} does not require the station to be destroyed first.
+	 */
+	protected void avoidStation(CampaignFleetAPI fleet, MarketAPI target) {
+		if (fleet == null || fleet.getAI() == null || target == null) return;
+		CampaignFleetAPI station = Misc.getStationFleet(target);
+		if (station != null) {
+			fleet.getAI().doNotAttack(station, 2f);
+		}
+		SectorEntityToken stationEntity = Misc.getStationEntity(target, fleet);
+		if (stationEntity != null && stationEntity != station) {
+			fleet.getAI().doNotAttack(stationEntity, 2f);
+		}
+	}
+
+	protected void givePrepAssignments(MarketAPI source) {
+		if (attacker == null) return;
+		attacker.clearAssignments();
+		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), PREP_DAYS,
+				"preparing to raid " + nameOf(targetId));
+	}
+
+	protected void giveTravelAssignments(MarketAPI target) {
+		if (attacker == null) return;
+		attacker.clearAssignments();
+		attacker.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true, 1f);
+		attacker.addAssignment(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity(), 1000f,
+				"traveling to " + target.getName());
+	}
+
+	protected void giveRaidHold(MarketAPI target) {
+		if (attacker == null) return;
+		attacker.clearAssignments();
+		attacker.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity(), 8f,
+				"raiding " + target.getName());
+	}
+
+	protected void giveReturnAssignments(MarketAPI source, boolean despawn) {
+		if (!fleetAlive(attacker) || source == null || source.getPrimaryEntity() == null) {
+			despawnFleet(attacker);
+			return;
+		}
+		attacker.clearAssignments();
+		attacker.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED);
+		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
+		attacker.addAssignment(assignment, source.getPrimaryEntity(), 1000f,
+				"returning to " + source.getName());
+		if (despawn) {
+			attacker.setNoAutoDespawn(Boolean.FALSE);
+		}
+	}
+
+	@Override
+	public boolean isDone() {
+		return done;
+	}
+
+	@Override
+	public boolean runWhilePaused() {
+		return false;
+	}
+
+	@Override
+	public void advance(float amount) {
+		if (done) return;
+		if (!SecondAIWar.isActive()) {
+			abortBecauseWarEnded();
+			return;
+		}
+
+		float days = Global.getSector().getClock().convertToDays(amount);
+		tickDefender(days);
+
+		MarketAPI source = market(sourceId);
+		MarketAPI target = market(targetId);
+		if (source == null || target == null || source.getPrimaryEntity() == null || target.getPrimaryEntity() == null) {
+			fail("Target or source market disappeared.");
+			finishFleets(source);
+			return;
+		}
+
+		if (phase != Phase.DONE && phase != Phase.RETURN) {
+			if (!fleetAlive(attacker) || attacker.isEmpty()) {
+				fail("The attacking fleet was destroyed.");
+				finishFleets(source);
+				return;
+			}
+			if (attacker.getFleetPoints() <= attackerSpawnFP * MOSTLY_DESTROYED_FRACTION) {
+				fail("The attacking fleet was mostly destroyed.");
+				phase = Phase.RETURN;
+				giveReturnAssignments(source, true);
+				return;
+			}
+		}
+
+		avoidStation(attacker, target);
+		if (fleetAlive(attacker) && attacker.getBattle() != null) {
+			return;
+		}
+
+		switch (phase) {
+		case PREP:
+			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
+				phase = Phase.TRAVEL;
+				giveTravelAssignments(target);
+			} else if (attacker.getCurrentAssignment() == null) {
+				givePrepAssignments(source);
+			}
+			break;
+		case TRAVEL:
+			attacker.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true, 1f);
+			if (inRaidRange(attacker, target)) {
+				phase = Phase.RAID;
+				giveRaidHold(target);
+			} else if (attacker.getCurrentAssignment() == null) {
+				giveTravelAssignments(target);
+			}
+			break;
+		case RAID:
+			if (!inRaidRange(attacker, target)) {
+				phase = Phase.TRAVEL;
+				giveTravelAssignments(target);
+				break;
+			}
+			attemptRaid(target, source);
+			break;
+		case RETURN:
+			if (!fleetAlive(attacker) || attacker.isDespawning() || attacker.getContainingLocation() == null) {
+				completeReturn();
+			} else if (source.getPrimaryEntity() != null
+					&& attacker.getContainingLocation() == source.getPrimaryEntity().getContainingLocation()
+					&& Misc.getDistance(attacker, source.getPrimaryEntity()) < 400f) {
+				despawnFleet(attacker);
+				completeReturn();
+			} else if (attacker.getCurrentAssignment() == null) {
+				giveReturnAssignments(source, true);
+			}
+			break;
+		case DONE:
+			maybeFinish();
+			break;
+		}
+
+		maybeFinish();
+	}
+
+	protected void tickDefender(float days) {
+		if (!fleetAlive(defender)) {
+			defender = null;
+			return;
+		}
+		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
+			despawnFleet(defender);
+			defender = null;
+			return;
+		}
+		MarketAPI target = market(targetId);
+		if (target != null && target.getPrimaryEntity() != null && defender.getBattle() == null
+				&& defender.getCurrentAssignment() == null && defender.getOrbit() == null) {
+			defender.setCircularOrbit(target.getPrimaryEntity(), (float) (Math.random() * 360f),
+					target.getPrimaryEntity().getRadius() + 150f, 40f);
+		}
+	}
+
+	protected void attemptRaid(MarketAPI target, MarketAPI source) {
+		if (raidAttempted) return;
+		raidAttempted = true;
+
+		Industry raidTarget = pickRaidIndustry(target);
+		if (raidTarget == null) {
+			fail("No industry or starport on " + target.getName() + " could be raided.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source, true);
+			return;
+		}
+
+		float raidStr = MarketCMD.getRaidStr(attacker);
+		float durMult = Global.getSettings().getFloat("punitiveExpeditionDisruptDurationMult");
+		FactionAPI faction = Global.getSector().getFaction(attackerFactionId);
+		boolean disrupted = new MarketCMD(target.getPrimaryEntity()).doIndustryRaid(faction, raidStr, raidTarget, durMult);
+		if (!disrupted) {
+			fail("The raid on " + target.getName() + " failed to disrupt " + raidTarget.getCurrentName()
+					+ " (raid strength " + (int) raidStr + ").");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source, true);
+			return;
+		}
+
+		succeeded = true;
+		outcome = "Raid succeeded: disrupted " + raidTarget.getCurrentName() + " on " + target.getName() + ".";
+		awardVictoryPoints(target, raidTarget);
+		postMessage(outcome + " " + attackerFactionName() + " gains " + VICTORY_POINTS + " war-balance points.", false);
+		phase = Phase.RETURN;
+		giveReturnAssignments(source, true);
+	}
+
+	protected Industry pickRaidIndustry(MarketAPI market) {
+		Industry spaceport = firstDisruptible(market, Industries.SPACEPORT);
+		if (spaceport != null) return spaceport;
+		Industry megaport = firstDisruptible(market, Industries.MEGAPORT);
+		if (megaport != null) return megaport;
+
+		Industry fallback = null;
+		for (Industry industry : market.getIndustries()) {
+			if (!usableRaidIndustry(industry)) continue;
+			if (industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT)) return industry;
+			if (fallback == null) fallback = industry;
+		}
+		return fallback;
+	}
+
+	protected Industry firstDisruptible(MarketAPI market, String id) {
+		if (!market.hasIndustry(id)) return null;
+		Industry industry = market.getIndustry(id);
+		return usableRaidIndustry(industry) ? industry : null;
+	}
+
+	protected boolean usableRaidIndustry(Industry industry) {
+		if (industry == null || !industry.canBeDisrupted()) return false;
+		if (industry.getSpec() == null) return true;
+		if (industry.getSpec().hasTag(Industries.TAG_STATION)) return false;
+		if (industry.getSpec().hasTag(Industries.TAG_COMMAND)) return false;
+		if (Industries.POPULATION.equals(industry.getId())) return false;
+		return true;
+	}
+
+	protected void awardVictoryPoints(MarketAPI target, Industry industry) {
+		SAWBalanceIntel balance = SAWBalanceIntel.get();
+		if (balance == null) return;
+		int points = Factions.HEGEMONY.equals(attackerFactionId) ? VICTORY_POINTS : -VICTORY_POINTS;
+		String desc = attackerFactionName() + " disrupted " + target.getName();
+		String tooltip = "A " + attackerFactionName() + " task force raided " + industry.getCurrentName()
+				+ " on " + target.getName() + ".";
+		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
+		balance.checkThresholds(null);
+	}
+
+	protected void fail(String reason) {
+		failed = true;
+		succeeded = false;
+		outcome = reason;
+		AntebellumModPlugin.log.info("Antebellum: disrupt-planet failed: " + reason);
+		postMessage("Disrupt-planet failed: " + reason, true);
+	}
+
+	protected void finishFleets(MarketAPI source) {
+		phase = Phase.RETURN;
+		if (fleetAlive(attacker) && !attacker.isEmpty()) {
+			giveReturnAssignments(source, true);
+		} else {
+			completeReturn();
+		}
+	}
+
+	protected void completeReturn() {
+		phase = Phase.DONE;
+		maybeFinish();
+	}
+
+	protected void abortBecauseWarEnded() {
+		if (done) return;
+		outcome = "War ended; disrupt-planet mission cancelled.";
+		despawnFleet(attacker);
+		despawnFleet(defender);
+		attacker = null;
+		defender = null;
+		done = true;
+		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+	}
+
+	protected void maybeFinish() {
+		if (phase != Phase.DONE) return;
+		if (fleetAlive(defender)) return;
+		done = true;
+		if (!anyMissionRunning()) {
+			Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+		}
+	}
+
+	protected boolean anyMissionRunning() {
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWDisruptPlanetMission && script != this && !script.isDone()) return true;
+		}
+		return false;
+	}
+
+	protected boolean inRaidRange(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || target.getPrimaryEntity() == null) return false;
+		if (fleet.getContainingLocation() != target.getPrimaryEntity().getContainingLocation()) return false;
+		return Misc.getDistance(fleet, target.getPrimaryEntity()) <= RAID_RANGE;
+	}
+
+	protected boolean fleetAlive(CampaignFleetAPI fleet) {
+		return fleet != null && fleet.isAlive() && fleet.getContainingLocation() != null && !fleet.isDespawning();
+	}
+
+	protected void despawnFleet(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		try {
+			if (fleet.getContainingLocation() != null) {
+				Misc.fadeAndExpire(fleet);
+			} else {
+				fleet.despawn();
+			}
+		} catch (Exception e) {
+			fleet.despawn();
+		}
+	}
+
+	protected MarketAPI market(String id) {
+		return Global.getSector().getEconomy().getMarket(id);
+	}
+
+	protected String nameOf(String marketId) {
+		MarketAPI market = market(marketId);
+		return market != null ? market.getName() : marketId;
+	}
+
+	protected String attackerFactionName() {
+		FactionAPI faction = Global.getSector().getFaction(attackerFactionId);
+		return faction != null ? faction.getDisplayName() : attackerFactionId;
+	}
+
+	protected void postMessage(String text, boolean negative) {
+		MessageIntel intel = new MessageIntel(text, negative ? Misc.getNegativeHighlightColor() : Misc.getHighlightColor());
+		intel.setIcon(Global.getSettings().getSpriteName("events", "ante_saw_balance"));
+		Global.getSector().getIntelManager().addIntel(intel);
+	}
+
+	public String getOutcome() {
+		return outcome;
+	}
+}

@@ -36,6 +36,7 @@ public class SecondAIWar {
 	/** Ends the event without a winner. */
 	public static boolean end() {
 		if (!isActive()) return false;
+		SAWDisruptPlanetMission.abortAll();
 		endIntels();
 		return true;
 	}
@@ -43,6 +44,7 @@ public class SecondAIWar {
 	/** Called by the balance meter when one side reaches its end of the bar. */
 	public static void finish(String winnerFactionId) {
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_WINNER, winnerFactionId);
+		SAWDisruptPlanetMission.abortAll();
 		endIntels();
 	}
 
