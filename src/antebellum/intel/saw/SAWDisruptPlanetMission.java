@@ -10,6 +10,7 @@ import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
+import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
@@ -47,7 +48,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	public static final int ATTACKER_TRANSPORTS = 3;
 	public static final String TRANSPORT_VARIANT = "valkyrie_Elite";
 
-	public static final float PREP_DAYS = 7f;
+	/** Muster wait. Shortened to 2 days for playtesting. */
+	public static final float PREP_DAYS = 2f;
 	public static final float DEFENDER_LIFETIME_DAYS = 90f;
 	public static final float RAID_RANGE = 800f;
 	/** Vanilla FleetGroupIntel: a fleet or group abort when remaining FP drops to this fraction. */
@@ -202,6 +204,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		clearPlayerHostility(fleet);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_FIGHT_TO_THE_LAST, true);
+		holdMissionCourse(fleet);
 		return fleet;
 	}
 
@@ -225,21 +228,42 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	}
 
 	protected void configureAttacker(CampaignFleetAPI fleet, MarketAPI source, MarketAPI target) {
-		fleet.setName(source.getFaction().getDisplayName() + " Disruption Force");
+		// getNameWithFaction() already prefixes the faction, so the stored name must not repeat it.
+		fleet.setName("Disruption Force");
 		fleet.getMemoryWithoutUpdate().set(MEM_ATTACKER, true);
 		makeHostileTo(fleet, target.getFactionId());
 		avoidStation(fleet, target);
+		holdMissionCourse(fleet);
 	}
 
 	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target) {
 		fleet.setName(target.getName() + (defenderRoll == DefenderRoll.PICKET ? " Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
 		makeHostileTo(fleet, attackerFactionId);
+		holdMissionCourse(fleet);
+		giveDefenderOrbit(fleet, target);
+	}
+
+	/**
+	 * War fleets are eligible for military response and sensor-ghost intercepts, both of which
+	 * insert PATROL_SYSTEM. Keep these fleets on the raid until it ends.
+	 */
+	protected void holdMissionCourse(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_BUSY, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NO_MILITARY_RESPONSE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NOT_CHASING_GHOST, true);
+	}
+
+	protected void giveDefenderOrbit(CampaignFleetAPI fleet, MarketAPI target) {
+		if (fleet == null || target == null || target.getPrimaryEntity() == null) return;
 		SectorEntityToken planet = target.getPrimaryEntity();
-		if (planet != null) {
-			float radius = planet.getRadius() + 150f;
-			fleet.setCircularOrbit(planet, (float) (Math.random() * 360f), radius, 40f);
-		}
+		fleet.clearAssignments();
+		fleet.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, planet, DEFENDER_LIFETIME_DAYS,
+				"defending " + target.getName());
+		float radius = planet.getRadius() + 150f;
+		fleet.setCircularOrbit(planet, (float) (Math.random() * 360f), radius, 40f);
 	}
 
 	/**
@@ -286,23 +310,27 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	}
 
 	protected void givePrepAssignments(MarketAPI source) {
-		if (attacker == null) return;
+		if (attacker == null || source == null || source.getPrimaryEntity() == null) return;
+		float left = PREP_DAYS - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
+		if (left < 0.2f) left = 0.2f;
 		attacker.clearAssignments();
-		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), PREP_DAYS,
+		holdMissionCourse(attacker);
+		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), left,
 				"preparing to raid " + nameOf(targetId));
 	}
 
 	protected void giveTravelAssignments(MarketAPI target) {
-		if (attacker == null) return;
+		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
 		attacker.clearAssignments();
-		attacker.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true, 1f);
+		holdMissionCourse(attacker);
 		attacker.addAssignment(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity(), 1000f,
 				"traveling to " + target.getName());
 	}
 
 	protected void giveRaidHold(MarketAPI target) {
-		if (attacker == null) return;
+		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
 		attacker.clearAssignments();
+		holdMissionCourse(attacker);
 		attacker.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity(), 8f,
 				"raiding " + target.getName());
 	}
@@ -313,13 +341,32 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			return;
 		}
 		attacker.clearAssignments();
-		attacker.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED);
+		holdMissionCourse(attacker);
 		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
 		attacker.addAssignment(assignment, source.getPrimaryEntity(), 1000f,
 				"returning to " + source.getName());
 		if (despawn) {
 			attacker.setNoAutoDespawn(Boolean.FALSE);
 		}
+	}
+
+	protected boolean isResupplying(CampaignFleetAPI fleet) {
+		FleetAssignmentDataAPI current = fleet != null ? fleet.getCurrentAssignment() : null;
+		return current != null && current.getAssignment() == FleetAssignment.RESUPPLY;
+	}
+
+	protected boolean assignmentIs(CampaignFleetAPI fleet, FleetAssignment assignment, SectorEntityToken target) {
+		if (fleet == null) return false;
+		FleetAssignmentDataAPI current = fleet.getCurrentAssignment();
+		if (current == null || current.getAssignment() != assignment) return false;
+		return target == null || current.getTarget() == target;
+	}
+
+	protected boolean attackerNeedsOrder(FleetAssignment assignment, SectorEntityToken target) {
+		if (!fleetAlive(attacker) || attacker.getBattle() != null) return false;
+		holdMissionCourse(attacker);
+		if (isResupplying(attacker)) return false;
+		return !assignmentIs(attacker, assignment, target);
 	}
 
 	@Override
@@ -376,16 +423,16 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
 				phase = Phase.TRAVEL;
 				giveTravelAssignments(target);
-			} else if (attacker.getCurrentAssignment() == null) {
+			} else if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity())) {
 				givePrepAssignments(source);
 			}
 			break;
 		case TRAVEL:
-			attacker.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED, true, 1f);
+			holdMissionCourse(attacker);
 			if (inRaidRange(attacker, target)) {
 				phase = Phase.RAID;
 				giveRaidHold(target);
-			} else if (attacker.getCurrentAssignment() == null) {
+			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity())) {
 				giveTravelAssignments(target);
 			}
 			break;
@@ -394,6 +441,9 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				phase = Phase.TRAVEL;
 				giveTravelAssignments(target);
 				break;
+			}
+			if (attackerNeedsOrder(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
+				giveRaidHold(target);
 			}
 			attemptRaid(target, source);
 			break;
@@ -405,8 +455,10 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 					&& Misc.getDistance(attacker, source.getPrimaryEntity()) < 400f) {
 				despawnFleet(attacker);
 				completeReturn();
-			} else if (attacker.getCurrentAssignment() == null) {
-				giveReturnAssignments(source, true);
+			} else {
+				if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
+					giveReturnAssignments(source, true);
+				}
 			}
 			break;
 		case DONE:
@@ -428,10 +480,15 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			return;
 		}
 		MarketAPI target = market(targetId);
-		if (target != null && target.getPrimaryEntity() != null && defender.getBattle() == null
-				&& defender.getCurrentAssignment() == null && defender.getOrbit() == null) {
-			defender.setCircularOrbit(target.getPrimaryEntity(), (float) (Math.random() * 360f),
-					target.getPrimaryEntity().getRadius() + 150f, 40f);
+		if (target == null || target.getPrimaryEntity() == null || defender.getBattle() != null) return;
+		holdMissionCourse(defender);
+		if (isResupplying(defender)) return;
+		if (!assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
+				&& !assignmentIs(defender, FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+			giveDefenderOrbit(defender, target);
+		} else if (defender.getOrbit() == null) {
+			SectorEntityToken planet = target.getPrimaryEntity();
+			defender.setCircularOrbit(planet, (float) (Math.random() * 360f), planet.getRadius() + 150f, 40f);
 		}
 	}
 
