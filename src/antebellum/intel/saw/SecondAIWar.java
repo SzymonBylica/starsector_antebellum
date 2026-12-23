@@ -30,6 +30,7 @@ public class SecondAIWar {
 		new SAWDevastationIntel(text, true);
 		new SAWBalanceIntel(text, true);
 		SAWWarRelations.apply();
+		SAWDisruptRaidScheduler.ensure();
 		return true;
 	}
 
@@ -37,6 +38,7 @@ public class SecondAIWar {
 	public static boolean end() {
 		if (!isActive()) return false;
 		SAWDisruptPlanetMission.abortAll();
+		SAWDisruptRaidScheduler.clear();
 		endIntels();
 		return true;
 	}
@@ -45,6 +47,7 @@ public class SecondAIWar {
 	public static void finish(String winnerFactionId) {
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_WINNER, winnerFactionId);
 		SAWDisruptPlanetMission.abortAll();
+		SAWDisruptRaidScheduler.clear();
 		endIntels();
 	}
 

@@ -11,6 +11,8 @@ import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
+import com.fs.starfarer.api.campaign.ai.ModularFleetAIAPI;
+import com.fs.starfarer.api.campaign.ai.TacticalModulePlugin;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
@@ -59,10 +61,22 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	 * A normal fleet orbit sits outside the contact distance that starts the raid.
 	 */
 	public static final float RAID_HOLD_MARGIN = 400f;
-	public static final float DEFENDER_LIFETIME_DAYS = 90f;
+	public static final float DEFENDER_LIFETIME_DAYS = 60f;
+	/**
+	 * Vanilla {@code ORBIT_AGGRESSIVE} sets pursue detection range to 250. The public fleet AI
+	 * has no setter, and the assignment AI writes that range again every tick. The mission
+	 * cancels a defender pursuit whose target is farther than this reduced range.
+	 */
+	public static final float VANILLA_DEFENDER_PURSUE_RANGE = 250f;
+	public static final float DEFENDER_PURSUE_RANGE = 175f;
 	/** Vanilla FleetGroupIntel: a fleet or group abort when remaining FP drops to this fraction. */
 	public static final float MOSTLY_DESTROYED_FRACTION = 0.33f;
-	public static final int VICTORY_POINTS = 15;
+	/** Smallest inhabited colony size in this sector. Size 3 awards {@link #VICTORY_POINTS_SMALL}. */
+	public static final int MARKET_SIZE_SMALL = 3;
+	/** Largest market size in this sector (Chicomoztoc). Size 8 awards {@link #VICTORY_POINTS_LARGE}. */
+	public static final int MARKET_SIZE_LARGE = 8;
+	public static final int VICTORY_POINTS_SMALL = 10;
+	public static final int VICTORY_POINTS_LARGE = 25;
 
 	public static final String MEM_ATTACKER = "$ante_saw_disruptAttacker";
 	public static final String MEM_DEFENDER = "$ante_saw_disruptDefender";
@@ -109,12 +123,23 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return "The Second AI War event is not running. Use AnteWarStart first.";
 		}
+		if (isPairActive(pairIndex)) {
+			return "A disrupt mission is already active for that pair.";
+		}
 
 		SAWDisruptPlanetMission mission = new SAWDisruptPlanetMission();
 		String error = mission.begin(resolved);
 		if (error != null) return error;
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
+	}
+
+	public static boolean isPairActive(int pairIndex) {
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (!(script instanceof SAWDisruptPlanetMission) || script.isDone()) continue;
+			if (((SAWDisruptPlanetMission) script).pairIndex == pairIndex) return true;
+		}
+		return false;
 	}
 
 	public static void abortAll() {
@@ -181,7 +206,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				+ (int) ATTACKER_COMBAT_FP + " combat FP + " + ATTACKER_TRANSPORTS + " Valkyries). Defender "
 				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
 				+ "Prep " + (int) PREP_DAYS + " days, then raid for " + (int) RAID_DAYS
-				+ " days. Success: " + VICTORY_POINTS
+				+ " days. Success: " + victoryPointsFor(target)
 				+ " balance points toward " + attackerName + ".";
 	}
 
@@ -517,6 +542,30 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		} else {
 			clearPlanetOrbit(defender);
 		}
+		limitDefenderPursuit(target);
+	}
+
+	/**
+	 * Keep the aggressive orbit, but drop a pursuit once the target is outside the reduced range.
+	 * The assignment AI would otherwise start that pursuit at the vanilla 250 range.
+	 */
+	protected void limitDefenderPursuit(MarketAPI target) {
+		if (!fleetAlive(defender) || defender.getAI() == null || defender.getBattle() != null) return;
+		if (!(defender.getAI() instanceof ModularFleetAIAPI)) return;
+		TacticalModulePlugin tactical = ((ModularFleetAIAPI) defender.getAI()).getTacticalModule();
+		if (tactical == null) return;
+		SectorEntityToken pursuit = tactical.getTarget();
+		if (pursuit == null) return;
+		if (pursuit.getContainingLocation() == defender.getContainingLocation()
+				&& Misc.getDistance(defender, pursuit) <= DEFENDER_PURSUE_RANGE) {
+			return;
+		}
+		tactical.setTarget(null);
+		tactical.forceTargetReEval();
+		if (target != null && target.getPrimaryEntity() != null
+				&& !assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
+			giveDefenderOrbit(defender, target);
+		}
 	}
 
 	protected void beginRaid(MarketAPI target) {
@@ -558,7 +607,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				+ " for " + duration + ".";
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome);
 		awardVictoryPoints(target, raidTarget, duration);
-		postMessage(outcome + " " + attackerFactionName() + " gains " + VICTORY_POINTS + " war-balance points.", false);
+		postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
+				+ " war-balance points.", false);
 		phase = Phase.RETURN;
 		giveReturnAssignments(source, true);
 	}
@@ -644,7 +694,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	protected void awardVictoryPoints(MarketAPI target, Industry industry, String duration) {
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance == null) return;
-		int points = Factions.HEGEMONY.equals(attackerFactionId) ? VICTORY_POINTS : -VICTORY_POINTS;
+		int magnitude = victoryPointsFor(target);
+		int points = Factions.HEGEMONY.equals(attackerFactionId) ? magnitude : -magnitude;
 		String desc = attackerFactionName() + " disrupted " + target.getName();
 		String tooltip = "A " + attackerFactionName() + " task force raided " + industry.getCurrentName()
 				+ " on " + target.getName() + " for " + duration + ".";
@@ -749,6 +800,20 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	protected String nameOf(String marketId) {
 		MarketAPI market = market(marketId);
 		return market != null ? market.getName() : marketId;
+	}
+
+	/**
+	 * Size 3 awards 10 and size 8 awards 25. Sizes in between are interpolated and rounded.
+	 * Sizes outside that range clamp to the nearest end.
+	 */
+	public static int victoryPointsFor(MarketAPI market) {
+		int size = market == null ? MARKET_SIZE_SMALL : market.getSize();
+		if (size <= MARKET_SIZE_SMALL) return VICTORY_POINTS_SMALL;
+		if (size >= MARKET_SIZE_LARGE) return VICTORY_POINTS_LARGE;
+		float span = MARKET_SIZE_LARGE - MARKET_SIZE_SMALL;
+		float points = VICTORY_POINTS_SMALL
+				+ (size - MARKET_SIZE_SMALL) * (VICTORY_POINTS_LARGE - VICTORY_POINTS_SMALL) / span;
+		return Math.round(points);
 	}
 
 	protected String attackerFactionName() {

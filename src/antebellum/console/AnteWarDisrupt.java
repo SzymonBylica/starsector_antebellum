@@ -9,7 +9,7 @@ import antebellum.intel.saw.SAWDisruptPlanetPairs;
 
 /**
  * AnteWarDisrupt [pair]: spawn a disrupt-planet combat mission.
- * Pair may be 1-3, a source name/id, or "source target". Empty args list the pairs; "random" picks one.
+ * Pair may be a pair number, a unique source name/id, or "source target". Empty args list the pairs; "random" picks one.
  */
 public class AnteWarDisrupt extends AnteWarCommand {
 
@@ -31,8 +31,13 @@ public class AnteWarDisrupt extends AnteWarCommand {
 		} else {
 			pairIndex = SAWDisruptPlanetPairs.findPairIndex(trimmed);
 			if (pairIndex < 0) {
-				Console.showMessage("Unknown pair \"" + trimmed + "\". Use: "
-						+ SAWDisruptPlanetPairs.describePairs() + ", or random.");
+				if (SAWDisruptPlanetPairs.sourceNameIsAmbiguous(trimmed)) {
+					Console.showMessage("\"" + trimmed + "\" starts more than one raid. Use source and target: "
+							+ SAWDisruptPlanetPairs.describePairs() + ", or random.");
+				} else {
+					Console.showMessage("Unknown pair \"" + trimmed + "\". Use: "
+							+ SAWDisruptPlanetPairs.describePairs() + ", or random.");
+				}
 				return CommandResult.BAD_SYNTAX;
 			}
 		}
@@ -41,7 +46,8 @@ public class AnteWarDisrupt extends AnteWarCommand {
 		Console.showMessage(result);
 		if (result != null && (result.contains("did not match") || result.startsWith("Failed")
 				|| result.startsWith("The Second AI War") || result.contains("must be")
-				|| result.contains("both owned"))) {
+				|| result.contains("both owned") || result.contains("already active")
+				|| result.contains("still own"))) {
 			return CommandResult.ERROR;
 		}
 		return CommandResult.SUCCESS;

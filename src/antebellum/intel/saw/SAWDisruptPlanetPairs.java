@@ -9,8 +9,9 @@ import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 
 /**
- * Proof-of-concept disrupt-planet pairs. Source world launches the raid; target world is raided.
+ * Disrupt-planet pairs. Source world launches the raid; target world is raided.
  * Market / entity ids are the c178 Antebellum ids (vanilla generation ids, unchanged by the map pass).
+ * Yama is the Naraka world {@code yama}, not a Yma market.
  */
 public class SAWDisruptPlanetPairs {
 
@@ -18,12 +19,31 @@ public class SAWDisruptPlanetPairs {
 			{"culann", "nachiketa"},
 			{"eochu_bres", "qaras"},
 			{"jangala", "tibicena"},
+			{"culann", "jangala"},
+			{"culann", "raesvelg"},
+			{"eochu_bres", "yama"},
+			{"chicomoztoc", "eochu_bres"},
 	};
 
 	public static final String[][] PAIR_NAMES = {
 			{"Culann", "Nachiketa"},
 			{"Eochu Bres", "Qaras"},
 			{"Jangala", "Tibicena"},
+			{"Culann", "Jangala"},
+			{"Culann", "Raesvelg"},
+			{"Eochu Bres", "Yama"},
+			{"Chicomoztoc", "Eochu Bres"},
+	};
+
+	/** Intended attacker for each pair. Validity requires the source to still be owned by this faction. */
+	public static final String[] PAIR_ATTACKERS = {
+			Factions.TRITACHYON,
+			Factions.TRITACHYON,
+			Factions.HEGEMONY,
+			Factions.TRITACHYON,
+			Factions.TRITACHYON,
+			Factions.TRITACHYON,
+			Factions.HEGEMONY,
 	};
 
 	private SAWDisruptPlanetPairs() {
@@ -31,6 +51,12 @@ public class SAWDisruptPlanetPairs {
 
 	public static int pairCount() {
 		return PAIRS.length;
+	}
+
+	public static String opposingFaction(String attackerFactionId) {
+		if (Factions.TRITACHYON.equals(attackerFactionId)) return Factions.HEGEMONY;
+		if (Factions.HEGEMONY.equals(attackerFactionId)) return Factions.TRITACHYON;
+		return null;
 	}
 
 	public static String describePairs() {
@@ -44,32 +70,53 @@ public class SAWDisruptPlanetPairs {
 	}
 
 	/**
-	 * Resolve a debug argument to a pair index, or -1 if it is empty / unknown.
-	 * Accepts 1-3, source id, source name, or "source target".
+	 * Resolve a debug argument to a pair index, or -1 if it is empty / unknown / ambiguous.
+	 * Accepts a pair number, a unique source id or name, or "source target".
 	 */
 	public static int findPairIndex(String args) {
 		if (args == null) return -1;
 		String raw = args.trim();
 		if (raw.isEmpty() || "list".equalsIgnoreCase(raw) || "help".equalsIgnoreCase(raw)) return -1;
 
-		if (raw.matches("[1-3]")) {
-			return Integer.parseInt(raw) - 1;
+		if (raw.matches("[0-9]+")) {
+			int number = Integer.parseInt(raw);
+			if (number >= 1 && number <= PAIRS.length) return number - 1;
+			return -1;
 		}
 
 		String norm = normalize(raw);
+		int exact = -1;
+		int sourceMatches = 0;
+		int sourceIndex = -1;
 		for (int i = 0; i < PAIRS.length; i++) {
 			String sourceId = PAIRS[i][0];
 			String targetId = PAIRS[i][1];
 			String sourceName = normalize(PAIR_NAMES[i][0]);
 			String targetName = normalize(PAIR_NAMES[i][1]);
-			if (norm.equals(sourceId) || norm.equals(sourceName)) return i;
 			if (norm.equals(sourceId + " " + targetId) || norm.equals(sourceName + " " + targetName)
 					|| norm.equals(sourceId + targetId) || norm.equals(sourceName + targetName)
 					|| norm.equals(sourceId + "->" + targetId) || norm.equals(sourceName + "->" + targetName)) {
-				return i;
+				exact = i;
+			}
+			if (norm.equals(sourceId) || norm.equals(sourceName)) {
+				sourceMatches++;
+				sourceIndex = i;
 			}
 		}
+		if (exact >= 0) return exact;
+		if (sourceMatches == 1) return sourceIndex;
 		return -1;
+	}
+
+	public static boolean sourceNameIsAmbiguous(String args) {
+		if (args == null) return false;
+		String norm = normalize(args.trim());
+		if (norm.isEmpty()) return false;
+		int matches = 0;
+		for (int i = 0; i < PAIRS.length; i++) {
+			if (norm.equals(PAIRS[i][0]) || norm.equals(normalize(PAIR_NAMES[i][0]))) matches++;
+		}
+		return matches > 1;
 	}
 
 	public static ResolveResult resolve(int pairIndex) {
@@ -84,6 +131,8 @@ public class SAWDisruptPlanetPairs {
 		String targetId = PAIRS[pairIndex][1];
 		String sourceName = PAIR_NAMES[pairIndex][0];
 		String targetName = PAIR_NAMES[pairIndex][1];
+		String attacker = PAIR_ATTACKERS[pairIndex];
+		String defender = opposingFaction(attacker);
 
 		MarketLookup sourceLookup = lookupMarket(sourceId, sourceName);
 		MarketLookup targetLookup = lookupMarket(targetId, targetName);
@@ -97,16 +146,14 @@ public class SAWDisruptPlanetPairs {
 			result.error = missingMessage(targetName, targetId, targetLookup);
 			return result;
 		}
-
-		String attacker = result.source.getFactionId();
-		if (!Factions.TRITACHYON.equals(attacker) && !Factions.HEGEMONY.equals(attacker)) {
-			result.error = result.source.getName() + " is owned by " + attacker
-					+ "; disrupt-planet attackers must be Tri-Tachyon or Hegemony.";
+		if (!attacker.equals(result.source.getFactionId())) {
+			result.error = result.source.getName() + " is owned by " + result.source.getFactionId()
+					+ "; this raid needs " + attacker + " to still own the source.";
 			return result;
 		}
-		if (attacker.equals(result.target.getFactionId())) {
-			result.error = result.source.getName() + " and " + result.target.getName()
-					+ " are both owned by " + attacker + ".";
+		if (defender == null || !defender.equals(result.target.getFactionId())) {
+			result.error = result.target.getName() + " is owned by " + result.target.getFactionId()
+					+ "; this raid needs " + defender + " to still own the target.";
 			return result;
 		}
 
@@ -200,7 +247,7 @@ public class SAWDisruptPlanetPairs {
 	}
 
 	public static List<String> pairHelpLines() {
-		List<String> lines = new ArrayList<>();
+		List<String> lines = new ArrayList<String>();
 		for (int i = 0; i < PAIRS.length; i++) {
 			lines.add((i + 1) + ": " + PAIR_NAMES[i][0] + " -> " + PAIR_NAMES[i][1]
 					+ " (" + PAIRS[i][0] + " -> " + PAIRS[i][1] + ")");
