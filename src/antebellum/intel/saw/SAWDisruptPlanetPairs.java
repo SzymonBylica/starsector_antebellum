@@ -23,6 +23,8 @@ public class SAWDisruptPlanetPairs {
 			{"culann", "raesvelg"},
 			{"eochu_bres", "yama"},
 			{"chicomoztoc", "eochu_bres"},
+			{"ragnar_complex", "skathi"},
+			{"arcadia_station", "port_tse"},
 	};
 
 	public static final String[][] PAIR_NAMES = {
@@ -33,6 +35,8 @@ public class SAWDisruptPlanetPairs {
 			{"Culann", "Raesvelg"},
 			{"Eochu Bres", "Yama"},
 			{"Chicomoztoc", "Eochu Bres"},
+			{"Ragnar Complex", "Skathi"},
+			{"Citadel Arcadia", "Port Tse Franchise Station"},
 	};
 
 	/** Intended attacker for each pair. Validity requires the source to still be owned by this faction. */
@@ -43,6 +47,8 @@ public class SAWDisruptPlanetPairs {
 			Factions.TRITACHYON,
 			Factions.TRITACHYON,
 			Factions.TRITACHYON,
+			Factions.HEGEMONY,
+			Factions.HEGEMONY,
 			Factions.HEGEMONY,
 	};
 
