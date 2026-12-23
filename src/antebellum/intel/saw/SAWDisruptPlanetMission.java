@@ -50,6 +50,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 
 	/** Muster wait. Shortened to 2 days for playtesting. */
 	public static final float PREP_DAYS = 2f;
+	/** Time the attacker must remain at the planet before the industry raid resolves. */
+	public static final float RAID_DAYS = 2f;
+	/**
+	 * Extra distance past planet radius plus fleet radius that still counts as holding the raid.
+	 * A normal fleet orbit sits outside the contact distance that starts the raid.
+	 */
+	public static final float RAID_HOLD_MARGIN = 400f;
 	public static final float DEFENDER_LIFETIME_DAYS = 90f;
 	/** Vanilla FleetGroupIntel: a fleet or group abort when remaining FP drops to this fraction. */
 	public static final float MOSTLY_DESTROYED_FRACTION = 0.33f;
@@ -87,6 +94,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	protected Phase phase = Phase.PREP;
 	protected long startTimestamp;
 	protected long defenderSpawnTimestamp;
+	protected long raidStartTimestamp;
 	protected boolean raidAttempted;
 	protected boolean succeeded;
 	protected boolean failed;
@@ -170,7 +178,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				+ ". Attacker " + (int) attackerSpawnFP + " FP after transports ("
 				+ (int) ATTACKER_COMBAT_FP + " combat FP + " + ATTACKER_TRANSPORTS + " Valkyries). Defender "
 				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
-				+ "Prep " + (int) PREP_DAYS + " days, then raid. Success: " + VICTORY_POINTS
+				+ "Prep " + (int) PREP_DAYS + " days, then raid for " + (int) RAID_DAYS
+				+ " days. Success: " + VICTORY_POINTS
 				+ " balance points toward " + attackerName + ".";
 	}
 
@@ -345,8 +354,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity(), 8f,
-				"raiding " + target.getName());
+		attacker.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity(), RAID_DAYS + 1f,
+				"Raiding " + target.getName());
 	}
 
 	protected void giveReturnAssignments(MarketAPI source, boolean despawn) {
@@ -444,22 +453,23 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		case TRAVEL:
 			holdMissionCourse(attacker);
 			if (inRaidRange(attacker, target)) {
-				phase = Phase.RAID;
-				giveRaidHold(target);
+				beginRaid(target);
 			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity())) {
 				giveTravelAssignments(target);
 			}
 			break;
 		case RAID:
-			if (!inRaidRange(attacker, target)) {
-				phase = Phase.TRAVEL;
-				giveTravelAssignments(target);
-				break;
+			if (!holdingRaid(attacker, target)) {
+				fail("The attacking fleet was driven off " + target.getName() + ".");
+				finishFleets(source);
+				return;
 			}
 			if (attackerNeedsOrder(FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
 				giveRaidHold(target);
 			}
-			attemptRaid(target, source);
+			if (Global.getSector().getClock().getElapsedDaysSince(raidStartTimestamp) >= RAID_DAYS) {
+				attemptRaid(target, source);
+			}
 			break;
 		case RETURN:
 			if (!fleetAlive(attacker) || attacker.isDespawning() || attacker.getContainingLocation() == null) {
@@ -503,6 +513,12 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		} else {
 			clearPlanetOrbit(defender);
 		}
+	}
+
+	protected void beginRaid(MarketAPI target) {
+		phase = Phase.RAID;
+		raidStartTimestamp = Global.getSector().getClock().getTimestamp();
+		giveRaidHold(target);
 	}
 
 	protected void attemptRaid(MarketAPI target, MarketAPI source) {
@@ -637,6 +653,18 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
 		float reach = planet.getRadius() + fleet.getRadius();
 		return Misc.getDistance(fleet, planet) <= reach;
+	}
+
+	/**
+	 * During the raid the attacker orbits the planet, which is outside the contact distance
+	 * that starts the raid. Leaving this wider hold, or leaving the system, counts as driven off.
+	 */
+	protected boolean holdingRaid(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || target.getPrimaryEntity() == null) return false;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float hold = planet.getRadius() + fleet.getRadius() + RAID_HOLD_MARGIN;
+		return Misc.getDistance(fleet, planet) <= hold;
 	}
 
 	protected boolean fleetAlive(CampaignFleetAPI fleet) {
