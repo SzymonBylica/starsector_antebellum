@@ -11,6 +11,7 @@ import antebellum.intel.saw.SAWDisruptPlanetPairs.ResolveResult;
 /**
  * Tactical-attack targets. Each target uses the existing disrupt-raid source for that world.
  * Tibicena is attacked from Jangala. Nachiketa is attacked from Culann.
+ * Culann is attacked from Jangala. Ragnar Complex is attacked from Culann.
  * A missing or recaptured source is not replaced with another world.
  */
 public class SAWTacticalAttackTargets {
@@ -18,14 +19,20 @@ public class SAWTacticalAttackTargets {
 	public static final String[][] PAIRS = {
 			{"jangala", "tibicena"},
 			{"culann", "nachiketa"},
+			{"jangala", "culann"},
+			{"culann", "ragnar_complex"},
 	};
 
 	public static final String[][] PAIR_NAMES = {
 			{"Jangala", "Tibicena"},
 			{"Culann", "Nachiketa"},
+			{"Jangala", "Culann"},
+			{"Culann", "Ragnar Complex"},
 	};
 
 	public static final String[] PAIR_ATTACKERS = {
+			Factions.HEGEMONY,
+			Factions.TRITACHYON,
 			Factions.HEGEMONY,
 			Factions.TRITACHYON,
 	};
@@ -69,6 +76,7 @@ public class SAWTacticalAttackTargets {
 			String sourceName = normalize(PAIR_NAMES[i][0]);
 			String targetName = normalize(PAIR_NAMES[i][1]);
 			if (norm.equals(targetId) || norm.equals(targetName)) return i;
+			if ("ragnar_complex".equals(targetId) && ("ragnar".equals(norm) || "ragnar complex".equals(norm))) return i;
 			if (norm.equals(sourceId + " " + targetId) || norm.equals(sourceName + " " + targetName)
 					|| norm.equals(sourceId + "->" + targetId) || norm.equals(sourceName + "->" + targetName)) {
 				return i;

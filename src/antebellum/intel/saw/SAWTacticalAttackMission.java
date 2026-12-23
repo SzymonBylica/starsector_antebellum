@@ -12,6 +12,7 @@ import com.fs.starfarer.api.campaign.FleetAssignment;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
 import com.fs.starfarer.api.campaign.ai.ModularFleetAIAPI;
+import com.fs.starfarer.api.campaign.ai.NavigationModulePlugin;
 import com.fs.starfarer.api.campaign.ai.TacticalModulePlugin;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
@@ -42,6 +43,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	 */
 	public static final float FLEET_MULT = 2f;
 	public static final float ATTACKER_STATION_BONUS_FP = 50f;
+	/** Culann's high-tech battlestation needs a stronger Hegemony fleet: 270 / 290 / 310. */
+	public static final float CULANN_ATTACKER_BONUS_FP = 80f;
 	/**
 	 * Tactical defenders are weaker than twice the raid defenders, because the station is part of the fight.
 	 * Same 20/40/40 roll as raids: biggest 100, weaker 70, picket 50.
@@ -142,6 +145,16 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		return SAWDisruptPlanetMission.victoryPointsFor(market) * 2;
 	}
 
+	/**
+	 * Normal tactical roll is 190 / 210 / 230. Culann alone uses 270 / 290 / 310.
+	 * Same 30/40/30 chances. Valkyries are added separately.
+	 */
+	public static float attackerCombatFPFor(String targetId) {
+		float combatFP = SAWDisruptPlanetMission.rollAttackerCombatFP() * FLEET_MULT + ATTACKER_STATION_BONUS_FP;
+		if ("culann".equals(targetId)) combatFP += CULANN_ATTACKER_BONUS_FP;
+		return combatFP;
+	}
+
 	protected String begin(ResolveResult resolved) {
 		targetIndex = resolved.pairIndex;
 		sourceId = resolved.source.getId();
@@ -149,7 +162,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		attackerFactionId = resolved.attackerFactionId;
 		defenderFactionId = resolved.target.getFactionId();
 
-		attackerCombatFP = SAWDisruptPlanetMission.rollAttackerCombatFP() * FLEET_MULT + ATTACKER_STATION_BONUS_FP;
+		attackerCombatFP = attackerCombatFPFor(targetId);
 		attacker = createWarFleet(resolved.source, attackerFactionId, attackerCombatFP, FleetTypes.TASK_FORCE, -1);
 		if (attacker == null) return "Failed to create the attacking fleet at " + resolved.source.getName() + ".";
 		addTransports(attacker);
@@ -276,6 +289,19 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_BUSY, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NO_MILITARY_RESPONSE, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_NOT_CHASING_GHOST, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS, true);
+	}
+
+	/**
+	 * A charging interdiction pulse makes the vanilla IPReactionScript call
+	 * NavigationModulePlugin.avoidLocation, which steers the fleet out of the pulse.
+	 * Clear that retreat so the attacker keeps going to the station. Combat still happens if attacked.
+	 */
+	protected void ignoreInterdictionRetreat() {
+		if (!fleetAlive(attacker) || attacker.getAI() == null) return;
+		if (!(attacker.getAI() instanceof ModularFleetAIAPI)) return;
+		NavigationModulePlugin nav = ((ModularFleetAIAPI) attacker.getAI()).getNavModule();
+		if (nav != null) nav.clearAvoidList();
 	}
 
 	protected void giveDefenderOrbit(CampaignFleetAPI fleet, MarketAPI target) {
@@ -331,7 +357,17 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity(), 1000f,
+		ignoreInterdictionRetreat();
+		SectorEntityToken destination = target.getPrimaryEntity();
+		if (stationCanFight(target)) {
+			CampaignFleetAPI station = Misc.getStationFleet(target);
+			if (station != null) destination = station;
+			else {
+				SectorEntityToken stationEntity = Misc.getStationEntity(target, attacker);
+				if (stationEntity != null) destination = stationEntity;
+			}
+		}
+		attacker.addAssignment(FleetAssignment.GO_TO_LOCATION, destination, 1000f,
 				"traveling to " + target.getName());
 	}
 
@@ -413,6 +449,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 		float days = Global.getSector().getClock().convertToDays(amount);
 		refreshMissionHostility();
+		ignoreInterdictionRetreat();
 		tickDefender(days);
 
 		MarketAPI source = market(sourceId);
@@ -452,9 +489,9 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			break;
 		case TRAVEL:
 			holdMissionCourse(attacker);
-			if (inPlanetRange(attacker, target)) {
+			if (inPlanetRange(attacker, target) || inStationRange(attacker, target)) {
 				beginAtPlanet(target);
-			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity())) {
+			} else if (travelNeedsOrder(target)) {
 				giveTravelAssignments(target);
 			}
 			break;
@@ -738,6 +775,27 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			if (script instanceof SAWTacticalAttackMission && script != this && !script.isDone()) return true;
 		}
 		return false;
+	}
+
+	protected boolean travelNeedsOrder(MarketAPI target) {
+		if (!fleetAlive(attacker) || attacker.getBattle() != null || target == null) return false;
+		holdMissionCourse(attacker);
+		ignoreInterdictionRetreat();
+		if (isResupplying(attacker)) return false;
+		SectorEntityToken destination = target.getPrimaryEntity();
+		if (stationCanFight(target)) {
+			CampaignFleetAPI station = Misc.getStationFleet(target);
+			if (station != null) destination = station;
+		}
+		return !assignmentIs(attacker, FleetAssignment.GO_TO_LOCATION, destination);
+	}
+
+	protected boolean inStationRange(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || !stationCanFight(target)) return false;
+		CampaignFleetAPI station = Misc.getStationFleet(target);
+		if (station == null || fleet.getContainingLocation() != station.getContainingLocation()) return false;
+		float reach = station.getRadius() + fleet.getRadius();
+		return Misc.getDistance(fleet, station) <= reach;
 	}
 
 	protected boolean inPlanetRange(CampaignFleetAPI fleet, MarketAPI target) {

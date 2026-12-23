@@ -6,6 +6,7 @@ import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.SectorAPI;
 
+import antebellum.intel.saw.SAWCapitalFleets;
 import antebellum.intel.saw.SAWDisruptRaidScheduler;
 import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarRelations;
@@ -35,6 +36,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();
+			SAWCapitalFleets.ensure();
+		} else {
+			SAWCapitalFleets.restore();
 		}
 	}
 }
