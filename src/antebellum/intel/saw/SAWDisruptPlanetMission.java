@@ -545,51 +545,105 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			return;
 		}
 
+		float days = disruptDays(raidTarget);
+		raidTarget.setDisrupted(days);
+		String duration = describeDuration(days, isPort(raidTarget));
+
 		succeeded = true;
-		outcome = "Raid succeeded: disrupted " + raidTarget.getCurrentName() + " on " + target.getName() + ".";
-		awardVictoryPoints(target, raidTarget);
+		outcome = "Raid succeeded: disrupted " + raidTarget.getCurrentName() + " on " + target.getName()
+				+ " for " + duration + ".";
+		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome);
+		awardVictoryPoints(target, raidTarget, duration);
 		postMessage(outcome + " " + attackerFactionName() + " gains " + VICTORY_POINTS + " war-balance points.", false);
 		phase = Phase.RETURN;
 		giveReturnAssignments(source, true);
 	}
 
+	/**
+	 * Even chance between the port and one other functional industry when both exist.
+	 * A disrupted industry is used only when no undisrupted choice remains.
+	 */
 	protected Industry pickRaidIndustry(MarketAPI market) {
-		Industry spaceport = firstDisruptible(market, Industries.SPACEPORT);
-		if (spaceport != null) return spaceport;
-		Industry megaport = firstDisruptible(market, Industries.MEGAPORT);
-		if (megaport != null) return megaport;
-
-		Industry fallback = null;
-		for (Industry industry : market.getIndustries()) {
-			if (!usableRaidIndustry(industry)) continue;
-			if (industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT)) return industry;
-			if (fallback == null) fallback = industry;
-		}
-		return fallback;
+		Industry picked = pickRaidIndustry(market, true);
+		if (picked != null) return picked;
+		return pickRaidIndustry(market, false);
 	}
 
-	protected Industry firstDisruptible(MarketAPI market, String id) {
+	protected Industry pickRaidIndustry(MarketAPI market, boolean functionalOnly) {
+		Random random = new Random();
+		Industry port = findPort(market, functionalOnly);
+		List<Industry> others = otherRaidIndustries(market, functionalOnly);
+		if (port != null && !others.isEmpty()) {
+			if (random.nextBoolean()) return port;
+			return others.get(random.nextInt(others.size()));
+		}
+		if (port != null) return port;
+		if (!others.isEmpty()) return others.get(random.nextInt(others.size()));
+		return null;
+	}
+
+	protected Industry findPort(MarketAPI market, boolean functionalOnly) {
+		Industry spaceport = firstRaidIndustry(market, Industries.SPACEPORT, functionalOnly);
+		if (spaceport != null) return spaceport;
+		Industry megaport = firstRaidIndustry(market, Industries.MEGAPORT, functionalOnly);
+		if (megaport != null) return megaport;
+		for (Industry industry : market.getIndustries()) {
+			if (isPort(industry) && usableRaidIndustry(industry, functionalOnly)) return industry;
+		}
+		return null;
+	}
+
+	protected List<Industry> otherRaidIndustries(MarketAPI market, boolean functionalOnly) {
+		List<Industry> others = new ArrayList<Industry>();
+		for (Industry industry : market.getIndustries()) {
+			if (isPort(industry)) continue;
+			if (usableRaidIndustry(industry, functionalOnly)) others.add(industry);
+		}
+		return others;
+	}
+
+	protected Industry firstRaidIndustry(MarketAPI market, String id, boolean functionalOnly) {
 		if (!market.hasIndustry(id)) return null;
 		Industry industry = market.getIndustry(id);
-		return usableRaidIndustry(industry) ? industry : null;
+		return usableRaidIndustry(industry, functionalOnly) ? industry : null;
 	}
 
-	protected boolean usableRaidIndustry(Industry industry) {
+	protected boolean usableRaidIndustry(Industry industry, boolean functionalOnly) {
 		if (industry == null || !industry.canBeDisrupted()) return false;
-		if (industry.getSpec() == null) return true;
-		if (industry.getSpec().hasTag(Industries.TAG_STATION)) return false;
-		if (industry.getSpec().hasTag(Industries.TAG_COMMAND)) return false;
+		if (industry.getSpec() != null) {
+			if (industry.getSpec().hasTag(Industries.TAG_STATION)) return false;
+			if (industry.getSpec().hasTag(Industries.TAG_COMMAND)) return false;
+		}
 		if (Industries.POPULATION.equals(industry.getId())) return false;
+		if (functionalOnly && (!industry.isFunctional() || industry.isDisrupted())) return false;
 		return true;
 	}
 
-	protected void awardVictoryPoints(MarketAPI target, Industry industry) {
+	protected boolean isPort(Industry industry) {
+		if (industry == null) return false;
+		if (Industries.SPACEPORT.equals(industry.getId()) || Industries.MEGAPORT.equals(industry.getId())) return true;
+		return industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT);
+	}
+
+	protected float disruptDays(Industry industry) {
+		if (!isPort(industry)) return 365f;
+		return 90f + new Random().nextFloat() * 90f;
+	}
+
+	protected String describeDuration(float days, boolean port) {
+		int wholeDays = Math.round(days);
+		if (!port) return wholeDays + " days";
+		float months = days / 30f;
+		return wholeDays + " days (" + String.format("%.1f", months) + " months)";
+	}
+
+	protected void awardVictoryPoints(MarketAPI target, Industry industry, String duration) {
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance == null) return;
 		int points = Factions.HEGEMONY.equals(attackerFactionId) ? VICTORY_POINTS : -VICTORY_POINTS;
 		String desc = attackerFactionName() + " disrupted " + target.getName();
 		String tooltip = "A " + attackerFactionName() + " task force raided " + industry.getCurrentName()
-				+ " on " + target.getName() + ".";
+				+ " on " + target.getName() + " for " + duration + ".";
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
 		balance.checkThresholds(null);
 	}
