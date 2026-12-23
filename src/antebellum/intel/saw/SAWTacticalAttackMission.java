@@ -36,8 +36,15 @@ import antebellum.intel.saw.SAWDisruptPlanetPairs.ResolveResult;
  */
 public class SAWTacticalAttackMission implements EveryFrameScript {
 
-	/** Tactical fleets are twice the current raid combat strengths. Valkyries stay at 3. */
+	/** Tactical attackers are twice the current raid combat roll. Valkyries stay at 3. */
 	public static final float FLEET_MULT = 2f;
+	/**
+	 * Tactical defenders are weaker than twice the raid defenders, because the station is part of the fight.
+	 * Same 20/40/40 roll as raids: biggest 100, weaker 70, picket 50.
+	 */
+	public static final float BIGGEST_COMBAT_FP = 100f;
+	public static final float WEAKER_COMBAT_FP = 70f;
+	public static final float PICKET_COMBAT_FP = 50f;
 	/** After the station fight, or on arrival if there is no station, bombard at half spawn strength. */
 	public static final float BOMBARD_STRENGTH_FRACTION = 0.5f;
 
@@ -94,17 +101,17 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 	public static String spawn(int targetIndex) {
 		ResolveResult resolved = SAWTacticalAttackTargets.resolve(targetIndex);
-		if (!resolved.ok) return resolved.error;
+		if (!resolved.ok) return spawnFailure(targetIndex, resolved.error);
 		if (!SecondAIWar.isActive()) {
-			return "The Second AI War event is not running. Use AnteWarStart first.";
+			return spawnFailure(targetIndex, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
 		if (isTargetActive(targetIndex)) {
-			return "A tactical attack is already active for that target.";
+			return spawnFailure(targetIndex, "A tactical attack is already active for that target.");
 		}
 
 		SAWTacticalAttackMission mission = new SAWTacticalAttackMission();
 		String error = mission.begin(resolved);
-		if (error != null) return error;
+		if (error != null) return spawnFailure(targetIndex, error);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
 	}
@@ -145,11 +152,9 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		attackerSpawnFP = Math.max(1f, attacker.getFleetPoints());
 
 		defenderRoll = rollDefender();
-		float raidDefenderFP;
-		if (defenderRoll == DefenderRoll.SAME) raidDefenderFP = SAWDisruptPlanetMission.BIGGEST_COMBAT_FP;
-		else if (defenderRoll == DefenderRoll.WEAKER) raidDefenderFP = SAWDisruptPlanetMission.WEAKER_COMBAT_FP;
-		else raidDefenderFP = SAWDisruptPlanetMission.PICKET_COMBAT_FP;
-		defenderCombatFP = raidDefenderFP * FLEET_MULT;
+		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = BIGGEST_COMBAT_FP;
+		else if (defenderRoll == DefenderRoll.WEAKER) defenderCombatFP = WEAKER_COMBAT_FP;
+		else defenderCombatFP = PICKET_COMBAT_FP;
 
 		String defenderType = defenderRoll == DefenderRoll.PICKET ? FleetTypes.PATROL_SMALL : FleetTypes.PATROL_LARGE;
 		int maxShipSize = defenderRoll == DefenderRoll.PICKET ? 2 : -1;
@@ -651,9 +656,42 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	protected void fail(String reason) {
 		failed = true;
 		succeeded = false;
-		outcome = reason;
-		AntebellumModPlugin.log.info("Antebellum: tactical-attack failed: " + reason);
-		postMessage("Tactical attack failed: " + reason, true);
+		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		postMessage(outcome, true);
+	}
+
+	protected String targetPlanetName() {
+		MarketAPI target = market(targetId);
+		if (target != null && target.getName() != null) return target.getName();
+		if (targetIndex >= 0 && targetIndex < SAWTacticalAttackTargets.PAIR_NAMES.length) {
+			return SAWTacticalAttackTargets.PAIR_NAMES[targetIndex][1];
+		}
+		return targetId != null ? targetId : "unknown planet";
+	}
+
+	public static String spawnFailure(int targetIndex, String reason) {
+		String planet = "unknown planet";
+		String faction = "unknown faction";
+		if (targetIndex >= 0 && targetIndex < SAWTacticalAttackTargets.PAIRS.length) {
+			planet = SAWTacticalAttackTargets.PAIR_NAMES[targetIndex][1];
+			faction = factionDisplayName(SAWTacticalAttackTargets.PAIR_ATTACKERS[targetIndex]);
+			MarketAPI target = Global.getSector().getEconomy().getMarket(SAWTacticalAttackTargets.PAIRS[targetIndex][1]);
+			if (target != null && target.getName() != null) planet = target.getName();
+		}
+		String message = describeFailure(planet, faction, reason);
+		AntebellumModPlugin.log.info("Antebellum: " + message);
+		return message;
+	}
+
+	public static String describeFailure(String planet, String faction, String reason) {
+		return "Tactical attack failed at " + planet + ", attacking faction " + faction + ": " + reason;
+	}
+
+	protected static String factionDisplayName(String factionId) {
+		if (factionId == null) return "unknown faction";
+		FactionAPI faction = Global.getSector().getFaction(factionId);
+		return faction != null ? faction.getDisplayName() : factionId;
 	}
 
 	protected void finishFleets(MarketAPI source) {
@@ -672,7 +710,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
-		outcome = "War ended; tactical attack cancelled.";
+		outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; tactical attack cancelled.");
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		despawnFleet(attacker);
 		despawnFleet(defender);
 		attacker = null;

@@ -123,17 +123,17 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 
 	public static String spawn(int pairIndex) {
 		ResolveResult resolved = SAWDisruptPlanetPairs.resolve(pairIndex);
-		if (!resolved.ok) return resolved.error;
+		if (!resolved.ok) return spawnFailure(pairIndex, resolved.error);
 		if (!SecondAIWar.isActive()) {
-			return "The Second AI War event is not running. Use AnteWarStart first.";
+			return spawnFailure(pairIndex, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
 		if (isPairActive(pairIndex)) {
-			return "A disrupt mission is already active for that pair.";
+			return spawnFailure(pairIndex, "A disrupt mission is already active for that pair.");
 		}
 
 		SAWDisruptPlanetMission mission = new SAWDisruptPlanetMission();
 		String error = mission.begin(resolved);
-		if (error != null) return error;
+		if (error != null) return spawnFailure(pairIndex, error);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
 	}
@@ -720,9 +720,42 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	protected void fail(String reason) {
 		failed = true;
 		succeeded = false;
-		outcome = reason;
-		AntebellumModPlugin.log.info("Antebellum: disrupt-planet failed: " + reason);
-		postMessage("Disrupt-planet failed: " + reason, true);
+		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		postMessage(outcome, true);
+	}
+
+	protected String targetPlanetName() {
+		MarketAPI target = market(targetId);
+		if (target != null && target.getName() != null) return target.getName();
+		if (pairIndex >= 0 && pairIndex < SAWDisruptPlanetPairs.PAIR_NAMES.length) {
+			return SAWDisruptPlanetPairs.PAIR_NAMES[pairIndex][1];
+		}
+		return targetId != null ? targetId : "unknown planet";
+	}
+
+	public static String spawnFailure(int pairIndex, String reason) {
+		String planet = "unknown planet";
+		String faction = "unknown faction";
+		if (pairIndex >= 0 && pairIndex < SAWDisruptPlanetPairs.PAIRS.length) {
+			planet = SAWDisruptPlanetPairs.PAIR_NAMES[pairIndex][1];
+			faction = factionDisplayName(SAWDisruptPlanetPairs.PAIR_ATTACKERS[pairIndex]);
+			MarketAPI target = Global.getSector().getEconomy().getMarket(SAWDisruptPlanetPairs.PAIRS[pairIndex][1]);
+			if (target != null && target.getName() != null) planet = target.getName();
+		}
+		String message = describeFailure(planet, faction, reason);
+		AntebellumModPlugin.log.info("Antebellum: " + message);
+		return message;
+	}
+
+	public static String describeFailure(String planet, String faction, String reason) {
+		return "Disrupt raid failed at " + planet + ", attacking faction " + faction + ": " + reason;
+	}
+
+	protected static String factionDisplayName(String factionId) {
+		if (factionId == null) return "unknown faction";
+		FactionAPI faction = Global.getSector().getFaction(factionId);
+		return faction != null ? faction.getDisplayName() : factionId;
 	}
 
 	protected void finishFleets(MarketAPI source) {
@@ -741,7 +774,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
-		outcome = "War ended; disrupt-planet mission cancelled.";
+		outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; disrupt raid cancelled.");
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		despawnFleet(attacker);
 		despawnFleet(defender);
 		attacker = null;

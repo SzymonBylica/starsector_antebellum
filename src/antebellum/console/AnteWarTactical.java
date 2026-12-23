@@ -39,8 +39,8 @@ public class AnteWarTactical extends AnteWarCommand {
 
 		String result = SAWTacticalAttackMission.spawn(targetIndex);
 		Console.showMessage(result);
-		if (result != null && (result.contains("did not match") || result.startsWith("Failed")
-				|| result.startsWith("The Second AI War") || result.contains("must be")
+		if (result != null && (result.contains("failed at") || result.contains("did not match") || result.startsWith("Failed")
+				|| result.contains("The Second AI War") || result.contains("must be")
 				|| result.contains("already active") || result.contains("still own"))) {
 			return CommandResult.ERROR;
 		}

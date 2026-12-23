@@ -44,8 +44,8 @@ public class AnteWarDisrupt extends AnteWarCommand {
 
 		String result = SAWDisruptPlanetMission.spawn(pairIndex);
 		Console.showMessage(result);
-		if (result != null && (result.contains("did not match") || result.startsWith("Failed")
-				|| result.startsWith("The Second AI War") || result.contains("must be")
+		if (result != null && (result.contains("failed at") || result.contains("did not match") || result.startsWith("Failed")
+				|| result.contains("The Second AI War") || result.contains("must be")
 				|| result.contains("both owned") || result.contains("already active")
 				|| result.contains("still own"))) {
 			return CommandResult.ERROR;
