@@ -42,10 +42,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	 * ({@code EconomyFleetRouteManager}), fast/combat/heavy patrols about 16-90 FP ({@code PatrolFleetManager}).
 	 * Vanilla Persean League crisis: Grand Armada is FleetCreatorMission difficulty 10 (HUGE); other blockade
 	 * war fleets are often difficulty 5 (LARGE). FleetGroupIntel treats difficulty as ~50 strength per point.
-	 * Attacker combat FP is 75. The three Valkyries are added after the combat fleet is created,
-	 * so they are not counted inside that combat FP. Biggest defender is 70, weaker 55, picket 45.
+	 * Attacker combat FP is rolled: 30% 70, 40% 80, 30% 90. The three Valkyries are added after
+	 * the combat fleet is created, so they are not counted inside that combat FP.
+	 * Biggest defender is 70, weaker 55, picket 45.
 	 */
-	public static final float ATTACKER_COMBAT_FP = 75f;
+	public static final float ATTACKER_COMBAT_FP_LOW = 70f;
+	public static final float ATTACKER_COMBAT_FP_MID = 80f;
+	public static final float ATTACKER_COMBAT_FP_HIGH = 90f;
 	public static final float BIGGEST_COMBAT_FP = 70f;
 	public static final float PICKET_COMBAT_FP = 45f;
 	public static final float WEAKER_COMBAT_FP = 55f;
@@ -102,6 +105,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	protected String attackerFactionId;
 	protected String defenderFactionId;
 	protected DefenderRoll defenderRoll;
+	protected float attackerCombatFP;
 	protected float attackerSpawnFP;
 	protected float defenderCombatFP;
 
@@ -158,7 +162,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		attackerFactionId = resolved.attackerFactionId;
 		defenderFactionId = resolved.target.getFactionId();
 
-		attacker = createWarFleet(resolved.source, attackerFactionId, ATTACKER_COMBAT_FP, FleetTypes.TASK_FORCE, -1);
+		attackerCombatFP = rollAttackerCombatFP();
+		attacker = createWarFleet(resolved.source, attackerFactionId, attackerCombatFP, FleetTypes.TASK_FORCE, -1);
 		if (attacker == null) return "Failed to create the attacking fleet at " + resolved.source.getName() + ".";
 		addRaidTransports(attacker);
 		attackerSpawnFP = Math.max(1f, attacker.getFleetPoints());
@@ -188,7 +193,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet spawned " + resolved.source.getName() + " -> "
-				+ resolved.target.getName() + " attackerFP=" + (int) attackerSpawnFP
+				+ resolved.target.getName() + " attackerCombatFP=" + (int) attackerCombatFP
+				+ " attackerFP=" + (int) attackerSpawnFP
 				+ " defenderRoll=" + defenderRoll + " defenderCombatFP=" + (int) defenderCombatFP);
 		postMessage(describeSpawn(), false);
 		return null;
@@ -203,7 +209,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		String attackerName = attackerFaction != null ? attackerFaction.getDisplayName() : attackerFactionId;
 		return attackerName + " disrupt-planet: " + sourceName + " -> " + targetName
 				+ ". Attacker " + (int) attackerSpawnFP + " FP after transports ("
-				+ (int) ATTACKER_COMBAT_FP + " combat FP + " + ATTACKER_TRANSPORTS + " Valkyries). Defender "
+				+ (int) attackerCombatFP + " combat FP + " + ATTACKER_TRANSPORTS + " Valkyries). Defender "
 				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
 				+ "Prep " + (int) PREP_DAYS + " days, then raid for " + (int) RAID_DAYS
 				+ " days. Success: " + victoryPointsFor(target)
@@ -215,6 +221,14 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (r < 0.20f) return DefenderRoll.SAME;
 		if (r < 0.60f) return DefenderRoll.WEAKER;
 		return DefenderRoll.PICKET;
+	}
+
+	/** 30% 70 combat FP, 40% 80, 30% 90. */
+	public static float rollAttackerCombatFP() {
+		float r = new Random().nextFloat();
+		if (r < 0.30f) return ATTACKER_COMBAT_FP_LOW;
+		if (r < 0.70f) return ATTACKER_COMBAT_FP_MID;
+		return ATTACKER_COMBAT_FP_HIGH;
 	}
 
 	protected CampaignFleetAPI createWarFleet(MarketAPI source, String factionId, float combatFP, String fleetType,
