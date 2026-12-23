@@ -114,7 +114,11 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 
 	protected void showMenu(InteractionDialogAPI dialog) {
 		TextPanelAPI text = dialog.getTextPanel();
-		text.addPara("[Antebellum debug] " + SecondAIWar.getStatus(), Misc.getGrayColor());
+		String status = SecondAIWar.getStatus();
+		if (status == null || status.trim().isEmpty()) {
+			status = "The Second AI War event status is unavailable.";
+		}
+		text.addPara("[Antebellum debug] " + status, Misc.getGrayColor());
 
 		OptionPanelAPI options = dialog.getOptionPanel();
 		options.clearOptions();

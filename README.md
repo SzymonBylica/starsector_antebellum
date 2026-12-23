@@ -16,7 +16,7 @@ A new game starts in **cycle 178**, years before the Second AI War. This is a pr
 
 ## Debug tools
 
-**Market menu:** every market dialog shows *[Debug] Antebellum: Second AI War tools* while `"antebellum_debugMenu": true` is set in `data/config/settings.json` (or when the game runs in dev mode). Set it to `false` to hide the option.
+**Market menu:** every market dialog shows *[Debug] Antebellum Second AI War tools* while `"antebellum_debugMenu": true` is set in `data/config/settings.json` (or when the game runs in dev mode). Set it to `false` to hide the option. The option label cannot contain a colon.
 
 **Console** (campaign only):
 

@@ -472,6 +472,7 @@ public class Validate {
 				}
 			}
 			modOffered.addAll(optionIds(r.get("options")));
+			checkOptionColons(id, r.get("options"));
 			collect(OPTION_SET, r.get("script"), modOffered);
 			collect(OPTION_EQ, r.get("conditions"), modHandled);
 		}
@@ -483,11 +484,31 @@ public class Validate {
 			}
 		}
 		for (String opt : modHandled) {
-			if (!offered.contains(opt) && !modOffered.contains(opt)) {
+			boolean codeHandled = false;
+			for (String prefix : CODE_HANDLED_OPTION_PREFIXES) codeHandled |= opt.startsWith(prefix);
+			if (!offered.contains(opt) && !modOffered.contains(opt) && !codeHandled) {
 				error("rule handles option " + opt + " which nothing offers (typo?)");
 			}
 		}
 		info("rules.csv (" + modRules.size() + " rules)");
+	}
+
+	/**
+	 * The game splits an option line on every colon. With an order prefix it keeps only the
+	 * third field as the label, so a colon in the label truncates the visible text.
+	 */
+	static void checkOptionColons(String ruleId, String options) {
+		if (options == null) return;
+		for (String line : options.split("\n")) {
+			line = line.trim();
+			if (line.isEmpty() || line.startsWith("#")) continue;
+			String[] parts = line.split(":");
+			boolean ordered = parts.length >= 1 && parts[0].matches("\\d+(\\.\\d+)?");
+			int allowed = ordered ? 3 : 2;
+			if (parts.length > allowed) {
+				error("rule " + ruleId + " option text contains a colon, which truncates the label: " + line);
+			}
+		}
 	}
 
 	static void collect(Pattern p, String text, Set<String> out) {

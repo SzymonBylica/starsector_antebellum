@@ -199,8 +199,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		fleet.setFaction(factionId, true);
 		fleet.setNoAutoDespawn(Boolean.TRUE);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_WAR_FLEET, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_HOSTILE, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE, true);
+		clearPlayerHostility(fleet);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_FIGHT_TO_THE_LAST, true);
 		return fleet;
@@ -243,12 +242,30 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		}
 	}
 
+	/**
+	 * Fight the mission's enemy faction. Do not force hostility to the player: a fleet of a
+	 * faction the player is friendly with stays non-hostile, matching that faction relation.
+	 */
 	protected void makeHostileTo(CampaignFleetAPI fleet, String factionId) {
-		Misc.setFlagWithReason(fleet.getMemoryWithoutUpdate(), MemFlags.MEMORY_KEY_MAKE_HOSTILE,
-				"ante_saw_disrupt", true, 400f);
-		FactionAPI other = Global.getSector().getFaction(factionId);
-		if (other != null && fleet.getFaction() != null && !fleet.getFaction().isHostileTo(other)) {
-			fleet.getFaction().setRelationship(factionId, com.fs.starfarer.api.campaign.RepLevel.HOSTILE);
+		if (fleet == null || factionId == null) return;
+		clearPlayerHostility(fleet);
+		Misc.makeHostileToFaction(fleet, factionId, 30f);
+	}
+
+	protected void clearPlayerHostility(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE + "_ante_saw_disrupt");
+	}
+
+	protected void refreshMissionHostility() {
+		MarketAPI target = market(targetId);
+		if (fleetAlive(attacker) && target != null) {
+			makeHostileTo(attacker, target.getFactionId());
+		}
+		if (fleetAlive(defender) && attackerFactionId != null) {
+			makeHostileTo(defender, attackerFactionId);
 		}
 	}
 
@@ -324,6 +341,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		}
 
 		float days = Global.getSector().getClock().convertToDays(amount);
+		refreshMissionHostility();
 		tickDefender(days);
 
 		MarketAPI source = market(sourceId);

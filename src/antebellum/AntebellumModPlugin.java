@@ -6,6 +6,8 @@ import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.SectorAPI;
 
+import antebellum.intel.saw.SAWWarRelations;
+import antebellum.intel.saw.SecondAIWar;
 import antebellum.world.AnteFactions;
 import antebellum.world.C178Sector;
 
@@ -26,6 +28,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 	public void onGameLoad(boolean newGame) {
 		if (!newGame && !Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
 			log.warn("Antebellum: this save was not started with Antebellum enabled; the c178 map changes only apply to new games");
+		}
+		if (SecondAIWar.isActive()) {
+			SAWWarRelations.ensureForActiveWar();
 		}
 	}
 }

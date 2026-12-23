@@ -19,6 +19,7 @@ import com.fs.starfarer.api.impl.campaign.intel.FactionHostilityManager;
 import com.fs.starfarer.api.util.IntervalUtil;
 import com.fs.starfarer.api.util.Misc;
 
+import antebellum.AnteIds;
 import antebellum.AntebellumModPlugin;
 
 /**
@@ -68,6 +69,8 @@ public class SAWWarRelations {
 		}
 		mem.set(MEM_REL_BACKUP, backup);
 		mem.set(MEM_MANAGED_PAIRS, pairKeys);
+
+		keepCharteryNotHostileToTriTachyon();
 
 		for (String factionId : getExcludedFactionIds()) {
 			FactionHostilityManager.getInstance().setExcluded(factionId, true);
@@ -163,6 +166,8 @@ public class SAWWarRelations {
 			heg.setRelationship(tt.getId(), RepLevel.HOSTILE);
 		}
 
+		keepCharteryNotHostileToTriTachyon();
+
 		for (String[] pair : buildNeutralPairs()) {
 			FactionAPI a = sector.getFaction(pair[0]);
 			FactionAPI b = sector.getFaction(pair[1]);
@@ -173,9 +178,74 @@ public class SAWWarRelations {
 		}
 	}
 
+	/**
+	 * Re-apply war locks after a save is loaded. A war that started before the Chartery lock
+	 * still has the pre-war backup, so the Chartery pair is added before the relation is changed.
+	 */
+	public static void ensureForActiveWar() {
+		if (!SecondAIWar.isActive()) return;
+		SectorAPI sector = Global.getSector();
+		MemoryAPI mem = sector.getMemoryWithoutUpdate();
+		ensureFactionHostilityManager(sector);
+		rememberCharteryPairIfMissing();
+		enforceLocks();
+		if (mem.get(MEM_ENFORCER) == null) {
+			SAWWarRelationsEnforcer enforcer = new SAWWarRelationsEnforcer();
+			sector.addScript(enforcer);
+			mem.set(MEM_ENFORCER, enforcer);
+		}
+	}
+
+	/**
+	 * The Chartery is not a belligerent. Vanilla random hostilities can make it hostile to
+	 * Tri-Tachyon, including before the war starts. During the war that pair stays non-hostile.
+	 * Other Chartery hostilities are left alone.
+	 */
+	protected static void keepCharteryNotHostileToTriTachyon() {
+		SectorAPI sector = Global.getSector();
+		FactionAPI chartery = sector.getFaction(AnteIds.CHARTERY);
+		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
+		if (chartery == null || tt == null) return;
+
+		FactionHostilityManager manager = FactionHostilityManager.getInstance();
+		if (manager != null) {
+			FactionHostilityIntel intel = manager.getHostilties(chartery, tt);
+			if (intel != null && !intel.isEnded() && !intel.isEnding()) {
+				intel.endHostilties();
+			}
+		}
+		if (chartery.isHostileTo(tt)) {
+			chartery.setRelationship(tt.getId(), RepLevel.NEUTRAL);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	protected static void rememberCharteryPairIfMissing() {
+		SectorAPI sector = Global.getSector();
+		FactionAPI chartery = sector.getFaction(AnteIds.CHARTERY);
+		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
+		if (chartery == null || tt == null) return;
+
+		MemoryAPI mem = sector.getMemoryWithoutUpdate();
+		String key = pairKey(AnteIds.CHARTERY, Factions.TRITACHYON);
+		Object rawBackup = mem.get(MEM_REL_BACKUP);
+		if (rawBackup instanceof Map) {
+			Map<String, Float> backup = (Map<String, Float>) rawBackup;
+			if (!backup.containsKey(key)) {
+				backup.put(key, chartery.getRelationship(tt.getId()));
+			}
+		}
+		Object rawPairs = mem.get(MEM_MANAGED_PAIRS);
+		if (rawPairs instanceof List) {
+			List<String> pairKeys = (List<String>) rawPairs;
+			if (!pairKeys.contains(key)) pairKeys.add(key);
+		}
+	}
+
 	protected static List<String[]> buildManagedPairs() {
 		List<String[]> pairs = new ArrayList<>();
 		pairs.add(pair(Factions.HEGEMONY, Factions.TRITACHYON));
+		pairs.add(pair(AnteIds.CHARTERY, Factions.TRITACHYON));
 		for (String[] p : buildNeutralPairs()) {
 			pairs.add(p);
 		}

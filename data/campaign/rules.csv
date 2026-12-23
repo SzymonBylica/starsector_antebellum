@@ -47,8 +47,9 @@ FireAll PopulateOptions",,,
 # Debug menu for the Second AI War event (settings.json: antebellum_debugMenu). Options inside the menu are added by AnteDebugCMD.,,,,,,
 ante_debugMenuOption,PopulateOptions,"$hasMarket
 $menuState == main
-AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum: Second AI War tools,
-ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,,,Handles every ante_dbg_* option.
+AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum Second AI War tools,
+ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,Antebellum debug tools.,,Handles every ante_dbg_* option except Back. Option text must not contain a colon; the rules loader keeps only the text before a second colon.
+ante_debugMenuBack,DialogOptionSelected,$option == ante_dbg_back score:100,AnteDebugCMD select,You close the Antebellum debug tools.,,
 ,,,,,,
 # New game: Galatia tutorial does not fit Antebellum's c178 Sector. Intercepts replace vanilla FireAll so option orders stay 0..n without gaps.,,,,,,
 ante_ngcOccupations,FireAllIntercept,"$fireAllTrigger == AddNewGameChoices
