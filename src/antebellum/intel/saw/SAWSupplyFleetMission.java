@@ -42,9 +42,11 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	public static final String[] TT_DESTINATIONS = {"skathi", "port_tse", "tibicena"};
 	public static final String[] TT_DESTINATION_NAMES = {"Skathi", "Port Tse", "Tibicena"};
 
-	public static final float COMBAT_FP = 10f;
+	public static final float COMBAT_FP = 20f;
 	public static final float FREIGHTER_FP = 40f;
 	public static final float TRAVEL_DAYS = 90f;
+	/** Shorter than a vanilla trade unload orbit, which is half of the market-size orbit. */
+	public static final float ORBIT_DAYS = 1f;
 	public static final float DELIVERY_MARGIN = 250f;
 	public static final float LOST_FRACTION = 0.33f;
 	public static final int MAX_ACTIVE = 4;
@@ -59,6 +61,9 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected float lastFP;
 	protected long startTimestamp;
 	protected boolean arrived;
+	protected boolean orbiting;
+	protected long orbitTimestamp;
+	protected float orbitDays;
 	protected boolean done;
 	protected boolean outcomeLogged;
 
@@ -391,8 +396,16 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			return;
 		}
 		noteArrival();
+		if (orbiting) {
+			if (Global.getSector().getClock().getElapsedDaysSince(orbitTimestamp) >= orbitDays) {
+				deliver();
+				return;
+			}
+			giveOrbit();
+			return;
+		}
 		if (delivered()) {
-			deliver();
+			beginOrbit();
 			return;
 		}
 		if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= TRAVEL_DAYS) {
@@ -400,6 +413,26 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			return;
 		}
 		giveTravel();
+	}
+
+	protected void beginOrbit() {
+		orbiting = true;
+		orbitTimestamp = Global.getSector().getClock().getTimestamp();
+		orbitDays = SAWCooldown.minDays(ORBIT_DAYS)
+				+ (float) Math.random() * (SAWCooldown.maxDays(ORBIT_DAYS) - SAWCooldown.minDays(ORBIT_DAYS));
+		String text = factionName(factionId) + " supply fleet delivered at " + destName()
+				+ " and is unloading in orbit.";
+		AntebellumModPlugin.log.info("Antebellum: supply-fleet landing " + text);
+		giveOrbit();
+	}
+
+	protected void giveOrbit() {
+		MarketAPI dest = market(destId);
+		if (!fleetAlive(fleet) || dest == null || dest.getPrimaryEntity() == null) return;
+		if (assignmentIs(FleetAssignment.ORBIT_PASSIVE, dest.getPrimaryEntity())) return;
+		fleet.clearAssignments();
+		fleet.addAssignment(FleetAssignment.ORBIT_PASSIVE, dest.getPrimaryEntity(), orbitDays + 1f,
+				"unloading supplies at " + dest.getName());
 	}
 
 	protected void noteArrival() {
@@ -424,8 +457,8 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected void deliver() {
 		if (outcomeLogged) return;
 		outcomeLogged = true;
-		String text = factionName(factionId) + " supply fleet delivered at " + destName() + ".";
-		AntebellumModPlugin.log.info("Antebellum: supply-fleet landing " + text);
+		String text = factionName(factionId) + " supply fleet finished unloading at " + destName() + ".";
+		AntebellumModPlugin.log.info("Antebellum: supply-fleet departure " + text);
 		despawnFleet(fleet);
 		done = true;
 	}

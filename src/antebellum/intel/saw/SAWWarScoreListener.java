@@ -277,7 +277,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 
 	/**
 	 * A loss by one belligerent moves the bar toward the other side.
-	 * Hegemony losses are negative, toward 0. Tri-Tachyon losses are positive, toward 200.
+	 * Hegemony losses are negative, toward 0. Tri-Tachyon losses are positive, toward 400.
 	 */
 	protected void award(String losingFactionId, int magnitude, String place, String tooltip) {
 		if (magnitude <= 0) return;

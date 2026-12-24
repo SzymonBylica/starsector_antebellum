@@ -17,16 +17,18 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
- * Tri-Tachyon victory and 200 a Hegemony victory, with a last-ditch threshold near each end. For now the thresholds
+ * Tri-Tachyon victory and 400 a Hegemony victory, with a last-ditch threshold near each end. For now the thresholds
  * only post intel updates and set global memory flags; reaching either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
 	public static final int TRITACHYON_VICTORY = 0;
-	public static final int HEGEMONY_DESPERATE = 40;
-	public static final int TRITACHYON_DESPERATE = 160;
-	public static final int HEGEMONY_VICTORY = 200;
-	public static final int START = 100;
+	public static final int HEGEMONY_DESPERATE = 80;
+	public static final int TRITACHYON_DESPERATE = 320;
+	public static final int HEGEMONY_VICTORY = 400;
+	public static final int START = 200;
+	/** Previous bar, kept so a save from the 200-point war can be stretched onto the new scale. */
+	public static final int PREVIOUS_HEGEMONY_VICTORY = 200;
 
 	public static final String KEY = "$ante_sawBalance_ref";
 	public static final String MEM_HEGEMONY_DESPERATE = "$ante_saw_hegemonyDesperate";
@@ -88,7 +90,22 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	}
 
 	protected Object readResolve() {
+		adoptCurrentScale();
 		return this;
+	}
+
+	/**
+	 * A war saved on the old 0-200 bar keeps its place after the victory conditions are doubled.
+	 * Progress and the stage marks are scaled by 2.
+	 */
+	public void adoptCurrentScale() {
+		if (getMaxProgress() == HEGEMONY_VICTORY) return;
+		if (getMaxProgress() != PREVIOUS_HEGEMONY_VICTORY) return;
+		int scaled = getProgress() * 2;
+		setup();
+		hegemonyDesperate = false;
+		tritachyonDesperate = false;
+		setProgress(scaled);
 	}
 
 	@Override

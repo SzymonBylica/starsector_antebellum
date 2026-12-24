@@ -6,6 +6,7 @@ import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.SectorAPI;
 
+import antebellum.intel.saw.SAWBalanceIntel;
 import antebellum.intel.saw.SAWBattleScheduler;
 import antebellum.intel.saw.SAWCapitalFleets;
 import antebellum.intel.saw.SAWCommerceRaidScheduler;
@@ -51,6 +52,8 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			AnteStart189.setDate(Global.getSector());
 		}
 		if (SecondAIWar.isActive()) {
+			SAWBalanceIntel balance = SAWBalanceIntel.get();
+			if (balance != null) balance.adoptCurrentScale();
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();
