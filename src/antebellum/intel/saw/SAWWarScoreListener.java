@@ -20,17 +20,17 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * War-balance scoring while the Second AI War is active.
- * Battle losses follow vanilla SDDevastation: destroyed fleet points, 20 FP per point, trade fleets doubled.
- * Station fleets are doubled the same way. The award is then limited to 1-10. Raids and bombardments use a small Askonia-sized award.
+ * Battle losses follow vanilla SDDevastation: destroyed fleet points and 20 FP per point.
+ * Trade fleets use a multiplier of 4. Station fleets are doubled. The award is then limited to 1-10. Raids and bombardments use a small Askonia-sized award.
  * Disrupt and tactical mission successes keep their existing points and do not also take this raid score.
  */
 public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHostileActListener {
 
 	/** Vanilla SDDevastation: one devastation point per 20 fleet points destroyed. */
 	public static final float FP_PER_POINT = 20f;
-	/** Vanilla SDDevastation trade-fleet multiplier. */
-	public static final float TRADE_FLEET_MULT = 2f;
-	/** Station fleets use the same doubling as trade fleets. */
+	/** Trade-fleet multiplier. Vanilla SDDevastation uses 2. */
+	public static final float TRADE_FLEET_MULT = 4f;
+	/** Station fleets are doubled. */
 	public static final float STATION_FLEET_MULT = 2f;
 	/** Vanilla PersonalFleetScript and the mod missions: heavily damaged at or below this fraction of starting FP. */
 	public static final float HEAVILY_DAMAGED_FRACTION = 0.33f;
