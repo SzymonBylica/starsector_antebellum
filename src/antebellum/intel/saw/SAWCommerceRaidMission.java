@@ -37,8 +37,10 @@ import antebellum.AntebellumModPlugin;
 /**
  * Second AI War commerce raid. A Tri-Tachyon force musters at Culann or Eochu Bres, travels to a
  * Hegemony trade system, waits near a jump point or in hyperspace, and hunts weaker Hegemony trade
- * fleets. The fleet is not flagged to fight to the last, so the campaign AI can disengage from a
- * stronger fleet. Hegemony does not get this mission.
+ * fleets. Hostility is limited to trade fleets: the war already makes Tri-Tachyon hostile to the
+ * Hegemony, so the mission marks the raider hostile to trade fleets and tells it not to attack
+ * anything else. The fleet is not flagged to fight to the last, so the campaign AI can disengage
+ * from a stronger fleet. Hegemony does not get this mission.
  *
  * Destroyed or heavily damaged Hegemony trade fleets are already scored by {@link SAWWarScoreListener}.
  * This mission logs success and failure and does not award a second balance amount.
@@ -407,7 +409,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 		refreshHostility(raider);
 		hideTransponder(raider);
-		avoidStations(raider);
+		limitTargetsToTradeFleets(raider);
 
 		switch (phase) {
 		case PREP:
@@ -870,7 +872,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			return;
 		}
 		if (raider.getBattle() != null) return;
-		avoidStations(raider);
+		limitTargetsToTradeFleets(raider);
 		if (source != null && source.getPrimaryEntity() != null
 				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 			giveReturn();
@@ -918,7 +920,13 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_WAR_FLEET);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE);
 		hideTransponder(fleet);
-		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
+		// Faction war already makes this fleet hostile to the Hegemony. A faction hostility flag
+		// would cover every Hegemony fleet. Trade-fleet hostility plus the do-not-attack list
+		// keeps the hunt on traders. The non-hostile faction flag is not used: the tactical AI
+		// returns from that flag before it checks trade fleets, so Hegemony traders would stop
+		// being targets too.
+		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, false, 30f);
+		Misc.makeHostileToAllTradeFleets(fleet);
 	}
 
 	protected void hideTransponder(CampaignFleetAPI fleet) {
@@ -936,18 +944,21 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	/**
-	 * Jangala Station is visible from the jump and is not a patrol, so campaign AI
-	 * can pursue it while the wait assignment stays on the jump. Mark station fleets
-	 * do-not-attack and drop a station target. Trader intercepts stay on INTERCEPT.
+	 * Hegemony and Tri-Tachyon are at war, so the raider's AI treats every Hegemony fleet as an
+	 * enemy, and a Hegemony fleet that is hostile to the raider also counts. {@code doNotAttack}
+	 * is what the tactical AI checks before it keeps a target. Stations, battle forces, patrols,
+	 * and other non-traders are refreshed onto that list. A Hegemony trade fleet stays attackable.
+	 * The player fleet is left to faction standing with the player.
 	 */
-	protected void avoidStations(CampaignFleetAPI fleet) {
+	protected void limitTargetsToTradeFleets(CampaignFleetAPI fleet) {
 		if (!fleetAlive(fleet) || fleet.getAI() == null || fleet.getContainingLocation() == null) return;
 		CampaignFleetAIAPI ai = fleet.getAI();
 		List<CampaignFleetAPI> fleets = fleet.getContainingLocation().getFleets();
 		if (fleets == null) return;
 		for (int i = 0; i < fleets.size(); i++) {
 			CampaignFleetAPI other = fleets.get(i);
-			if (other == null || other == fleet || !other.isStationMode()) continue;
+			if (other == null || other == fleet || other.isPlayerFleet()) continue;
+			if (isAllowedPrey(other)) continue;
 			ai.doNotAttack(other, 1f);
 		}
 		if (!(ai instanceof ModularFleetAIAPI)) return;
@@ -955,10 +966,15 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		TacticalModulePlugin tactical = modular.getTacticalModule();
 		if (tactical == null) return;
 		SectorEntityToken target = tactical.getTarget();
-		if (target instanceof CampaignFleetAPI && ((CampaignFleetAPI) target).isStationMode()) {
+		if (target instanceof CampaignFleetAPI && !isAllowedPrey((CampaignFleetAPI) target)) {
 			tactical.setTarget(null);
 			tactical.setPriorityTarget(null, 0f, false);
 		}
+	}
+
+	protected boolean isAllowedPrey(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.isPlayerFleet() || fleet.isStationMode()) return false;
+		return isHegemonyTrader(fleet);
 	}
 
 	protected boolean nearHostileStation(CampaignFleetAPI fleet) {
