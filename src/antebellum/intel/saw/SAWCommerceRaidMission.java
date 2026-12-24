@@ -277,6 +277,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
 		hideTransponder(fleet);
+		clearPlayerHostility(fleet);
 		refreshHostility(fleet);
 		source.getContainingLocation().spawnFleet(source.getPrimaryEntity(), 80f, 0f, fleet);
 		return fleet;
@@ -896,6 +897,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected void refreshHostility(CampaignFleetAPI fleet) {
 		if (fleet == null) return;
+		clearPlayerHostility(fleet);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_LOW_REP_IMPACT);
@@ -912,6 +914,12 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (!fleet.hasAbility(Abilities.TRANSPONDER)) fleet.addAbility(Abilities.TRANSPONDER);
 		AbilityPlugin transponder = fleet.getAbility(Abilities.TRANSPONDER);
 		if (transponder != null && transponder.isActive()) transponder.deactivate();
+	}
+
+	protected void clearPlayerHostility(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
 	}
 
 	protected boolean needsOrder(FleetAssignment assignment, SectorEntityToken target) {
