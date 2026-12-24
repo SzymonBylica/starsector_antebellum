@@ -16,12 +16,12 @@ import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.procgen.StarSystemGenerator;
 
 import antebellum.AntebellumModPlugin;
-import antebellum.AnteIds;
 
 /**
  * Turns the vanilla c206 sector into its c178 state. Runs from onNewGame(), after vanilla sector generation and
  * before the economy loads, so the replaced econ JSON files and the markets added here are stepped together.
- * Qaras, Epiphany, Kanni and the Askonia markets come from the replaced data/campaign/econ files.
+ * Qaras, Epiphany, and Kanni come from the replaced data/campaign/econ files.
+ * Askonia stays vanilla on the live 189 start. The Chartery Askonia changes live on AnteStartOriginal.
  */
 public class C178Sector {
 
@@ -31,7 +31,6 @@ public class C178Sector {
 		reassignObjectives(sector.getStarSystem("Yma"), Factions.PIRATES, Factions.HEGEMONY);
 		reassignObjectives(sector.getStarSystem("Al Gebbar"), Factions.LUDDIC_PATH, Factions.INDEPENDENT);
 		reassignObjectives(sector.getStarSystem("Kumari Kandam"), Factions.PIRATES, Factions.INDEPENDENT);
-		reassignObjectives(sector.getStarSystem("Askonia"), Factions.DIKTAT, AnteIds.CHARTERY);
 	}
 
 	protected static void reviveYma(SectorAPI sector) {
@@ -121,7 +120,7 @@ public class C178Sector {
 		return market;
 	}
 
-	protected static void reassignObjectives(StarSystemAPI system, String fromFaction, String toFaction) {
+	public static void reassignObjectives(StarSystemAPI system, String fromFaction, String toFaction) {
 		if (system == null) {
 			AntebellumModPlugin.log.error("Antebellum: star system not found while reassigning objectives to " + toFaction);
 			return;

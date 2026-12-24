@@ -8,8 +8,8 @@ import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import antebellum.AnteIds;
 
 /**
- * Placeholder Chartery of Opis, which rules Askonia in c178. The Sindrian Diktat does not exist yet, so it and the
- * Lion's Guard are hidden from the intel tab; they own no markets (see the replaced askonia.json).
+ * Placeholder Chartery of Opis for the original start date. The Sindrian Diktat does not exist yet in that
+ * scenario, so it and the Lion's Guard are hidden from the intel tab. The live 189 start does not call this.
  */
 public class AnteFactions {
 

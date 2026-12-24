@@ -15,7 +15,6 @@ import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
-import antebellum.world.AnteFactions;
 import antebellum.world.AnteStart189;
 import antebellum.world.C178Sector;
 
@@ -27,10 +26,10 @@ public class AntebellumModPlugin extends BaseModPlugin {
 	public void onNewGame() {
 		SectorAPI sector = Global.getSector();
 		C178Sector.apply(sector);
-		AnteFactions.apply(sector);
 		sector.getMemoryWithoutUpdate().set(AnteIds.MEM_C178_START, true);
 		log.info("Antebellum: applied the c" + AnteIds.START_CYCLE + " sector changes");
 		if (AnteNGCCMD.isPendingSawStart()) {
+			AnteStart189.prepareVanillaAskonia(sector);
 			AnteStart189.setDate(sector);
 		}
 	}
