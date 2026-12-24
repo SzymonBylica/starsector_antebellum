@@ -12,6 +12,7 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.BattleAPI;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.JumpPointAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
@@ -45,10 +46,13 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final String[] HUNT_ALIASES = {"jangala", "chicomoztoc", "", ""};
 	public static final String[] SOURCES = {"culann", "eochu_bres"};
 	public static final String[] SOURCE_NAMES = {"Culann", "Eochu Bres"};
-	public static final int MAX_ACTIVE = 3;
+	/** Absolute maximum, used by the debug command. */
+	public static final int MAX_ACTIVE = 10;
+	/** The 14-day scheduler stops starting raids at this count. */
+	public static final int SCHEDULER_MAX_ACTIVE = 5;
 
-	/** Smaller than a disrupt attacker, and capped at cruisers like a vanilla commerce raider. */
-	public static final float[] SIZE_FP = {60f, 70f, 80f};
+	/** Capped at cruisers like a vanilla commerce raider. */
+	public static final float[] SIZE_FP = {65f, 80f, 95f};
 	public static final int MAX_SHIP_SIZE = 3;
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	public static final float HUNT_DAYS = 20f;
@@ -94,7 +98,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
 		}
 		if (activeCount() >= MAX_ACTIVE) {
-			return spawnFailure("Three commerce raids are already active.");
+			return spawnFailure("Ten commerce raids are already active.");
 		}
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.error);
@@ -133,7 +137,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				+ "Sources: Culann [culann], Eochu Bres [eochu_bres]. "
 				+ "random picks a hunt system and a source. "
 				+ "Run the command again to start another raid, including to the same system. "
-				+ "Up to 3 commerce raids can run at a time. Tri-Tachyon only.";
+				+ "Up to 10 commerce raids can run at a time. Tri-Tachyon only.";
 	}
 
 	protected static class ResolveResult {
@@ -306,7 +310,23 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected void giveTravel() {
 		if (!fleetAlive(raider) || waitTarget == null) return;
-		order(FleetAssignment.GO_TO_LOCATION, waitTarget, 1000f, "traveling to raid Hegemony trade in " + systemName);
+		SectorEntityToken destination = travelTarget();
+		if (destination == null) return;
+		order(FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to raid Hegemony trade in " + systemName);
+	}
+
+	/**
+	 * A jump-point raid first goes to the hyperspace entrance, then to the jump point inside the system.
+	 * Ordering the in-system jump point from hyperspace can leave the fleet waiting outside.
+	 */
+	protected SectorEntityToken travelTarget() {
+		if (waitInHyper || waitTarget == null) return waitTarget;
+		StarSystemAPI system = huntSystem();
+		if (system != null && raider.getContainingLocation() == system) return waitTarget;
+		SectorEntityToken entrance = hyperEntrance(system, waitTarget);
+		if (entrance == null) return waitTarget;
+		if (raider.isInHyperspace() && Misc.getDistance(raider, entrance) <= HYPER_ARRIVAL_RANGE) return waitTarget;
+		return entrance;
 	}
 
 	protected void giveWait() {
@@ -365,6 +385,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			abortBecauseWarEnded();
 			return;
 		}
+		repairJumpTarget();
 		if (phase == Phase.RETURN) {
 			tickReturn();
 			maybeFinish();
@@ -403,12 +424,17 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				AntebellumModPlugin.log.info("Antebellum: commerce-raid arrival " + arrived);
 				postMessage(arrived, false);
 				giveWait();
-			} else if (needsOrder(FleetAssignment.GO_TO_LOCATION, waitTarget)) {
+			} else if (needsOrder(FleetAssignment.GO_TO_LOCATION, travelTarget())) {
 				giveTravel();
 			}
 			break;
 		case HUNT:
 			if (raider.getBattle() != null) break;
+			if (!waitInHyper && !inHuntSystem()) {
+				phase = Phase.TRAVEL;
+				giveTravel();
+				break;
+			}
 			if (Global.getSector().getClock().getElapsedDaysSince(huntTimestamp) >= HUNT_DAYS) {
 				fail("No Hegemony trade fleet was destroyed or heavily damaged.");
 				giveReturn();
@@ -573,7 +599,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		int bestPatrols = Integer.MAX_VALUE;
 		for (int i = 0; i < jumps.size(); i++) {
 			SectorEntityToken jump = jumps.get(i);
-			if (jump == null) continue;
+			if (!inSystemJump(system, jump)) continue;
 			int patrols = hostilePatrolsNear(system, jump);
 			if (best == null || patrols < bestPatrols) {
 				best = jump;
@@ -581,6 +607,53 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			}
 		}
 		return best != null ? best : system.getHyperspaceAnchor();
+	}
+
+	protected boolean inSystemJump(StarSystemAPI system, SectorEntityToken jump) {
+		if (system == null || jump == null) return false;
+		if (jump.getContainingLocation() != system) return false;
+		if (jump.isInHyperspace()) return false;
+		return true;
+	}
+
+	protected SectorEntityToken hyperEntrance(StarSystemAPI system, SectorEntityToken jump) {
+		if (jump instanceof JumpPointAPI) {
+			List<JumpPointAPI.JumpDestination> destinations = ((JumpPointAPI) jump).getDestinations();
+			if (destinations != null) {
+				for (int i = 0; i < destinations.size(); i++) {
+					JumpPointAPI.JumpDestination destination = destinations.get(i);
+					if (destination == null || destination.getDestination() == null) continue;
+					SectorEntityToken target = destination.getDestination();
+					if (target.isInHyperspace()) return target;
+				}
+			}
+		}
+		if (system == null) return null;
+		LocationAPI hyper = Global.getSector().getHyperspace();
+		if (hyper == null) return system.getHyperspaceAnchor();
+		List<SectorEntityToken> jumps = hyper.getJumpPoints();
+		if (jumps != null) {
+			for (int i = 0; i < jumps.size(); i++) {
+				SectorEntityToken candidate = jumps.get(i);
+				if (!(candidate instanceof JumpPointAPI)) continue;
+				if (((JumpPointAPI) candidate).getDestinationStarSystem() == system) return candidate;
+			}
+		}
+		return system.getHyperspaceAnchor();
+	}
+
+	protected boolean inHuntSystem() {
+		StarSystemAPI system = huntSystem();
+		return fleetAlive(raider) && system != null && raider.getContainingLocation() == system;
+	}
+
+	protected void repairJumpTarget() {
+		if (waitInHyper || phase == Phase.RETURN || phase == Phase.DONE) return;
+		StarSystemAPI system = huntSystem();
+		if (system == null) return;
+		if (inSystemJump(system, waitTarget)) return;
+		SectorEntityToken replacement = chooseWaitTarget(system);
+		if (replacement != null) waitTarget = replacement;
 	}
 
 	protected int hostilePatrolsNear(StarSystemAPI system, SectorEntityToken place) {
