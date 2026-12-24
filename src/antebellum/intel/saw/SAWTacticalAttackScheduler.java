@@ -64,7 +64,7 @@ public class SAWTacticalAttackScheduler implements EveryFrameScript {
 			AntebellumModPlugin.log.info("Antebellum: tactical-attack schedule skipped; no valid idle target.");
 			return;
 		}
-		int targetIndex = open.get(new Random().nextInt(open.size())).intValue();
+		int targetIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWTacticalAttackTargets.WEIGHTS);
 		String result = SAWTacticalAttackMission.spawn(targetIndex);
 		AntebellumModPlugin.log.info("Antebellum: tactical-attack schedule target " + (targetIndex + 1) + ": " + result);
 	}

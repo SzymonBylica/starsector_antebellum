@@ -40,10 +40,6 @@ import antebellum.AntebellumModPlugin;
  */
 public class SAWCommerceRaidMission implements EveryFrameScript {
 
-	/** Real star-system ids. Yma is {@code yma}, not the Naraka world Yama. */
-	public static final String[] HUNT_SYSTEMS = {"corvus", "aztlan", "valhalla", "yma"};
-	public static final String[] HUNT_NAMES = {"Corvus", "Aztlan", "Valhalla", "Yma"};
-	public static final String[] HUNT_ALIASES = {"jangala", "chicomoztoc", "", ""};
 	public static final String[] SOURCES = {"culann", "eochu_bres"};
 	public static final String[] SOURCE_NAMES = {"Culann", "Eochu Bres"};
 	/** Absolute maximum, used by the debug command. */
@@ -58,7 +54,6 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final float HUNT_DAYS = 20f;
 	public static final float HUNT_RANGE = 2500f;
 	public static final float PATROL_AVOID_RANGE = 3000f;
-	public static final float HYPER_WAIT_CHANCE = 0.25f;
 	public static final float HYPER_ARRIVAL_RANGE = 1500f;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
 
@@ -73,6 +68,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		DONE,
 	}
 
+	protected String targetKey;
+	protected String targetName;
 	protected String systemId;
 	protected String systemName;
 	protected String sourceId;
@@ -132,17 +129,19 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Hunt systems: Corvus [corvus], Jangala [jangala], Aztlan [aztlan], Chicomoztoc [chicomoztoc], "
-				+ "Valhalla [valhalla], Yma [yma]. Yma is the system, not Yama. "
+		return "Targets: " + SAWCommerceRaidTargets.describeTargets()
+				+ ". Jangala matches the Corvus system. Chicomoztoc matches the Aztlan system. "
+				+ "Yma is the system, not Yama. "
 				+ "Sources: Culann [culann], Eochu Bres [eochu_bres]. "
-				+ "random picks a hunt system and a source. "
-				+ "Run the command again to start another raid, including to the same system. "
+				+ "random picks a weighted target and a source. "
+				+ "Run the command again to start another raid, including to the same target. "
 				+ "Up to 10 commerce raids can run at a time. Tri-Tachyon only.";
 	}
 
 	protected static class ResolveResult {
 		boolean ok;
 		String error;
+		int targetIndex;
 		String systemId;
 		String systemName;
 		String sourceId;
@@ -152,30 +151,30 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		ResolveResult result = new ResolveResult();
 		String raw = args == null ? "" : args.trim();
 		if (raw.isEmpty()) {
-			result.error = "No hunt system given. " + describeOptions();
+			result.error = "No commerce target given. " + describeOptions();
 			return result;
 		}
 		raw = raw.replaceAll("(?i)eochu\\s+bres", "eochu_bres");
-		String[] parts = raw.split("\\s+");
 		Random random = new Random();
-		int index = 0;
-		if ("random".equalsIgnoreCase(parts[0])) {
-			int pick = random.nextInt(HUNT_SYSTEMS.length);
-			result.systemId = HUNT_SYSTEMS[pick];
-			result.systemName = HUNT_NAMES[pick];
-			index = 1;
+		String rest = raw;
+		if (raw.regionMatches(true, 0, "random", 0, 6) && (raw.length() == 6 || raw.charAt(6) == ' ')) {
+			result.targetIndex = SAWCommerceRaidTargets.pickWeighted(random);
+			rest = raw.length() == 6 ? "" : raw.substring(6).trim();
 		} else {
-			String system = matchSystem(parts[0]);
-			if (system == null) {
-				result.error = "\"" + parts[0] + "\" did not match Corvus, Jangala, Aztlan, Chicomoztoc, Valhalla, or Yma.";
+			int[] found = new int[1];
+			int matched = SAWCommerceRaidTargets.matchPrefix(raw, found);
+			if (matched < 0) {
+				result.error = "\"" + raw + "\" did not match a commerce target. " + describeOptions();
 				return result;
 			}
-			result.systemId = system;
-			result.systemName = displayName(system);
-			index = 1;
+			result.targetIndex = found[0];
+			rest = raw.substring(matched).trim();
 		}
+		result.systemId = SAWCommerceRaidTargets.SYSTEM_IDS[result.targetIndex];
+		result.systemName = SAWCommerceRaidTargets.SYSTEM_NAMES[result.targetIndex];
+		String[] parts = rest.length() == 0 ? new String[0] : rest.split("\\s+");
 		String source = null;
-		for (int i = index; i < parts.length; i++) {
+		for (int i = 0; i < parts.length; i++) {
 			String matched = matchSource(parts[i]);
 			if (matched == null) {
 				result.error = "\"" + parts[i] + "\" did not match Culann or Eochu Bres.";
@@ -193,26 +192,6 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		return result;
 	}
 
-	protected static String matchSystem(String token) {
-		String norm = normalize(token);
-		for (int i = 0; i < HUNT_SYSTEMS.length; i++) {
-			if (norm.equals(normalize(HUNT_SYSTEMS[i])) || norm.equals(normalize(HUNT_NAMES[i]))) {
-				return HUNT_SYSTEMS[i];
-			}
-			if (HUNT_ALIASES[i].length() > 0 && norm.equals(normalize(HUNT_ALIASES[i]))) {
-				return HUNT_SYSTEMS[i];
-			}
-		}
-		return null;
-	}
-
-	protected static String displayName(String systemId) {
-		for (int i = 0; i < HUNT_SYSTEMS.length; i++) {
-			if (HUNT_SYSTEMS[i].equals(systemId)) return HUNT_NAMES[i];
-		}
-		return systemId;
-	}
-
 	protected static String matchSource(String token) {
 		String norm = normalize(token);
 		if ("culann".equals(norm)) return "culann";
@@ -226,6 +205,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected String begin(ResolveResult resolved) {
+		targetKey = SAWCommerceRaidTargets.KEYS[resolved.targetIndex];
+		targetName = SAWCommerceRaidTargets.NAMES[resolved.targetIndex];
 		systemId = resolved.systemId;
 		systemName = resolved.systemName;
 		sourceId = resolved.sourceId;
@@ -241,11 +222,11 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		raider = createRaider(source, rolledFP);
 		if (raider == null) return "Failed to create the commerce raider at " + source.getName() + ".";
 		spawnFP = Math.max(1f, raider.getFleetPoints());
-		waitInHyper = new Random().nextFloat() < HYPER_WAIT_CHANCE;
-		waitTarget = chooseWaitTarget(system);
+		waitInHyper = SAWCommerceRaidTargets.SYSTEM_TARGET[resolved.targetIndex];
+		waitTarget = SAWCommerceRaidTargets.waitEntity(resolved.targetIndex);
 		if (waitTarget == null) {
 			despawnFleet(raider);
-			return "Hunt system " + systemName + " has no jump point or hyperspace anchor.";
+			return "Commerce target " + targetName + " is missing.";
 		}
 
 		startTimestamp = Global.getSector().getClock().getTimestamp();
@@ -286,6 +267,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		// Leave fight-to-the-last and fleet avoidance unset so a stronger fleet can be avoided.
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		clearPlayerHostility(fleet);
 		refreshHostility(fleet);
 		source.getContainingLocation().spawnFleet(source.getPrimaryEntity(), 80f, 0f, fleet);
@@ -293,9 +275,10 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected String describeSpawn() {
-		String wait = waitInHyper ? "wait in hyperspace near " + systemName : "patrol a jump point in " + systemName;
+		String label = targetName != null ? targetName : systemName;
+		String wait = waitInHyper ? "wait in hyperspace near " + label : "wait around " + label + " in " + systemName;
 		return "Commerce raid: Tri-Tachyon from " + sourceName() + " (" + (int) rolledFP + " combat FP, "
-				+ (int) spawnFP + " FP spawned) hunting Hegemony trade in " + systemName + ". "
+				+ (int) spawnFP + " FP spawned) hunting Hegemony trade at " + label + ". "
 				+ "The raider will " + wait + " for " + (int) HUNT_DAYS + " days. "
 				+ "Prep " + (int) PREP_DAYS + " days. A destroyed Hegemony trade fleet is scored by the existing fleet-loss rule.";
 	}
@@ -648,12 +631,20 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected void repairJumpTarget() {
-		if (waitInHyper || phase == Phase.RETURN || phase == Phase.DONE) return;
-		StarSystemAPI system = huntSystem();
-		if (system == null) return;
-		if (inSystemJump(system, waitTarget)) return;
-		SectorEntityToken replacement = chooseWaitTarget(system);
+		if (phase == Phase.RETURN || phase == Phase.DONE) return;
+		if (targetKey == null) {
+			if (waitInHyper) return;
+			StarSystemAPI system = huntSystem();
+			if (system == null || inSystemJump(system, waitTarget)) return;
+			SectorEntityToken replacement = chooseWaitTarget(system);
+			if (replacement != null) waitTarget = replacement;
+			return;
+		}
+		int index = SAWCommerceRaidTargets.findTarget(targetKey);
+		if (index < 0) return;
+		SectorEntityToken replacement = SAWCommerceRaidTargets.waitEntity(index);
 		if (replacement != null) waitTarget = replacement;
+		waitInHyper = SAWCommerceRaidTargets.SYSTEM_TARGET[index];
 	}
 
 	protected int hostilePatrolsNear(StarSystemAPI system, SectorEntityToken place) {
@@ -754,6 +745,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected void refreshHostility(CampaignFleetAPI fleet) {
 		if (fleet == null) return;
 		clearPlayerHostility(fleet);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
 	}
 

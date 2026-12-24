@@ -30,6 +30,9 @@ public class SAWTacticalAttackTargets {
 			{"Culann", "Ragnar Complex"},
 	};
 
+	/** Starting weight for every tactical target. Random picks use these weights. */
+	public static final int[] WEIGHTS = {10, 10, 10, 10};
+
 	public static final String[] PAIR_ATTACKERS = {
 			Factions.HEGEMONY,
 			Factions.TRITACHYON,

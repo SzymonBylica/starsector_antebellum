@@ -39,6 +39,9 @@ public class SAWDisruptPlanetPairs {
 			{"Citadel Arcadia", "Port Tse Franchise Station"},
 	};
 
+	/** Starting weight for every disrupt pair. Random picks use these weights. */
+	public static final int[] WEIGHTS = {10, 10, 10, 10, 10, 10, 10, 10, 10};
+
 	/** Intended attacker for each pair. Validity requires the source to still be owned by this faction. */
 	public static final String[] PAIR_ATTACKERS = {
 			Factions.TRITACHYON,

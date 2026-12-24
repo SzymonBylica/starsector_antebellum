@@ -55,6 +55,8 @@ public class SAWBattleMission implements EveryFrameScript {
 	public static final String[] PLACE_NAMES = {
 			"Glasnir", "Ratatosk", "Druj", "Ogre", "Killa",
 			"Hanan Pacha", "Salamanca", "Nidhogg", "Maxios"};
+	/** Starting weight for every battle destination. Random picks use these weights. */
+	public static final int[] PLACE_WEIGHTS = {10, 10, 10, 10, 10, 10, 10, 10, 10};
 
 	public static final String[] TT_SOURCES = {"culann", "eochu_bres"};
 	public static final String[] TT_SOURCE_NAMES = {"Culann", "Eochu Bres"};
@@ -159,12 +161,14 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected static String freeDestination(Random random) {
-		List<String> free = new ArrayList<String>();
+		List<Integer> free = new ArrayList<Integer>();
 		for (int i = 0; i < PLACES.length; i++) {
-			if (!isDestinationBusy(PLACES[i])) free.add(PLACES[i]);
+			if (!isDestinationBusy(PLACES[i])) free.add(Integer.valueOf(i));
 		}
 		if (free.isEmpty()) return null;
-		return free.get(random.nextInt(free.size()));
+		int picked = SAWTargetWeights.pickFrom(random, free, PLACE_WEIGHTS);
+		if (picked < 0) return null;
+		return PLACES[picked];
 	}
 
 	public static void abortAll() {

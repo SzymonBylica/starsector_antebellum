@@ -6,6 +6,7 @@ import org.lazywizard.console.Console;
 
 import antebellum.intel.saw.SAWDisruptPlanetMission;
 import antebellum.intel.saw.SAWDisruptPlanetPairs;
+import antebellum.intel.saw.SAWTargetWeights;
 
 /**
  * AnteWarDisrupt [pair]: spawn a disrupt-planet combat mission.
@@ -27,7 +28,7 @@ public class AnteWarDisrupt extends AnteWarCommand {
 
 		int pairIndex;
 		if ("random".equalsIgnoreCase(trimmed)) {
-			pairIndex = new Random().nextInt(SAWDisruptPlanetPairs.pairCount());
+			pairIndex = SAWTargetWeights.pick(new Random(), SAWDisruptPlanetPairs.WEIGHTS);
 		} else {
 			pairIndex = SAWDisruptPlanetPairs.findPairIndex(trimmed);
 			if (pairIndex < 0) {

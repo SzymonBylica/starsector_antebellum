@@ -64,7 +64,7 @@ public class SAWDisruptRaidScheduler implements EveryFrameScript {
 			AntebellumModPlugin.log.info("Antebellum: disrupt-planet schedule skipped; no valid idle pair.");
 			return;
 		}
-		int pairIndex = open.get(new Random().nextInt(open.size())).intValue();
+		int pairIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWDisruptPlanetPairs.WEIGHTS);
 		String result = SAWDisruptPlanetMission.spawn(pairIndex);
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet schedule pair " + (pairIndex + 1) + ": " + result);
 	}

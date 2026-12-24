@@ -6,6 +6,7 @@ import org.lazywizard.console.Console;
 
 import antebellum.intel.saw.SAWTacticalAttackMission;
 import antebellum.intel.saw.SAWTacticalAttackTargets;
+import antebellum.intel.saw.SAWTargetWeights;
 
 /**
  * AnteWarTactical [target]: spawn a tactical-attack combat mission.
@@ -27,7 +28,7 @@ public class AnteWarTactical extends AnteWarCommand {
 
 		int targetIndex;
 		if ("random".equalsIgnoreCase(trimmed)) {
-			targetIndex = new Random().nextInt(SAWTacticalAttackTargets.targetCount());
+			targetIndex = SAWTargetWeights.pick(new Random(), SAWTacticalAttackTargets.WEIGHTS);
 		} else {
 			targetIndex = SAWTacticalAttackTargets.findTargetIndex(trimmed);
 			if (targetIndex < 0) {
