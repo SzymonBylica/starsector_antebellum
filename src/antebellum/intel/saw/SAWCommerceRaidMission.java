@@ -57,7 +57,10 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final float HUNT_DAYS = 60f;
 	public static final float RETURN_DAYS = 40f;
 	public static final float HUNT_RANGE = 2500f;
+	/** Vanilla disposable pirates count hostile patrols inside this range. */
 	public static final float PATROL_AVOID_RANGE = 3000f;
+	/** Re-pick the wait point on this interval, and at once when a stronger patrol is near. */
+	public static final float WAIT_REPICK_DAYS = 1f;
 	public static final float HYPER_ARRIVAL_RANGE = 1500f;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
 
@@ -86,6 +89,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected long startTimestamp;
 	protected long huntTimestamp;
 	protected long returnTimestamp;
+	protected long waitPickTimestamp;
 	protected boolean succeeded;
 	protected boolean failed;
 	protected boolean outcomeLogged;
@@ -272,6 +276,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		// Leave fight-to-the-last and fleet avoidance unset so a stronger fleet can be avoided.
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		hideTransponder(fleet);
 		clearPlayerHostility(fleet);
@@ -409,11 +415,14 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			break;
 		case TRAVEL:
 			if (arrived()) {
+				boolean firstArrival = huntTimestamp == 0L;
 				phase = Phase.HUNT;
-				huntTimestamp = Global.getSector().getClock().getTimestamp();
-				String arrived = "Commerce raider arrived to hunt Hegemony trade in " + systemName + ".";
-				AntebellumModPlugin.log.info("Antebellum: commerce-raid arrival " + arrived);
-				postMessage(arrived, false);
+				if (firstArrival) {
+					huntTimestamp = Global.getSector().getClock().getTimestamp();
+					String arrived = "Commerce raider arrived to hunt Hegemony trade in " + systemName + ".";
+					AntebellumModPlugin.log.info("Antebellum: commerce-raid arrival " + arrived);
+					postMessage(arrived, false);
+				}
 				giveWait();
 			} else if (needsOrder(FleetAssignment.GO_TO_LOCATION, travelTarget())) {
 				giveTravel();
@@ -421,7 +430,13 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			break;
 		case HUNT:
 			if (raider.getBattle() != null) break;
+			updateWaitPoint();
 			if (!waitInHyper && !inHuntSystem()) {
+				phase = Phase.TRAVEL;
+				giveTravel();
+				break;
+			}
+			if (waitInHyper && fleetAlive(raider) && !raider.isInHyperspace()) {
 				phase = Phase.TRAVEL;
 				giveTravel();
 				break;
@@ -433,6 +448,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				CampaignFleetAPI prey = findPrey();
 				if (prey != null) {
 					if (needsOrder(FleetAssignment.INTERCEPT, prey)) giveIntercept(prey);
+				} else if (waitTarget != null && raider.getContainingLocation() != waitTarget.getContainingLocation()) {
+					if (needsOrder(FleetAssignment.GO_TO_LOCATION, travelTarget())) giveTravel();
 				} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, waitTarget)) {
 					giveWait();
 				}
@@ -579,23 +596,101 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		return Misc.isTrader(fleet) || fleet.getMemoryWithoutUpdate().getBoolean(MemFlags.MEMORY_KEY_TRADE_FLEET);
 	}
 
-	protected SectorEntityToken chooseWaitTarget(StarSystemAPI system) {
-		if (system == null) return null;
-		if (waitInHyper) return system.getHyperspaceAnchor();
+	protected void updateWaitPoint() {
+		if (!fleetAlive(raider) || phase != Phase.HUNT) return;
+		boolean leaving = strongerPatrolNear(raider) || strongerPatrolNear(waitTarget);
+		boolean due = waitPickTimestamp == 0L
+				|| Global.getSector().getClock().getElapsedDaysSince(waitPickTimestamp) >= WAIT_REPICK_DAYS;
+		if (!leaving && !due) return;
+		waitPickTimestamp = Global.getSector().getClock().getTimestamp();
+		SectorEntityToken next = chooseWaitPoint(leaving);
+		if (next == null || next == waitTarget) return;
+		waitTarget = next;
+		waitInHyper = next.isInHyperspace();
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid wait " + waitName(next)
+				+ (leaving ? "; leaving a stronger patrol." : "; re-picked a quieter wait."));
+	}
+
+	/**
+	 * Jump points in the hunt system, plus the hyperspace wait for that system.
+	 * Gas giants and markets are not raid waits.
+	 */
+	protected List<SectorEntityToken> waitCandidates() {
+		List<SectorEntityToken> candidates = new ArrayList<SectorEntityToken>();
+		StarSystemAPI system = huntSystem();
+		if (system == null) return candidates;
 		List<SectorEntityToken> jumps = system.getJumpPoints();
-		if (jumps == null || jumps.isEmpty()) return system.getHyperspaceAnchor();
-		SectorEntityToken best = null;
-		int bestPatrols = Integer.MAX_VALUE;
-		for (int i = 0; i < jumps.size(); i++) {
-			SectorEntityToken jump = jumps.get(i);
-			if (!inSystemJump(system, jump)) continue;
-			int patrols = hostilePatrolsNear(system, jump);
-			if (best == null || patrols < bestPatrols) {
-				best = jump;
-				bestPatrols = patrols;
+		if (jumps != null) {
+			for (int i = 0; i < jumps.size(); i++) {
+				SectorEntityToken jump = jumps.get(i);
+				if (inSystemJump(system, jump)) candidates.add(jump);
 			}
 		}
-		return best != null ? best : system.getHyperspaceAnchor();
+		LocationAPI hyper = Global.getSector().getHyperspace();
+		if (hyper != null) {
+			List<SectorEntityToken> hyperJumps = hyper.getJumpPoints();
+			if (hyperJumps != null) {
+				for (int i = 0; i < hyperJumps.size(); i++) {
+					SectorEntityToken jump = hyperJumps.get(i);
+					if (!(jump instanceof JumpPointAPI)) continue;
+					if (((JumpPointAPI) jump).getDestinationStarSystem() == system) candidates.add(jump);
+				}
+			}
+		}
+		if (candidates.isEmpty()) {
+			SectorEntityToken fallback = SAWCommerceRaidTargets.hyperJump(system);
+			if (fallback != null) candidates.add(fallback);
+		}
+		return candidates;
+	}
+
+	protected SectorEntityToken chooseWaitPoint(boolean leaving) {
+		List<SectorEntityToken> candidates = waitCandidates();
+		if (candidates.isEmpty()) return waitTarget;
+		if (leaving) {
+			SectorEntityToken away = weightedWaitPick(candidates, true, waitTarget);
+			if (away != null) return away;
+			SectorEntityToken safer = weightedWaitPick(candidates, true, null);
+			if (safer != null) return safer;
+		}
+		SectorEntityToken picked = weightedWaitPick(candidates, false, null);
+		return picked != null ? picked : waitTarget;
+	}
+
+	protected SectorEntityToken chooseWaitTarget(StarSystemAPI system) {
+		return chooseWaitPoint(false);
+	}
+
+	/** Vanilla pirate wait weight: 5 / (hostile patrols within 3000 * 10 + 1). */
+	protected SectorEntityToken weightedWaitPick(List<SectorEntityToken> candidates, boolean avoidStronger,
+			SectorEntityToken exclude) {
+		if (candidates == null || candidates.isEmpty()) return null;
+		float[] weights = new float[candidates.size()];
+		float total = 0f;
+		for (int i = 0; i < candidates.size(); i++) {
+			SectorEntityToken candidate = candidates.get(i);
+			if (candidate == null || candidate == exclude) continue;
+			if (avoidStronger && strongerPatrolNear(candidate)) continue;
+			float weight = 5f / (hostilePatrolsNear(candidate) * 10f + 1f);
+			weights[i] = weight;
+			total += weight;
+		}
+		if (total <= 0f) return null;
+		float roll = new Random().nextFloat() * total;
+		SectorEntityToken last = null;
+		for (int i = 0; i < candidates.size(); i++) {
+			if (weights[i] <= 0f) continue;
+			last = candidates.get(i);
+			roll -= weights[i];
+			if (roll <= 0f) return last;
+		}
+		return last;
+	}
+
+	protected String waitName(SectorEntityToken wait) {
+		if (wait == null) return "unknown wait";
+		if (wait.getName() != null && wait.getName().length() > 0) return wait.getName();
+		return wait.getId() != null ? wait.getId() : "unknown wait";
 	}
 
 	protected boolean inSystemJump(StarSystemAPI system, SectorEntityToken jump) {
@@ -638,6 +733,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected void repairJumpTarget() {
 		if (phase == Phase.RETURN || phase == Phase.DONE) return;
+		if (waitTarget != null && waitStillValid()) return;
 		if (targetKey == null) {
 			if (waitInHyper) return;
 			StarSystemAPI system = huntSystem();
@@ -653,9 +749,17 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		waitInHyper = SAWCommerceRaidTargets.SYSTEM_TARGET[index];
 	}
 
-	protected int hostilePatrolsNear(StarSystemAPI system, SectorEntityToken place) {
+	protected boolean waitStillValid() {
+		if (waitTarget == null || waitTarget.getContainingLocation() == null) return false;
+		if (waitInHyper) return waitTarget.isInHyperspace();
+		return inSystemJump(huntSystem(), waitTarget);
+	}
+
+	protected int hostilePatrolsNear(SectorEntityToken place) {
 		int count = 0;
-		List<CampaignFleetAPI> fleets = system.getFleets();
+		if (place == null || place.getContainingLocation() == null) return 0;
+		List<CampaignFleetAPI> fleets = place.getContainingLocation().getFleets();
+		if (fleets == null) return 0;
 		for (int i = 0; i < fleets.size(); i++) {
 			CampaignFleetAPI fleet = fleets.get(i);
 			if (!fleetAlive(fleet) || !Misc.isPatrol(fleet)) continue;
@@ -664,6 +768,22 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			count++;
 		}
 		return count;
+	}
+
+	protected boolean strongerPatrolNear(SectorEntityToken place) {
+		if (place == null || place.getContainingLocation() == null || !fleetAlive(raider)) return false;
+		List<CampaignFleetAPI> fleets = place.getContainingLocation().getFleets();
+		if (fleets == null) return false;
+		float raiderFP = raider.getFleetPoints();
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI fleet = fleets.get(i);
+			if (!fleetAlive(fleet) || fleet == raider || !Misc.isPatrol(fleet)) continue;
+			if (!raider.isHostileTo(fleet)) continue;
+			if (fleet.getFleetPoints() <= raiderFP) continue;
+			if (Misc.getDistance(fleet, place) > PATROL_AVOID_RANGE) continue;
+			return true;
+		}
+		return false;
 	}
 
 	protected boolean arrived() {
@@ -766,6 +886,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (fleet == null) return;
 		clearPlayerHostility(fleet);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
 		hideTransponder(fleet);
 		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
 	}
