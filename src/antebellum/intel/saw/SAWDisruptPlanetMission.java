@@ -625,9 +625,10 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		String duration = describeDuration(days, isPort(raidTarget));
 
 		succeeded = true;
-		outcome = "Raid succeeded: disrupted " + raidTarget.getCurrentName() + " on " + target.getName()
-				+ " for " + duration + ".";
-		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome);
+		outcome = attackerFactionName() + " disrupted " + raidTarget.getCurrentName()
+				+ " at " + target.getName() + ".";
+		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome
+				+ " Disruption lasts " + duration + ".");
 		awardVictoryPoints(target, raidTarget, duration);
 		postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
 				+ " war-balance points.", false);
@@ -719,7 +720,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (balance == null) return;
 		int magnitude = victoryPointsFor(target);
 		int points = Factions.HEGEMONY.equals(attackerFactionId) ? magnitude : -magnitude;
-		String desc = attackerFactionName() + " disrupted " + target.getName();
+		String desc = attackerFactionName() + " disrupted " + industry.getCurrentName()
+				+ " at " + target.getName();
 		String tooltip = "A " + attackerFactionName() + " task force raided " + industry.getCurrentName()
 				+ " on " + target.getName() + " for " + duration + ".";
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);

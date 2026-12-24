@@ -68,7 +68,7 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	public static final float LEASH_DAYS = 7f;
-	public static final float WINNER_STAY_DAYS = 5f;
+	public static final float WINNER_STAY_DAYS = 10f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
 	public static final float ESCORT_RANGE = 500f;
 	public static final float HUNT_RANGE = 2500f;
