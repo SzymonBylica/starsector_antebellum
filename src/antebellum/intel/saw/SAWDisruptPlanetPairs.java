@@ -19,7 +19,6 @@ public class SAWDisruptPlanetPairs {
 			{"culann", "nachiketa"},
 			{"eochu_bres", "qaras"},
 			{"jangala", "tibicena"},
-			{"culann", "jangala"},
 			{"culann", "raesvelg"},
 			{"eochu_bres", "yama"},
 			{"chicomoztoc", "eochu_bres"},
@@ -31,7 +30,6 @@ public class SAWDisruptPlanetPairs {
 			{"Culann", "Nachiketa"},
 			{"Eochu Bres", "Qaras"},
 			{"Jangala", "Tibicena"},
-			{"Culann", "Jangala"},
 			{"Culann", "Raesvelg"},
 			{"Eochu Bres", "Yama"},
 			{"Chicomoztoc", "Eochu Bres"},
@@ -40,14 +38,13 @@ public class SAWDisruptPlanetPairs {
 	};
 
 	/** Starting weight for every disrupt pair. Random picks use these weights. */
-	public static final int[] WEIGHTS = {10, 10, 10, 10, 10, 10, 10, 10, 10};
+	public static final int[] WEIGHTS = {10, 10, 10, 10, 10, 10, 10, 10};
 
 	/** Intended attacker for each pair. Validity requires the source to still be owned by this faction. */
 	public static final String[] PAIR_ATTACKERS = {
 			Factions.TRITACHYON,
 			Factions.TRITACHYON,
 			Factions.HEGEMONY,
-			Factions.TRITACHYON,
 			Factions.TRITACHYON,
 			Factions.TRITACHYON,
 			Factions.HEGEMONY,

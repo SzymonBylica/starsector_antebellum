@@ -58,6 +58,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final float BOMBARD_DAYS = SAWDisruptPlanetMission.RAID_DAYS;
 	/** Placeholder length. The hold is meant to be lengthened after playtest. */
 	public static final float INVADE_DAYS = 7f;
+	/** After a successful capture, the invasion fleet stays at the planet before despawning there. */
+	public static final float OCCUPY_DAYS = 2f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
 	public static final float DEFENDER_LIFETIME_DAYS = SAWDisruptPlanetMission.DEFENDER_LIFETIME_DAYS;
 	public static final float DEFENDER_PURSUE_RANGE = SAWDisruptPlanetMission.DEFENDER_PURSUE_RANGE;
@@ -73,6 +75,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		STATION,
 		BOMBARD,
 		INVADE,
+		OCCUPY,
 		RETURN,
 		DONE,
 	}
@@ -99,6 +102,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected long defenderSpawnTimestamp;
 	protected long bombardStartTimestamp;
 	protected long invadeStartTimestamp;
+	protected long occupyStartTimestamp;
 	protected boolean stationFightStarted;
 	protected boolean bombardAttempted;
 	protected boolean succeeded;
@@ -167,7 +171,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static String describeOptions() {
 		return "Debug invasion: pirates from Kanta's Den [kantas_den] to Tibicena [tibicena]. "
 				+ "The fleet fights the station if one is present, bombards, then invades for "
-				+ (int) INVADE_DAYS + " days. An uninterrupted invasion gives the planet to the invader. "
+				+ (int) INVADE_DAYS + " days. An uninterrupted invasion gives the planet to the invader, "
+				+ "and the fleet stays there for " + (int) OCCUPY_DAYS + " days before despawning. "
 				+ "There is no spawn cooldown.";
 	}
 
@@ -226,7 +231,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ (int) attackerCombatFP + " combat FP + " + INVASION_TRANSPORTS + " Valkyries). Defender "
 				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
 				+ "Prep " + (int) PREP_DAYS + " days, then station fight if a station is present, then bombard, "
-				+ "then invade for " + (int) INVADE_DAYS + " days. An uninterrupted invasion takes the planet.";
+				+ "then invade for " + (int) INVADE_DAYS + " days. An uninterrupted invasion takes the planet, "
+				+ "and the fleet stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
 	}
 
 	protected DefenderRoll rollDefender() {
@@ -407,6 +413,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 				"invading " + target.getName());
 	}
 
+	protected void giveOccupyHold(MarketAPI target) {
+		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
+		attacker.clearAssignments();
+		holdMissionCourse(attacker);
+		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), OCCUPY_DAYS + 1f,
+				"holding " + target.getName());
+	}
+
 	protected void giveReturnAssignments(MarketAPI source, boolean despawn) {
 		if (!fleetAlive(attacker) || source == null || source.getPrimaryEntity() == null) {
 			despawnFleet(attacker);
@@ -469,14 +483,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 			finishFleets(source);
 			return;
 		}
-		if (phase != Phase.DONE && phase != Phase.RETURN
+		if (phase != Phase.DONE && phase != Phase.RETURN && phase != Phase.OCCUPY
 				&& defenderFactionId != null && !defenderFactionId.equals(target.getFactionId())) {
 			fail(target.getName() + " is no longer owned by the defending faction.");
 			finishFleets(source);
 			return;
 		}
 
-		if (phase != Phase.DONE && phase != Phase.RETURN) {
+		if (phase != Phase.DONE && phase != Phase.RETURN && phase != Phase.OCCUPY) {
 			if (!fleetAlive(attacker) || attacker.isEmpty()) {
 				fail("The invasion fleet was destroyed.");
 				finishFleets(source);
@@ -548,8 +562,22 @@ public class SAWInvasionMission implements EveryFrameScript {
 			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveInvadeHold(target);
 			}
+			playInvasionBombardment(target);
 			if (Global.getSector().getClock().getElapsedDaysSince(invadeStartTimestamp) >= INVADE_DAYS) {
-				capture(target, source);
+				capture(target);
+			}
+			break;
+		case OCCUPY:
+			if (!fleetAlive(attacker) || attacker.isEmpty()) {
+				completeReturn();
+				return;
+			}
+			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+				giveOccupyHold(target);
+			}
+			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) >= OCCUPY_DAYS) {
+				despawnFleet(attacker);
+				completeReturn();
 			}
 			break;
 		case RETURN:
@@ -668,13 +696,33 @@ public class SAWInvasionMission implements EveryFrameScript {
 		phase = Phase.INVADE;
 		invadeStartTimestamp = Global.getSector().getClock().getTimestamp();
 		giveInvadeHold(target);
+		playInvasionBombardment(target);
 		String text = attackerFactionName() + " invasion fleet is invading " + target.getName()
 				+ ". The hold lasts " + (int) INVADE_DAYS + " days.";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + text);
 		postMessage(text, false);
 	}
 
-	protected void capture(MarketAPI target, MarketAPI source) {
+	/**
+	 * Vanilla bombardment glow. Visual only: the tactical disruption already happened before the invasion hold.
+	 * {@link MarketCMD#addBombardVisual} plays only while the planet is in the player's current location.
+	 */
+	protected void playInvasionBombardment(MarketAPI target) {
+		if (target == null || target.getPrimaryEntity() == null) return;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (bombardmentVisualRunning(planet)) return;
+		MarketCMD.addBombardVisual(planet);
+	}
+
+	protected boolean bombardmentVisualRunning(SectorEntityToken planet) {
+		if (planet == null || planet.getScripts() == null) return false;
+		for (EveryFrameScript script : planet.getScripts()) {
+			if (script instanceof MarketCMD.BombardmentAnimation && !script.isDone()) return true;
+		}
+		return false;
+	}
+
+	protected void capture(MarketAPI target) {
 		if (target == null) return;
 		String previous = factionDisplayName(target.getFactionId());
 		SDResolution.changeFaction(target, attackerFactionId, null, 0);
@@ -688,8 +736,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 		outcome = attackerFactionName() + " took " + target.getName() + " from " + previous + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
 		postMessage(outcome, false);
-		phase = Phase.RETURN;
-		giveReturnAssignments(source, true);
+		beginOccupy(target);
+	}
+
+	protected void beginOccupy(MarketAPI target) {
+		phase = Phase.OCCUPY;
+		occupyStartTimestamp = Global.getSector().getClock().getTimestamp();
+		giveOccupyHold(target);
+		AntebellumModPlugin.log.info("Antebellum: invasion fleet holding " + target.getName()
+				+ " for " + (int) OCCUPY_DAYS + " days before despawning there.");
 	}
 
 	protected boolean strongEnoughToBombard() {

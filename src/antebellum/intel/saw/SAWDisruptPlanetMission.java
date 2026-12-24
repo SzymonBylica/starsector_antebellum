@@ -464,6 +464,12 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			finishFleets(source);
 			return;
 		}
+		if (phase != Phase.DONE && phase != Phase.RETURN
+				&& defenderFactionId != null && !defenderFactionId.equals(target.getFactionId())) {
+			fail(target.getName() + " is no longer a valid target.");
+			finishFleets(source);
+			return;
+		}
 
 		if (phase != Phase.DONE && phase != Phase.RETURN) {
 			if (!fleetAlive(attacker) || attacker.isEmpty()) {
@@ -592,6 +598,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (raidAttempted) return;
 		raidAttempted = true;
 
+		if (defenderFactionId == null || !defenderFactionId.equals(target.getFactionId())) {
+			fail(target.getName() + " is no longer a valid target.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source, true);
+			return;
+		}
+
 		Industry raidTarget = pickRaidIndustry(target);
 		if (raidTarget == null) {
 			fail("No industry or starport on " + target.getName() + " could be raided.");
@@ -706,6 +719,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	}
 
 	protected void awardVictoryPoints(MarketAPI target, Industry industry, String duration) {
+		if (target == null || defenderFactionId == null || !defenderFactionId.equals(target.getFactionId())) return;
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance == null) return;
 		int magnitude = victoryPointsFor(target);

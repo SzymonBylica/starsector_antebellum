@@ -467,6 +467,12 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			finishFleets(source);
 			return;
 		}
+		if (phase != Phase.DONE && phase != Phase.RETURN
+				&& defenderFactionId != null && !defenderFactionId.equals(target.getFactionId())) {
+			fail(target.getName() + " is no longer a valid target.");
+			finishFleets(source);
+			return;
+		}
 
 		if (phase != Phase.DONE && phase != Phase.RETURN) {
 			if (!fleetAlive(attacker) || attacker.isEmpty()) {
@@ -617,6 +623,13 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		if (bombardAttempted) return;
 		bombardAttempted = true;
 
+		if (defenderFactionId == null || !defenderFactionId.equals(target.getFactionId())) {
+			fail(target.getName() + " is no longer a valid target.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source, true);
+			return;
+		}
+
 		if (!strongEnoughToBombard()) {
 			fail("The attacking fleet was below half its spawn strength ("
 					+ attacker.getFleetPoints() + " of " + (int) attackerSpawnFP
@@ -691,6 +704,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	}
 
 	protected void awardVictoryPoints(MarketAPI target, String hit) {
+		if (target == null || defenderFactionId == null || !defenderFactionId.equals(target.getFactionId())) return;
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance == null) return;
 		int magnitude = victoryPointsFor(target);
