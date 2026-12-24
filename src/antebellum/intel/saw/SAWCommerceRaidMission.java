@@ -18,9 +18,11 @@ import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.characters.AbilityPlugin;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.Abilities;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
 import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
@@ -51,7 +53,9 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final float[] SIZE_FP = {65f, 80f, 95f};
 	public static final int MAX_SHIP_SIZE = 3;
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
-	public static final float HUNT_DAYS = 20f;
+	/** Two campaign months, using the mod's 30-day month. */
+	public static final float HUNT_DAYS = 60f;
+	public static final float RETURN_DAYS = 40f;
 	public static final float HUNT_RANGE = 2500f;
 	public static final float PATROL_AVOID_RANGE = 3000f;
 	public static final float HYPER_ARRIVAL_RANGE = 1500f;
@@ -81,6 +85,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected Phase phase = Phase.PREP;
 	protected long startTimestamp;
 	protected long huntTimestamp;
+	protected long returnTimestamp;
 	protected boolean succeeded;
 	protected boolean failed;
 	protected boolean outcomeLogged;
@@ -268,6 +273,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
+		hideTransponder(fleet);
 		clearPlayerHostility(fleet);
 		refreshHostility(fleet);
 		source.getContainingLocation().spawnFleet(source.getPrimaryEntity(), 80f, 0f, fleet);
@@ -276,10 +282,10 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected String describeSpawn() {
 		String label = targetName != null ? targetName : systemName;
-		String wait = waitInHyper ? "wait in hyperspace near " + label : "wait around " + label + " in " + systemName;
+		String wait = waitInHyper ? "patrol the hyperspace jump point near " + label : "wait around " + label + " in " + systemName;
 		return "Commerce raid: Tri-Tachyon from " + sourceName() + " (" + (int) rolledFP + " combat FP, "
 				+ (int) spawnFP + " FP spawned) hunting Hegemony trade at " + label + ". "
-				+ "The raider will " + wait + " for " + (int) HUNT_DAYS + " days. "
+				+ "The raider will " + wait + " for 2 months. "
 				+ "Prep " + (int) PREP_DAYS + " days. A destroyed Hegemony trade fleet is scored by the existing fleet-loss rule.";
 	}
 
@@ -315,7 +321,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected void giveWait() {
 		if (!fleetAlive(raider) || waitTarget == null) return;
 		if (waitInHyper) {
-			order(FleetAssignment.ORBIT_PASSIVE, waitTarget, HUNT_DAYS + 1f, "waiting in hyperspace near " + systemName);
+			order(FleetAssignment.PATROL_SYSTEM, waitTarget, HUNT_DAYS + 1f, "patrolling the hyperspace jump point near " + systemName);
 		} else {
 			order(FleetAssignment.PATROL_SYSTEM, waitTarget, HUNT_DAYS + 1f, "raiding Hegemony trade near a jump point");
 		}
@@ -340,6 +346,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		order(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity(), 1000f,
 				"returning to " + source.getName());
 		raider.setNoAutoDespawn(Boolean.FALSE);
+		if (returnTimestamp == 0L) returnTimestamp = Global.getSector().getClock().getTimestamp();
 		phase = Phase.RETURN;
 	}
 
@@ -389,6 +396,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		}
 
 		refreshHostility(raider);
+		hideTransponder(raider);
 
 		switch (phase) {
 		case PREP:
@@ -425,8 +433,6 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				CampaignFleetAPI prey = findPrey();
 				if (prey != null) {
 					if (needsOrder(FleetAssignment.INTERCEPT, prey)) giveIntercept(prey);
-				} else if (waitInHyper) {
-					if (needsOrder(FleetAssignment.ORBIT_PASSIVE, waitTarget)) giveWait();
 				} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, waitTarget)) {
 					giveWait();
 				}
@@ -700,7 +706,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected void tickReturn() {
 		if (!fleetAlive(raider)) {
-			phase = Phase.DONE;
+			finishRaid();
 			return;
 		}
 		MarketAPI source = market(sourceId);
@@ -708,7 +714,14 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				&& raider.getContainingLocation() == source.getContainingLocation()
 				&& Misc.getDistance(raider, source.getPrimaryEntity()) < 400f) {
 			despawnFleet(raider);
-			phase = Phase.DONE;
+			finishRaid();
+			return;
+		}
+		if (returnTimestamp != 0L
+				&& Global.getSector().getClock().getElapsedDaysSince(returnTimestamp) >= RETURN_DAYS) {
+			AntebellumModPlugin.log.info("Antebellum: commerce-raid return timed out; despawning the raider.");
+			despawnFleet(raider);
+			finishRaid();
 			return;
 		}
 		if (raider.getBattle() != null) return;
@@ -716,6 +729,13 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 			giveReturn();
 		}
+	}
+
+	protected void finishRaid() {
+		phase = Phase.DONE;
+		done = true;
+		refreshActiveFlag();
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid slot freed.");
 	}
 
 	protected void abortBecauseWarEnded() {
@@ -746,7 +766,15 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (fleet == null) return;
 		clearPlayerHostility(fleet);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
+		hideTransponder(fleet);
 		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
+	}
+
+	protected void hideTransponder(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		if (!fleet.hasAbility(Abilities.TRANSPONDER)) fleet.addAbility(Abilities.TRANSPONDER);
+		AbilityPlugin transponder = fleet.getAbility(Abilities.TRANSPONDER);
+		if (transponder != null && transponder.isActive()) transponder.deactivate();
 	}
 
 	protected void clearPlayerHostility(CampaignFleetAPI fleet) {

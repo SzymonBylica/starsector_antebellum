@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.Random;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.JumpPointAPI;
+import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 
@@ -172,8 +174,25 @@ public class SAWCommerceRaidTargets {
 		if (index < 0 || index >= KEYS.length) return null;
 		StarSystemAPI system = findSystem(SYSTEM_IDS[index]);
 		if (system == null) return null;
-		if (SYSTEM_TARGET[index]) return system.getHyperspaceAnchor();
+		if (SYSTEM_TARGET[index]) return hyperJump(system);
 		return findJump(system, JUMP_IDS[index], JUMP_NAMES[index]);
+	}
+
+	/** Hyperspace-side jump point for a system target. Falls back to the hyperspace anchor. */
+	public static SectorEntityToken hyperJump(StarSystemAPI system) {
+		if (system == null) return null;
+		LocationAPI hyper = Global.getSector().getHyperspace();
+		if (hyper != null) {
+			List<SectorEntityToken> jumps = hyper.getJumpPoints();
+			if (jumps != null) {
+				for (int i = 0; i < jumps.size(); i++) {
+					SectorEntityToken jump = jumps.get(i);
+					if (!(jump instanceof JumpPointAPI)) continue;
+					if (((JumpPointAPI) jump).getDestinationStarSystem() == system) return jump;
+				}
+			}
+		}
+		return system.getHyperspaceAnchor();
 	}
 
 	public static SectorEntityToken findJump(StarSystemAPI system, String jumpId, String jumpName) {
