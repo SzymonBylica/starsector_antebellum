@@ -50,7 +50,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final int SCHEDULER_MAX_ACTIVE = 5;
 
 	/** Capped at cruisers like a vanilla commerce raider. */
-	public static final float[] SIZE_FP = {65f, 80f, 95f};
+	public static final float[] SIZE_FP = {75f, 90f, 105f};
 	public static final int MAX_SHIP_SIZE = 3;
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	/** Two campaign months, using the mod's 30-day month. */
