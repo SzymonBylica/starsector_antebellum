@@ -45,6 +45,7 @@ public class SecondAIWar {
 		if (!isActive()) return false;
 		SAWDisruptPlanetMission.abortAll();
 		SAWTacticalAttackMission.abortAll();
+		SAWInvasionMission.abortAll();
 		SAWBattleMission.abortAll();
 		SAWCommerceRaidMission.abortAll();
 		SAWSupplyFleetMission.abortAll();
@@ -64,6 +65,7 @@ public class SecondAIWar {
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_WINNER, winnerFactionId);
 		SAWDisruptPlanetMission.abortAll();
 		SAWTacticalAttackMission.abortAll();
+		SAWInvasionMission.abortAll();
 		SAWBattleMission.abortAll();
 		SAWCommerceRaidMission.abortAll();
 		SAWSupplyFleetMission.abortAll();
