@@ -48,14 +48,14 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		return false;
 	}
 
-	/** True when the live 189 start was chosen. Does not clear the choice. */
+	/** True when the live start was chosen. Does not clear the choice. */
 	public static boolean isPendingSawStart() {
 		if (pendingSawStart) return true;
 		return Global.getSector() != null
 				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_189);
 	}
 
-	/** Called once the new campaign exists. The 189 startup script runs only when 189 was chosen. */
+	/** Called once the new campaign exists. The live startup script runs only when that start was chosen. */
 	public static boolean consumePendingSawStart() {
 		boolean pending = isPendingSawStart();
 		pendingSawStart = false;
@@ -89,7 +89,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		options.setEnabled(OPT_ASKONIA, false);
 		options.setTooltip(OPT_ORIGINAL, "Coming soon. This start date cannot be selected.");
 		options.setTooltip(OPT_ASKONIA, "Coming soon. This start date cannot be selected.");
-		options.setTooltip(OPT_189, "Skip the tutorial and start the Second AI War.");
+		options.setTooltip(OPT_189, "Skip the tutorial and start in June, cycle 198. The Second AI War does not start on its own.");
 		return true;
 	}
 }

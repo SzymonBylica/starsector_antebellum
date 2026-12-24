@@ -9,11 +9,12 @@ import antebellum.AntebellumModPlugin;
 import antebellum.intel.saw.SecondAIWar;
 
 /**
- * Startup script for the live new-game choice "189 - second AI war".
- * Sets the visible campaign date to cycle 189 and starts the Second AI War.
+ * Startup script for the live new-game choice.
+ * Sets the visible campaign date to June, cycle 198. The Second AI War does not start here.
  * Askonia stays vanilla: Sindrian Diktat, Lion's Guard, and vanilla markets.
  * Does not run AnteStartOriginal or the Chartery of Opis setup.
  * The coming-soon start-date options do not call this script.
+ * AnteWarStart and the debug menu can still start the war.
  */
 public class AnteStart189 {
 
@@ -31,7 +32,7 @@ public class AnteStart189 {
 
 	public static void setDate(SectorAPI sector) {
 		if (sector == null) return;
-		sector.getClock().set(AnteIds.WAR_START_CYCLE, 1, 1);
+		sector.getClock().set(AnteIds.LIVE_START_CYCLE, AnteIds.LIVE_START_CALENDAR_MONTH, AnteIds.LIVE_START_DAY);
 		AntebellumModPlugin.log.info("Antebellum: AnteStart189 set the campaign date to "
 				+ sector.getClock().getDateString());
 	}

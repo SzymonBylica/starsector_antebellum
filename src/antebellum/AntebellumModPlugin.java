@@ -49,7 +49,6 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		}
 		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
 			AnteStart189.setDate(Global.getSector());
-			AnteStart189.startWar();
 		}
 		if (SecondAIWar.isActive()) {
 			SAWWarRelations.ensureForActiveWar();

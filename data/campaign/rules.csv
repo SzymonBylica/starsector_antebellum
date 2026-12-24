@@ -65,10 +65,10 @@ AnteNGCCMD isAntebellum score:1000","SetEnabled ante_ngcStartOriginal false
 SetEnabled ante_ngcStartAskonia false
 SetTooltip ante_ngcStartOriginal ""Coming soon. This start date cannot be selected.""
 SetTooltip ante_ngcStartAskonia ""Coming soon. This start date cannot be selected.""
-SetTooltip ante_ngcSkip ""Skip the tutorial and start the Second AI War.""
-AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcStartOriginal:Original start date (coming soon)
-1:ante_ngcStartAskonia:Just before the Askonia crisis (coming soon)
-2:ante_ngcSkip:189 - second AI war",
+SetTooltip ante_ngcSkip ""Skip the tutorial and start in June, cycle 198. The Second AI War does not start on its own.""
+AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcSkip:198.06
+1:ante_ngcStartOriginal:Original start date (coming soon)
+2:ante_ngcStartAskonia:Just before the Askonia crisis (coming soon)",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
 ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"HideVisual
 PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
