@@ -83,12 +83,16 @@ public class SAWCommerceRaidTargets {
 			"Naraka Jump-point", "Syrinx Passage",
 	};
 
-	/** Starting weight for every commerce target. Random picks use these weights. */
+	/**
+	 * Random-raid weights. Hyperspace system targets are 20. Valhalla targets are doubled again:
+	 * the Valhalla hyperspace target is 40, and the Valhalla jump points are 20.
+	 * Other in-system jump targets stay 10. Named debug spawns do not use these weights.
+	 */
 	public static final int[] WEIGHTS = {
-			10, 10, 10, 10, 10, 10,
+			20, 20, 40, 20, 20, 20,
 			10,
 			10, 10,
-			10, 10,
+			20, 20,
 			10, 10,
 			10, 10,
 	};

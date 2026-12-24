@@ -50,7 +50,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final int SCHEDULER_MAX_ACTIVE = 5;
 
 	/** Capped at cruisers like a vanilla commerce raider. */
-	public static final float[] SIZE_FP = {75f, 90f, 105f};
+	public static final float[] SIZE_FP = {85f, 100f, 115f};
 	public static final int MAX_SHIP_SIZE = 3;
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	/** Two campaign months, using the mod's 30-day month. */
@@ -612,48 +612,57 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	/**
-	 * Jump points in the hunt system, plus the hyperspace wait for that system.
-	 * Gas giants and markets are not raid waits.
+	 * Fringe jump points only. Stars and gas giants are jump points in this game, and
+	 * patrolling a star sends the fleet inward toward markets such as Jangala.
+	 * A daily re-pick stays on the current side of the jump. Leaving a stronger patrol
+	 * may cross to the other side.
 	 */
-	protected List<SectorEntityToken> waitCandidates() {
+	protected List<SectorEntityToken> waitCandidates(boolean hyper, boolean includeOtherSide) {
 		List<SectorEntityToken> candidates = new ArrayList<SectorEntityToken>();
 		StarSystemAPI system = huntSystem();
 		if (system == null) return candidates;
-		List<SectorEntityToken> jumps = system.getJumpPoints();
-		if (jumps != null) {
-			for (int i = 0; i < jumps.size(); i++) {
-				SectorEntityToken jump = jumps.get(i);
-				if (inSystemJump(system, jump)) candidates.add(jump);
-			}
-		}
-		LocationAPI hyper = Global.getSector().getHyperspace();
-		if (hyper != null) {
-			List<SectorEntityToken> hyperJumps = hyper.getJumpPoints();
-			if (hyperJumps != null) {
-				for (int i = 0; i < hyperJumps.size(); i++) {
-					SectorEntityToken jump = hyperJumps.get(i);
-					if (!(jump instanceof JumpPointAPI)) continue;
-					if (((JumpPointAPI) jump).getDestinationStarSystem() == system) candidates.add(jump);
-				}
-			}
-		}
+		if (!hyper || includeOtherSide) addInSystemJumps(candidates, system);
+		if (hyper || includeOtherSide) addHyperspaceJumps(candidates, system);
 		if (candidates.isEmpty()) {
-			SectorEntityToken fallback = SAWCommerceRaidTargets.hyperJump(system);
+			SectorEntityToken fallback = hyper ? SAWCommerceRaidTargets.hyperJump(system) : waitTarget;
 			if (fallback != null) candidates.add(fallback);
 		}
 		return candidates;
 	}
 
-	protected SectorEntityToken chooseWaitPoint(boolean leaving) {
-		List<SectorEntityToken> candidates = waitCandidates();
-		if (candidates.isEmpty()) return waitTarget;
-		if (leaving) {
-			SectorEntityToken away = weightedWaitPick(candidates, true, waitTarget);
-			if (away != null) return away;
-			SectorEntityToken safer = weightedWaitPick(candidates, true, null);
-			if (safer != null) return safer;
+	protected void addInSystemJumps(List<SectorEntityToken> candidates, StarSystemAPI system) {
+		List<SectorEntityToken> jumps = system.getJumpPoints();
+		if (jumps == null) return;
+		for (int i = 0; i < jumps.size(); i++) {
+			SectorEntityToken jump = jumps.get(i);
+			if (inSystemJump(system, jump)) candidates.add(jump);
 		}
-		SectorEntityToken picked = weightedWaitPick(candidates, false, null);
+	}
+
+	protected void addHyperspaceJumps(List<SectorEntityToken> candidates, StarSystemAPI system) {
+		LocationAPI hyper = Global.getSector().getHyperspace();
+		if (hyper == null) return;
+		List<SectorEntityToken> hyperJumps = hyper.getJumpPoints();
+		if (hyperJumps == null) return;
+		for (int i = 0; i < hyperJumps.size(); i++) {
+			SectorEntityToken jump = hyperJumps.get(i);
+			if (!isFringeJump(jump)) continue;
+			if (((JumpPointAPI) jump).getDestinationStarSystem() == system) candidates.add(jump);
+		}
+	}
+
+	protected SectorEntityToken chooseWaitPoint(boolean leaving) {
+		List<SectorEntityToken> sameSide = waitCandidates(waitInHyper, false);
+		if (leaving) {
+			SectorEntityToken away = weightedWaitPick(sameSide, true, waitTarget);
+			if (away != null) return away;
+			SectorEntityToken safer = weightedWaitPick(sameSide, true, null);
+			if (safer != null) return safer;
+			List<SectorEntityToken> eitherSide = waitCandidates(waitInHyper, true);
+			SectorEntityToken crossed = weightedWaitPick(eitherSide, true, waitTarget);
+			if (crossed != null) return crossed;
+		}
+		SectorEntityToken picked = weightedWaitPick(sameSide, false, null);
 		return picked != null ? picked : waitTarget;
 	}
 
@@ -697,7 +706,14 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (system == null || jump == null) return false;
 		if (jump.getContainingLocation() != system) return false;
 		if (jump.isInHyperspace()) return false;
-		return true;
+		return isFringeJump(jump);
+	}
+
+	/** A usable jump point. Star and gas-giant anchors are not raid waits. */
+	protected boolean isFringeJump(SectorEntityToken jump) {
+		if (!(jump instanceof JumpPointAPI)) return false;
+		JumpPointAPI point = (JumpPointAPI) jump;
+		return !point.isStarAnchor() && !point.isGasGiantAnchor();
 	}
 
 	protected SectorEntityToken hyperEntrance(StarSystemAPI system, SectorEntityToken jump) {
@@ -751,7 +767,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected boolean waitStillValid() {
 		if (waitTarget == null || waitTarget.getContainingLocation() == null) return false;
-		if (waitInHyper) return waitTarget.isInHyperspace();
+		if (waitInHyper) return waitTarget.isInHyperspace() && isFringeJump(waitTarget);
 		return inSystemJump(huntSystem(), waitTarget);
 	}
 
