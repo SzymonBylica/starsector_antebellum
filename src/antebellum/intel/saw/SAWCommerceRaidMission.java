@@ -355,6 +355,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			phase = Phase.DONE;
 			return;
 		}
+		if (raider.getOrbit() != null) raider.setOrbit(null);
 		order(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity(), 1000f,
 				"returning to " + source.getName());
 		raider.setNoAutoDespawn(Boolean.FALSE);
@@ -852,18 +853,11 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected void tickReturn() {
-		if (!fleetAlive(raider)) {
+		if (SAWFleetDespawn.finished(raider)) {
 			finishRaid();
 			return;
 		}
 		MarketAPI source = market(sourceId);
-		if (source != null && source.getPrimaryEntity() != null
-				&& raider.getContainingLocation() == source.getContainingLocation()
-				&& Misc.getDistance(raider, source.getPrimaryEntity()) < 400f) {
-			despawnFleet(raider);
-			finishRaid();
-			return;
-		}
 		if (returnTimestamp != 0L
 				&& Global.getSector().getClock().getElapsedDaysSince(returnTimestamp) >= RETURN_DAYS) {
 			AntebellumModPlugin.log.info("Antebellum: commerce-raid return timed out; despawning the raider.");
@@ -1014,13 +1008,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		try {
-			if (fleet.getContainingLocation() != null) Misc.fadeAndExpire(fleet);
-			else fleet.despawn();
-		} catch (Exception e) {
-			fleet.despawn();
-		}
+		SAWFleetDespawn.fade(fleet);
 	}
 
 	protected StarSystemAPI huntSystem() {

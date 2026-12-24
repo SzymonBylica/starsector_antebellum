@@ -406,6 +406,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			despawnFleet(attacker);
 			return;
 		}
+		if (attacker.getOrbit() != null) attacker.setOrbit(null);
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
 		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
@@ -521,17 +522,10 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			}
 			break;
 		case RETURN:
-			if (!fleetAlive(attacker) || attacker.isDespawning() || attacker.getContainingLocation() == null) {
+			if (SAWFleetDespawn.finished(attacker)) {
 				completeReturn();
-			} else if (source.getPrimaryEntity() != null
-					&& attacker.getContainingLocation() == source.getPrimaryEntity().getContainingLocation()
-					&& Misc.getDistance(attacker, source.getPrimaryEntity()) < 400f) {
-				despawnFleet(attacker);
-				completeReturn();
-			} else {
-				if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
-					giveReturnAssignments(source, true);
-				}
+			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
+				giveReturnAssignments(source, true);
 			}
 			break;
 		case DONE:
@@ -548,7 +542,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 			return;
 		}
 		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
-			despawnFleet(defender);
+			MarketAPI defended = market(targetId);
+			SAWFleetDespawn.into(defender, defended != null ? defended.getPrimaryEntity() : null);
 			defender = null;
 			return;
 		}
@@ -843,16 +838,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		try {
-			if (fleet.getContainingLocation() != null) {
-				Misc.fadeAndExpire(fleet);
-			} else {
-				fleet.despawn();
-			}
-		} catch (Exception e) {
-			fleet.despawn();
-		}
+		SAWFleetDespawn.fade(fleet);
 	}
 
 	protected MarketAPI market(String id) {

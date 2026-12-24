@@ -987,15 +987,12 @@ public class SAWBattleMission implements EveryFrameScript {
 			CampaignFleetAPI fleet = force.fleets.get(i);
 			if (!fleetAlive(fleet)) continue;
 			any = true;
-			if (source != null && fleet.getContainingLocation() == source.getContainingLocation()
-					&& Misc.getDistance(fleet, source) < 400f) {
-				despawnFleet(fleet);
-				continue;
-			}
 			if (fleet.getBattle() != null || isResupplying(fleet)) continue;
 			if (source != null && !assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source)) {
+				if (fleet.getOrbit() != null) fleet.setOrbit(null);
 				fleet.clearAssignments();
 				holdMissionCourse(fleet);
+				fleet.setNoAutoDespawn(Boolean.FALSE);
 				fleet.addAssignment(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
 						"retreating to " + sourceName(force.sourceId));
 			}
@@ -1127,13 +1124,7 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		try {
-			if (fleet.getContainingLocation() != null) Misc.fadeAndExpire(fleet);
-			else fleet.despawn();
-		} catch (Exception e) {
-			fleet.despawn();
-		}
+		SAWFleetDespawn.fade(fleet);
 	}
 
 	protected void finishBattle(String reason) {

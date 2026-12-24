@@ -22,7 +22,8 @@ import antebellum.AntebellumModPlugin;
  * War-balance scoring while the Second AI War is active.
  * Battle losses follow vanilla SDDevastation: destroyed fleet points and 20 FP per point.
  * Trade fleets use a multiplier of 4. Station fleets are doubled. The award is then limited to 1-10. Raids and bombardments use a small Askonia-sized award.
- * Disrupt and tactical mission successes keep their existing points and do not also take this raid score.
+ * Disrupt and tactical mission successes keep their existing points. A tactical bombardment of a
+ * Hegemony or Tri-Tachyon market also awards the small bombardment score, whoever carried it out.
  */
 public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHostileActListener {
 
@@ -258,7 +259,15 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 
 	@Override
 	public void reportTacticalBombardmentFinished(InteractionDialogAPI dialog, MarketAPI market, TempData actionData) {
-		scoreHostileAct(market, TACTICAL_BOMBARD_POINTS, "tactical bombardment");
+		scoreTacticalBombardment(market);
+	}
+
+	/**
+	 * Player bombardments arrive through the hostile-act listener. Scripted bombardments, such as an
+	 * invasion fleet or a tactical attack, call this directly. The score follows the market's current owner.
+	 */
+	public static void scoreTacticalBombardment(MarketAPI market) {
+		new SAWWarScoreListener().scoreHostileAct(market, TACTICAL_BOMBARD_POINTS, "tactical bombardment");
 	}
 
 	@Override

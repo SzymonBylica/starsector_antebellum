@@ -62,6 +62,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected long startTimestamp;
 	protected boolean arrived;
 	protected boolean orbiting;
+	protected boolean landing;
 	protected long orbitTimestamp;
 	protected float orbitDays;
 	protected boolean done;
@@ -383,6 +384,17 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			abortBecauseWarEnded();
 			return;
 		}
+		if (landing) {
+			if (SAWFleetDespawn.finished(fleet)) {
+				done = true;
+				return;
+			}
+			MarketAPI dest = market(destId);
+			if (dest != null && SAWFleetDespawn.needsLandingOrder(fleet, dest.getPrimaryEntity())) {
+				SAWFleetDespawn.into(fleet, dest.getPrimaryEntity());
+			}
+			return;
+		}
 		if (fleetAlive(fleet) && !fleet.isEmpty()) {
 			lastFP = fleet.getFleetPoints();
 		}
@@ -459,8 +471,9 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		outcomeLogged = true;
 		String text = factionName(factionId) + " supply fleet finished unloading at " + destName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet departure " + text);
-		despawnFleet(fleet);
-		done = true;
+		MarketAPI dest = market(destId);
+		landing = true;
+		SAWFleetDespawn.into(fleet, dest != null ? dest.getPrimaryEntity() : null);
 	}
 
 	protected void lose(String reason) {
@@ -472,13 +485,23 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		}
 		String text = factionName(factionId) + " supply fleet lost: " + reason;
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet loss " + text);
+		MarketAPI dest = market(destId);
+		if (fleetAlive(fleet) && dest != null && dest.getPrimaryEntity() != null
+				&& fleet.getContainingLocation() == dest.getPrimaryEntity().getContainingLocation()) {
+			landing = true;
+			SAWFleetDespawn.into(fleet, dest.getPrimaryEntity());
+			return;
+		}
 		despawnFleet(fleet);
 		done = true;
 	}
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
-		lose("War ended; supply fleet cancelled.");
+		if (!outcomeLogged) lose("War ended; supply fleet cancelled.");
+		if (done) return;
+		despawnFleet(fleet);
+		done = true;
 	}
 
 	protected boolean fleetLost() {
@@ -498,13 +521,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI candidate) {
-		if (candidate == null) return;
-		try {
-			if (candidate.getContainingLocation() != null) Misc.fadeAndExpire(candidate);
-			else candidate.despawn();
-		} catch (Exception e) {
-			candidate.despawn();
-		}
+		SAWFleetDespawn.fade(candidate);
 	}
 
 	protected StarSystemAPI destSystem() {

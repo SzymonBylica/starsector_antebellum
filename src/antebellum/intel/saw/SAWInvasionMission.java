@@ -426,6 +426,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			despawnFleet(attacker);
 			return;
 		}
+		if (attacker.getOrbit() != null) attacker.setOrbit(null);
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
 		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
@@ -568,25 +569,21 @@ public class SAWInvasionMission implements EveryFrameScript {
 			}
 			break;
 		case OCCUPY:
-			if (!fleetAlive(attacker) || attacker.isEmpty()) {
+			if (SAWFleetDespawn.finished(attacker) || attacker.isEmpty()) {
 				completeReturn();
 				return;
 			}
-			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) < OCCUPY_DAYS
+					&& attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveOccupyHold(target);
 			}
-			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) >= OCCUPY_DAYS) {
-				despawnFleet(attacker);
-				completeReturn();
+			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) >= OCCUPY_DAYS
+					&& SAWFleetDespawn.needsLandingOrder(attacker, target.getPrimaryEntity())) {
+				SAWFleetDespawn.into(attacker, target.getPrimaryEntity());
 			}
 			break;
 		case RETURN:
-			if (!fleetAlive(attacker) || attacker.isDespawning() || attacker.getContainingLocation() == null) {
-				completeReturn();
-			} else if (source.getPrimaryEntity() != null
-					&& attacker.getContainingLocation() == source.getPrimaryEntity().getContainingLocation()
-					&& Misc.getDistance(attacker, source.getPrimaryEntity()) < 400f) {
-				despawnFleet(attacker);
+			if (SAWFleetDespawn.finished(attacker)) {
 				completeReturn();
 			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 				giveReturnAssignments(source, true);
@@ -606,7 +603,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return;
 		}
 		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
-			despawnFleet(defender);
+			MarketAPI defended = market(targetId);
+			SAWFleetDespawn.into(defender, defended != null ? defended.getPrimaryEntity() : null);
 			defender = null;
 			return;
 		}
@@ -685,6 +683,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 		String hit = describeBombardTargets(target);
 		new MarketCMD(target.getPrimaryEntity()).doBombardment(faction, BombardType.TACTICAL);
+		SAWWarScoreListener.scoreTacticalBombardment(target);
 		String stationNote = stationFightStarted ? " after defeating the station" : " with no station fight";
 		String bombard = "Invasion fleet bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + bombard);
@@ -729,7 +728,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(attackerFactionId);
 		if (Factions.PIRATES.equals(attackerFactionId)) target.setFreePort(true);
 		if (fleetAlive(defender)) {
-			despawnFleet(defender);
+			SAWFleetDespawn.into(defender, target.getPrimaryEntity());
 			defender = null;
 		}
 		succeeded = true;
@@ -897,13 +896,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		try {
-			if (fleet.getContainingLocation() != null) Misc.fadeAndExpire(fleet);
-			else fleet.despawn();
-		} catch (Exception e) {
-			fleet.despawn();
-		}
+		SAWFleetDespawn.fade(fleet);
 	}
 
 	protected MarketAPI market(String id) {

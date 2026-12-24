@@ -408,6 +408,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			despawnFleet(attacker);
 			return;
 		}
+		if (attacker.getOrbit() != null) attacker.setOrbit(null);
 		attacker.clearAssignments();
 		holdMissionCourse(attacker);
 		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
@@ -467,13 +468,6 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			finishFleets(source);
 			return;
 		}
-		if (phase != Phase.DONE && phase != Phase.RETURN
-				&& defenderFactionId != null && !defenderFactionId.equals(target.getFactionId())) {
-			fail(target.getName() + " is no longer a valid target.");
-			finishFleets(source);
-			return;
-		}
-
 		if (phase != Phase.DONE && phase != Phase.RETURN) {
 			if (!fleetAlive(attacker) || attacker.isEmpty()) {
 				fail("The attacking fleet was destroyed.");
@@ -538,12 +532,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			}
 			break;
 		case RETURN:
-			if (!fleetAlive(attacker) || attacker.isDespawning() || attacker.getContainingLocation() == null) {
-				completeReturn();
-			} else if (source.getPrimaryEntity() != null
-					&& attacker.getContainingLocation() == source.getPrimaryEntity().getContainingLocation()
-					&& Misc.getDistance(attacker, source.getPrimaryEntity()) < 400f) {
-				despawnFleet(attacker);
+			if (SAWFleetDespawn.finished(attacker)) {
 				completeReturn();
 			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 				giveReturnAssignments(source, true);
@@ -563,7 +552,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			return;
 		}
 		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
-			despawnFleet(defender);
+			MarketAPI defended = market(targetId);
+			SAWFleetDespawn.into(defender, defended != null ? defended.getPrimaryEntity() : null);
 			defender = null;
 			return;
 		}
@@ -623,13 +613,6 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		if (bombardAttempted) return;
 		bombardAttempted = true;
 
-		if (defenderFactionId == null || !defenderFactionId.equals(target.getFactionId())) {
-			fail(target.getName() + " is no longer a valid target.");
-			phase = Phase.RETURN;
-			giveReturnAssignments(source, true);
-			return;
-		}
-
 		if (!strongEnoughToBombard()) {
 			fail("The attacking fleet was below half its spawn strength ("
 					+ attacker.getFleetPoints() + " of " + (int) attackerSpawnFP
@@ -649,6 +632,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 		String hit = describeBombardTargets(target);
 		new MarketCMD(target.getPrimaryEntity()).doBombardment(faction, BombardType.TACTICAL);
+		SAWWarScoreListener.scoreTacticalBombardment(target);
 
 		succeeded = true;
 		String stationNote;
@@ -659,9 +643,12 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		}
 		outcome = "Tactical bombardment of " + target.getName() + stationNote + ". Disrupted " + hit + ".";
 		AntebellumModPlugin.log.info("Antebellum: tactical-attack " + outcome);
-		awardVictoryPoints(target, hit);
-		postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
-				+ " war-balance points.", false);
+		boolean validTarget = defenderFactionId != null && defenderFactionId.equals(target.getFactionId());
+		if (validTarget) awardVictoryPoints(target, hit);
+		String pointsNote = validTarget
+				? " " + attackerFactionName() + " gains " + victoryPointsFor(target) + " war-balance points."
+				: " No mission points: " + target.getName() + " is no longer a valid target.";
+		postMessage(outcome + pointsNote, false);
 		phase = Phase.RETURN;
 		giveReturnAssignments(source, true);
 	}
@@ -841,16 +828,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		try {
-			if (fleet.getContainingLocation() != null) {
-				Misc.fadeAndExpire(fleet);
-			} else {
-				fleet.despawn();
-			}
-		} catch (Exception e) {
-			fleet.despawn();
-		}
+		SAWFleetDespawn.fade(fleet);
 	}
 
 	protected MarketAPI market(String id) {
