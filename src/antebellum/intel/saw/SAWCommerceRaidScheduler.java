@@ -8,7 +8,7 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * While the Second AI War is active, starts one Tri-Tachyon commerce raid about every 30 days.
- * A raid already in progress is left alone.
+ * A new raid is skipped only when 3 raids are already active.
  */
 public class SAWCommerceRaidScheduler implements EveryFrameScript {
 
@@ -46,8 +46,8 @@ public class SAWCommerceRaidScheduler implements EveryFrameScript {
 		float days = Global.getSector().getClock().convertToDays(amount);
 		interval.advance(days);
 		if (!interval.intervalElapsed()) return;
-		if (SAWCommerceRaidMission.isActive()) {
-			AntebellumModPlugin.log.info("Antebellum: commerce-raid schedule skipped; a raid is already active.");
+		if (SAWCommerceRaidMission.activeCount() >= SAWCommerceRaidMission.MAX_ACTIVE) {
+			AntebellumModPlugin.log.info("Antebellum: commerce-raid schedule skipped; 3 raids are already active.");
 			return;
 		}
 		String result = SAWCommerceRaidMission.spawn("random");

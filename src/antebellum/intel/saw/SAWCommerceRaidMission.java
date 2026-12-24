@@ -39,11 +39,13 @@ import antebellum.AntebellumModPlugin;
  */
 public class SAWCommerceRaidMission implements EveryFrameScript {
 
-	public static final String[] HUNT_SYSTEMS = {"Corvus", "Aztlan"};
-	public static final String[] HUNT_NAMES = {"Corvus", "Aztlan"};
-	public static final String[] HUNT_ALIASES = {"jangala", "chicomoztoc"};
+	/** Real star-system ids. Yma is {@code yma}, not the Naraka world Yama. */
+	public static final String[] HUNT_SYSTEMS = {"corvus", "aztlan", "valhalla", "yma"};
+	public static final String[] HUNT_NAMES = {"Corvus", "Aztlan", "Valhalla", "Yma"};
+	public static final String[] HUNT_ALIASES = {"jangala", "chicomoztoc", "", ""};
 	public static final String[] SOURCES = {"culann", "eochu_bres"};
 	public static final String[] SOURCE_NAMES = {"Culann", "Eochu Bres"};
+	public static final int MAX_ACTIVE = 3;
 
 	/** Smaller than a disrupt attacker, and capped at cruisers like a vanilla commerce raider. */
 	public static final float[] SIZE_FP = {60f, 70f, 80f};
@@ -67,6 +69,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		DONE,
 	}
 
+	protected String systemId;
 	protected String systemName;
 	protected String sourceId;
 	protected float rolledFP;
@@ -90,8 +93,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
 		}
-		if (isActive()) {
-			return spawnFailure("A commerce raid is already active.");
+		if (activeCount() >= MAX_ACTIVE) {
+			return spawnFailure("Three commerce raids are already active.");
 		}
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.error);
@@ -104,10 +107,15 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	public static boolean isActive() {
+		return activeCount() > 0;
+	}
+
+	public static int activeCount() {
+		int count = 0;
 		for (EveryFrameScript script : Global.getSector().getScripts()) {
-			if (script instanceof SAWCommerceRaidMission && !script.isDone()) return true;
+			if (script instanceof SAWCommerceRaidMission && !script.isDone()) count++;
 		}
-		return false;
+		return count;
 	}
 
 	public static void abortAll() {
@@ -120,15 +128,18 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Hunt systems: Corvus [corvus], Jangala [jangala], Aztlan [aztlan], Chicomoztoc [chicomoztoc]. "
+		return "Hunt systems: Corvus [corvus], Jangala [jangala], Aztlan [aztlan], Chicomoztoc [chicomoztoc], "
+				+ "Valhalla [valhalla], Yma [yma]. Yma is the system, not Yama. "
 				+ "Sources: Culann [culann], Eochu Bres [eochu_bres]. "
-				+ "Empty args with random, or random alone, pick a hunt system and a source. "
-				+ "One commerce raid can run at a time. Tri-Tachyon only.";
+				+ "random picks a hunt system and a source. "
+				+ "Run the command again to start another raid, including to the same system. "
+				+ "Up to 3 commerce raids can run at a time. Tri-Tachyon only.";
 	}
 
 	protected static class ResolveResult {
 		boolean ok;
 		String error;
+		String systemId;
 		String systemName;
 		String sourceId;
 	}
@@ -145,15 +156,18 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		Random random = new Random();
 		int index = 0;
 		if ("random".equalsIgnoreCase(parts[0])) {
-			result.systemName = HUNT_SYSTEMS[random.nextInt(HUNT_SYSTEMS.length)];
+			int pick = random.nextInt(HUNT_SYSTEMS.length);
+			result.systemId = HUNT_SYSTEMS[pick];
+			result.systemName = HUNT_NAMES[pick];
 			index = 1;
 		} else {
 			String system = matchSystem(parts[0]);
 			if (system == null) {
-				result.error = "\"" + parts[0] + "\" did not match Corvus, Jangala, Aztlan, or Chicomoztoc.";
+				result.error = "\"" + parts[0] + "\" did not match Corvus, Jangala, Aztlan, Chicomoztoc, Valhalla, or Yma.";
 				return result;
 			}
-			result.systemName = system;
+			result.systemId = system;
+			result.systemName = displayName(system);
 			index = 1;
 		}
 		String source = null;
@@ -178,12 +192,21 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected static String matchSystem(String token) {
 		String norm = normalize(token);
 		for (int i = 0; i < HUNT_SYSTEMS.length; i++) {
-			if (norm.equals(normalize(HUNT_SYSTEMS[i])) || norm.equals(normalize(HUNT_NAMES[i]))
-					|| norm.equals(normalize(HUNT_ALIASES[i]))) {
+			if (norm.equals(normalize(HUNT_SYSTEMS[i])) || norm.equals(normalize(HUNT_NAMES[i]))) {
+				return HUNT_SYSTEMS[i];
+			}
+			if (HUNT_ALIASES[i].length() > 0 && norm.equals(normalize(HUNT_ALIASES[i]))) {
 				return HUNT_SYSTEMS[i];
 			}
 		}
 		return null;
+	}
+
+	protected static String displayName(String systemId) {
+		for (int i = 0; i < HUNT_SYSTEMS.length; i++) {
+			if (HUNT_SYSTEMS[i].equals(systemId)) return HUNT_NAMES[i];
+		}
+		return systemId;
 	}
 
 	protected static String matchSource(String token) {
@@ -199,6 +222,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected String begin(ResolveResult resolved) {
+		systemId = resolved.systemId;
 		systemName = resolved.systemName;
 		sourceId = resolved.sourceId;
 		StarSystemAPI system = huntSystem();
@@ -700,8 +724,24 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected StarSystemAPI huntSystem() {
-		if (systemName == null) return null;
-		return Global.getSector().getStarSystem(systemName);
+		StarSystemAPI found = findSystem(systemId);
+		if (found != null) return found;
+		return findSystem(systemName);
+	}
+
+	protected static StarSystemAPI findSystem(String token) {
+		if (token == null || token.length() == 0) return null;
+		String norm = normalize(token);
+		List<StarSystemAPI> systems = Global.getSector().getStarSystems();
+		for (int i = 0; i < systems.size(); i++) {
+			StarSystemAPI system = systems.get(i);
+			if (system == null) continue;
+			if (norm.equals(normalize(system.getId())) || norm.equals(normalize(system.getName()))
+					|| norm.equals(normalize(system.getBaseName()))) {
+				return system;
+			}
+		}
+		return Global.getSector().getStarSystem(token);
 	}
 
 	protected MarketAPI market(String id) {

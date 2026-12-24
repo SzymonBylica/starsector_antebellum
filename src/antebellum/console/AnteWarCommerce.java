@@ -7,6 +7,7 @@ import antebellum.intel.saw.SAWCommerceRaidMission;
 /**
  * AnteWarCommerce [system] [source]: spawn a Tri-Tachyon commerce raid.
  * Empty args list the hunt systems and sources. "random" picks both.
+ * The command can be run again while raids are active, including to the same system, up to 3 raids.
  */
 public class AnteWarCommerce extends AnteWarCommand {
 
