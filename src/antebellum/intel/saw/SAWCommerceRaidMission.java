@@ -1,0 +1,737 @@
+package antebellum.intel.saw;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+
+import com.fs.starfarer.api.EveryFrameScript;
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.BattleAPI;
+import com.fs.starfarer.api.campaign.CampaignFleetAPI;
+import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.LocationAPI;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
+import com.fs.starfarer.api.campaign.StarSystemAPI;
+import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
+import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.fleet.FleetMemberAPI;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
+import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
+import com.fs.starfarer.api.impl.campaign.intel.MessageIntel;
+import com.fs.starfarer.api.util.Misc;
+
+import antebellum.AntebellumModPlugin;
+
+/**
+ * Second AI War commerce raid. A Tri-Tachyon force musters at Culann or Eochu Bres, travels to a
+ * Hegemony trade system, waits near a jump point or in hyperspace, and hunts weaker Hegemony trade
+ * fleets. The fleet is not flagged to fight to the last, so the campaign AI can disengage from a
+ * stronger fleet. Hegemony does not get this mission.
+ *
+ * Destroyed or heavily damaged Hegemony trade fleets are already scored by {@link SAWWarScoreListener}.
+ * This mission logs success and failure and does not award a second balance amount.
+ */
+public class SAWCommerceRaidMission implements EveryFrameScript {
+
+	public static final String[] HUNT_SYSTEMS = {"Corvus", "Aztlan"};
+	public static final String[] HUNT_NAMES = {"Corvus", "Aztlan"};
+	public static final String[] HUNT_ALIASES = {"jangala", "chicomoztoc"};
+	public static final String[] SOURCES = {"culann", "eochu_bres"};
+	public static final String[] SOURCE_NAMES = {"Culann", "Eochu Bres"};
+
+	/** Smaller than a disrupt attacker, and capped at cruisers like a vanilla commerce raider. */
+	public static final float[] SIZE_FP = {60f, 70f, 80f};
+	public static final int MAX_SHIP_SIZE = 3;
+	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
+	public static final float HUNT_DAYS = 20f;
+	public static final float HUNT_RANGE = 2500f;
+	public static final float PATROL_AVOID_RANGE = 3000f;
+	public static final float HYPER_WAIT_CHANCE = 0.25f;
+	public static final float HYPER_ARRIVAL_RANGE = 1500f;
+	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
+
+	public static final String MEM_FLEET = "$ante_saw_commerceRaider";
+	public static final String MEM_ACTIVE = "$ante_saw_commerceRaidActive";
+
+	protected enum Phase {
+		PREP,
+		TRAVEL,
+		HUNT,
+		RETURN,
+		DONE,
+	}
+
+	protected String systemName;
+	protected String sourceId;
+	protected float rolledFP;
+	protected float spawnFP;
+	protected boolean waitInHyper;
+	protected CampaignFleetAPI raider;
+	protected SectorEntityToken waitTarget;
+	protected Phase phase = Phase.PREP;
+	protected long startTimestamp;
+	protected long huntTimestamp;
+	protected boolean succeeded;
+	protected boolean failed;
+	protected boolean outcomeLogged;
+	protected String outcome;
+	protected boolean done;
+	protected boolean inBattle;
+	protected BattleAPI lastBattle;
+	protected Map<String, Float> battleTraders = new LinkedHashMap<String, Float>();
+
+	public static String spawn(String args) {
+		if (!SecondAIWar.isActive()) {
+			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
+		}
+		if (isActive()) {
+			return spawnFailure("A commerce raid is already active.");
+		}
+		ResolveResult resolved = resolve(args);
+		if (!resolved.ok) return spawnFailure(resolved.error);
+
+		SAWCommerceRaidMission mission = new SAWCommerceRaidMission();
+		String error = mission.begin(resolved);
+		if (error != null) return spawnFailure(error);
+		Global.getSector().addScript(mission);
+		return mission.describeSpawn();
+	}
+
+	public static boolean isActive() {
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWCommerceRaidMission && !script.isDone()) return true;
+		}
+		return false;
+	}
+
+	public static void abortAll() {
+		List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(Global.getSector().getScripts());
+		for (EveryFrameScript script : copy) {
+			if (script instanceof SAWCommerceRaidMission) {
+				((SAWCommerceRaidMission) script).abortBecauseWarEnded();
+			}
+		}
+	}
+
+	public static String describeOptions() {
+		return "Hunt systems: Corvus [corvus], Jangala [jangala], Aztlan [aztlan], Chicomoztoc [chicomoztoc]. "
+				+ "Sources: Culann [culann], Eochu Bres [eochu_bres]. "
+				+ "Empty args with random, or random alone, pick a hunt system and a source. "
+				+ "One commerce raid can run at a time. Tri-Tachyon only.";
+	}
+
+	protected static class ResolveResult {
+		boolean ok;
+		String error;
+		String systemName;
+		String sourceId;
+	}
+
+	public static ResolveResult resolve(String args) {
+		ResolveResult result = new ResolveResult();
+		String raw = args == null ? "" : args.trim();
+		if (raw.isEmpty()) {
+			result.error = "No hunt system given. " + describeOptions();
+			return result;
+		}
+		raw = raw.replaceAll("(?i)eochu\\s+bres", "eochu_bres");
+		String[] parts = raw.split("\\s+");
+		Random random = new Random();
+		int index = 0;
+		if ("random".equalsIgnoreCase(parts[0])) {
+			result.systemName = HUNT_SYSTEMS[random.nextInt(HUNT_SYSTEMS.length)];
+			index = 1;
+		} else {
+			String system = matchSystem(parts[0]);
+			if (system == null) {
+				result.error = "\"" + parts[0] + "\" did not match Corvus, Jangala, Aztlan, or Chicomoztoc.";
+				return result;
+			}
+			result.systemName = system;
+			index = 1;
+		}
+		String source = null;
+		for (int i = index; i < parts.length; i++) {
+			String matched = matchSource(parts[i]);
+			if (matched == null) {
+				result.error = "\"" + parts[i] + "\" did not match Culann or Eochu Bres.";
+				return result;
+			}
+			if (source != null) {
+				result.error = "Two source worlds were given.";
+				return result;
+			}
+			source = matched;
+		}
+		if (source == null) source = SOURCES[random.nextInt(SOURCES.length)];
+		result.sourceId = source;
+		result.ok = true;
+		return result;
+	}
+
+	protected static String matchSystem(String token) {
+		String norm = normalize(token);
+		for (int i = 0; i < HUNT_SYSTEMS.length; i++) {
+			if (norm.equals(normalize(HUNT_SYSTEMS[i])) || norm.equals(normalize(HUNT_NAMES[i]))
+					|| norm.equals(normalize(HUNT_ALIASES[i]))) {
+				return HUNT_SYSTEMS[i];
+			}
+		}
+		return null;
+	}
+
+	protected static String matchSource(String token) {
+		String norm = normalize(token);
+		if ("culann".equals(norm)) return "culann";
+		if ("eochubres".equals(norm) || "eochu".equals(norm)) return "eochu_bres";
+		return null;
+	}
+
+	protected static String normalize(String value) {
+		if (value == null) return "";
+		return value.toLowerCase(Locale.ROOT).replace(" ", "").replace("_", "").replace("-", "");
+	}
+
+	protected String begin(ResolveResult resolved) {
+		systemName = resolved.systemName;
+		sourceId = resolved.sourceId;
+		StarSystemAPI system = huntSystem();
+		MarketAPI source = market(sourceId);
+		if (system == null) return "Hunt system " + systemName + " is missing.";
+		if (source == null || source.getPrimaryEntity() == null) return "Source world " + sourceId + " is missing.";
+		if (!Factions.TRITACHYON.equals(source.getFactionId())) {
+			return source.getName() + " is not a Tri-Tachyon world.";
+		}
+
+		rolledFP = rollSize();
+		raider = createRaider(source, rolledFP);
+		if (raider == null) return "Failed to create the commerce raider at " + source.getName() + ".";
+		spawnFP = Math.max(1f, raider.getFleetPoints());
+		waitInHyper = new Random().nextFloat() < HYPER_WAIT_CHANCE;
+		waitTarget = chooseWaitTarget(system);
+		if (waitTarget == null) {
+			despawnFleet(raider);
+			return "Hunt system " + systemName + " has no jump point or hyperspace anchor.";
+		}
+
+		startTimestamp = Global.getSector().getClock().getTimestamp();
+		givePrep();
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
+		String message = describeSpawn();
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid start " + message);
+		postMessage(message, false);
+		return null;
+	}
+
+	public static float rollSize() {
+		return SIZE_FP[new Random().nextInt(SIZE_FP.length)];
+	}
+
+	protected CampaignFleetAPI createRaider(MarketAPI source, float combatFP) {
+		FleetParamsV3 params = new FleetParamsV3(
+				source,
+				source.getLocationInHyperspace(),
+				Factions.TRITACHYON,
+				null,
+				FleetTypes.COMMERCE_RAIDERS,
+				combatFP,
+				0f, 0f, 0f, 0f, 0f,
+				0f);
+		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+		params.withOfficers = true;
+		params.maxShipSize = MAX_SHIP_SIZE;
+		CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+		if (fleet == null) return null;
+		fleet.setFaction(Factions.TRITACHYON, true);
+		fleet.setNoAutoDespawn(Boolean.TRUE);
+		fleet.setName("Commerce Raider");
+		fleet.getMemoryWithoutUpdate().set(MEM_FLEET, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_WAR_FLEET, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_RAIDER, true);
+		// Leave fight-to-the-last and fleet avoidance unset so a stronger fleet can be avoided.
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
+		clearPlayerHostility(fleet);
+		refreshHostility(fleet);
+		source.getContainingLocation().spawnFleet(source.getPrimaryEntity(), 80f, 0f, fleet);
+		return fleet;
+	}
+
+	protected String describeSpawn() {
+		String wait = waitInHyper ? "wait in hyperspace near " + systemName : "patrol a jump point in " + systemName;
+		return "Commerce raid: Tri-Tachyon from " + sourceName() + " (" + (int) rolledFP + " combat FP, "
+				+ (int) spawnFP + " FP spawned) hunting Hegemony trade in " + systemName + ". "
+				+ "The raider will " + wait + " for " + (int) HUNT_DAYS + " days. "
+				+ "Prep " + (int) PREP_DAYS + " days. A destroyed Hegemony trade fleet is scored by the existing fleet-loss rule.";
+	}
+
+	protected void givePrep() {
+		MarketAPI source = market(sourceId);
+		if (source == null || !fleetAlive(raider)) return;
+		float left = PREP_DAYS - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
+		if (left < 0.2f) left = 0.2f;
+		order(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), left, "preparing to raid Hegemony trade");
+	}
+
+	protected void giveTravel() {
+		if (!fleetAlive(raider) || waitTarget == null) return;
+		order(FleetAssignment.GO_TO_LOCATION, waitTarget, 1000f, "traveling to raid Hegemony trade in " + systemName);
+	}
+
+	protected void giveWait() {
+		if (!fleetAlive(raider) || waitTarget == null) return;
+		if (waitInHyper) {
+			order(FleetAssignment.ORBIT_PASSIVE, waitTarget, HUNT_DAYS + 1f, "waiting in hyperspace near " + systemName);
+		} else {
+			order(FleetAssignment.PATROL_SYSTEM, waitTarget, HUNT_DAYS + 1f, "raiding Hegemony trade near a jump point");
+		}
+	}
+
+	protected void giveIntercept(CampaignFleetAPI target) {
+		if (!fleetAlive(raider) || target == null) return;
+		order(FleetAssignment.INTERCEPT, target, 1f, "hunting a Hegemony trade fleet");
+	}
+
+	protected void giveReturn() {
+		MarketAPI source = market(sourceId);
+		if (!fleetAlive(raider)) {
+			phase = Phase.DONE;
+			return;
+		}
+		if (source == null || source.getPrimaryEntity() == null) {
+			despawnFleet(raider);
+			phase = Phase.DONE;
+			return;
+		}
+		order(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity(), 1000f,
+				"returning to " + source.getName());
+		raider.setNoAutoDespawn(Boolean.FALSE);
+		phase = Phase.RETURN;
+	}
+
+	protected void order(FleetAssignment assignment, SectorEntityToken target, float days, String text) {
+		if (!fleetAlive(raider) || assignment == null || target == null) return;
+		if (assignmentIs(assignment, target)) return;
+		clearPlanetOrbit(raider);
+		raider.clearAssignments();
+		raider.addAssignment(assignment, target, days, text);
+	}
+
+	@Override
+	public boolean isDone() {
+		return done;
+	}
+
+	@Override
+	public boolean runWhilePaused() {
+		return false;
+	}
+
+	@Override
+	public void advance(float amount) {
+		if (done) return;
+		if (!SecondAIWar.isActive()) {
+			abortBecauseWarEnded();
+			return;
+		}
+		if (phase == Phase.RETURN) {
+			tickReturn();
+			maybeFinish();
+			return;
+		}
+
+		noteBattle();
+		if (succeeded) {
+			giveReturn();
+			maybeFinish();
+			return;
+		}
+		if (!fleetAlive(raider) || raider.isEmpty() || raiderDamaged()) {
+			fail(raiderDamaged() ? "The commerce raider was heavily damaged." : "The commerce raider was destroyed.");
+			giveReturn();
+			maybeFinish();
+			return;
+		}
+
+		refreshHostility(raider);
+
+		switch (phase) {
+		case PREP:
+			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
+				phase = Phase.TRAVEL;
+				giveTravel();
+			} else if (needsOrder(FleetAssignment.ORBIT_PASSIVE, sourceEntity())) {
+				givePrep();
+			}
+			break;
+		case TRAVEL:
+			if (arrived()) {
+				phase = Phase.HUNT;
+				huntTimestamp = Global.getSector().getClock().getTimestamp();
+				String arrived = "Commerce raider arrived to hunt Hegemony trade in " + systemName + ".";
+				AntebellumModPlugin.log.info("Antebellum: commerce-raid arrival " + arrived);
+				postMessage(arrived, false);
+				giveWait();
+			} else if (needsOrder(FleetAssignment.GO_TO_LOCATION, waitTarget)) {
+				giveTravel();
+			}
+			break;
+		case HUNT:
+			if (raider.getBattle() != null) break;
+			if (Global.getSector().getClock().getElapsedDaysSince(huntTimestamp) >= HUNT_DAYS) {
+				fail("No Hegemony trade fleet was destroyed or heavily damaged.");
+				giveReturn();
+			} else {
+				CampaignFleetAPI prey = findPrey();
+				if (prey != null) {
+					if (needsOrder(FleetAssignment.INTERCEPT, prey)) giveIntercept(prey);
+				} else if (waitInHyper) {
+					if (needsOrder(FleetAssignment.ORBIT_PASSIVE, waitTarget)) giveWait();
+				} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, waitTarget)) {
+					giveWait();
+				}
+			}
+			break;
+		default:
+			break;
+		}
+		maybeFinish();
+	}
+
+	protected void noteBattle() {
+		if (fleetAlive(raider)) {
+			BattleAPI battle = raider.getBattle();
+			if (battle != null) {
+				inBattle = true;
+				lastBattle = battle;
+				recordBattleTraders(battle.getSnapshotBothSides(), true);
+				recordBattleTraders(battle.getBothSides(), false);
+				return;
+			}
+		}
+		if (!inBattle) return;
+		inBattle = false;
+		String hit = damagedTraderFromBattle(lastBattle);
+		lastBattle = null;
+		battleTraders.clear();
+		if (hit != null) succeed(hit);
+	}
+
+	protected void recordBattleTraders(List<CampaignFleetAPI> fleets, boolean snapshot) {
+		if (fleets == null) return;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (other == null || other == raider || other.isPlayerFleet()) continue;
+			if (!isHegemonyTrader(other)) continue;
+			String id = other.getId();
+			if (id == null || battleTraders.containsKey(id)) continue;
+			float points = snapshot ? snapshotPoints(other) : other.getFleetPoints();
+			battleTraders.put(id, Float.valueOf(Math.max(1f, points)));
+		}
+	}
+
+	protected String damagedTraderFromBattle(BattleAPI battle) {
+		boolean sawSnapshot = false;
+		if (battle != null) {
+			List<CampaignFleetAPI> snapshots = battle.getSnapshotBothSides();
+			if (snapshots != null && !snapshots.isEmpty()) {
+				sawSnapshot = true;
+				for (int i = 0; i < snapshots.size(); i++) {
+					CampaignFleetAPI snapshot = snapshots.get(i);
+					if (snapshot == null || snapshot.isPlayerFleet()) continue;
+					if (!isHegemonyTrader(snapshot)) continue;
+					if (traderWasLost(snapshot)) return snapshot.getId();
+				}
+			}
+		}
+		if (sawSnapshot) return null;
+		for (Map.Entry<String, Float> entry : battleTraders.entrySet()) {
+			CampaignFleetAPI trader = findFleetById(entry.getKey());
+			float before = entry.getValue().floatValue();
+			if (trader == null || trader.isEmpty()) return entry.getKey();
+			if (trader.getFleetPoints() <= before * MOSTLY_DESTROYED_FRACTION) return entry.getKey();
+		}
+		return null;
+	}
+
+	protected boolean traderWasLost(CampaignFleetAPI snapshot) {
+		float before = snapshotPoints(snapshot);
+		float remaining = currentPoints(snapshot);
+		if (before <= 0f) return false;
+		boolean destroyed = remaining <= 0f || snapshot.getFleetData().getMembersListCopy().isEmpty();
+		boolean heavilyDamaged = remaining <= before * MOSTLY_DESTROYED_FRACTION;
+		return destroyed || heavilyDamaged;
+	}
+
+	protected float snapshotPoints(CampaignFleetAPI snapshot) {
+		float fp = 0f;
+		List<FleetMemberAPI> members = snapshot.getFleetData().getSnapshot();
+		if (members == null || members.isEmpty()) return snapshot.getFleetPoints();
+		for (int i = 0; i < members.size(); i++) {
+			FleetMemberAPI member = members.get(i);
+			if (member != null) fp += member.getFleetPointCost();
+		}
+		return fp;
+	}
+
+	protected float currentPoints(CampaignFleetAPI snapshot) {
+		float fp = 0f;
+		List<FleetMemberAPI> members = snapshot.getFleetData().getMembersListCopy();
+		if (members == null) return 0f;
+		for (int i = 0; i < members.size(); i++) {
+			FleetMemberAPI member = members.get(i);
+			if (member != null) fp += member.getFleetPointCost();
+		}
+		return fp;
+	}
+
+	protected CampaignFleetAPI findFleetById(String id) {
+		if (id == null) return null;
+		CampaignFleetAPI found = findFleetIn(Global.getSector().getHyperspace(), id);
+		if (found != null) return found;
+		List<StarSystemAPI> systems = Global.getSector().getStarSystems();
+		for (int i = 0; i < systems.size(); i++) {
+			found = findFleetIn(systems.get(i), id);
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	protected CampaignFleetAPI findFleetIn(LocationAPI location, String id) {
+		if (location == null) return null;
+		List<CampaignFleetAPI> fleets = location.getFleets();
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI fleet = fleets.get(i);
+			if (fleet != null && id.equals(fleet.getId())) return fleet;
+		}
+		return null;
+	}
+
+	protected CampaignFleetAPI findPrey() {
+		if (!fleetAlive(raider) || raider.getContainingLocation() == null) return null;
+		LocationAPI location = raider.getContainingLocation();
+		CampaignFleetAPI best = null;
+		float bestDist = HUNT_RANGE;
+		List<CampaignFleetAPI> fleets = location.getFleets();
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (!fleetAlive(other) || other.isEmpty() || other.isPlayerFleet()) continue;
+			if (!isHegemonyTrader(other)) continue;
+			if (other.getFleetPoints() >= raider.getFleetPoints()) continue;
+			float dist = Misc.getDistance(raider, other);
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = other;
+			}
+		}
+		return best;
+	}
+
+	protected boolean isHegemonyTrader(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.getFaction() == null) return false;
+		if (!Factions.HEGEMONY.equals(fleet.getFaction().getId())) return false;
+		return Misc.isTrader(fleet) || fleet.getMemoryWithoutUpdate().getBoolean(MemFlags.MEMORY_KEY_TRADE_FLEET);
+	}
+
+	protected SectorEntityToken chooseWaitTarget(StarSystemAPI system) {
+		if (system == null) return null;
+		if (waitInHyper) return system.getHyperspaceAnchor();
+		List<SectorEntityToken> jumps = system.getJumpPoints();
+		if (jumps == null || jumps.isEmpty()) return system.getHyperspaceAnchor();
+		SectorEntityToken best = null;
+		int bestPatrols = Integer.MAX_VALUE;
+		for (int i = 0; i < jumps.size(); i++) {
+			SectorEntityToken jump = jumps.get(i);
+			if (jump == null) continue;
+			int patrols = hostilePatrolsNear(system, jump);
+			if (best == null || patrols < bestPatrols) {
+				best = jump;
+				bestPatrols = patrols;
+			}
+		}
+		return best != null ? best : system.getHyperspaceAnchor();
+	}
+
+	protected int hostilePatrolsNear(StarSystemAPI system, SectorEntityToken place) {
+		int count = 0;
+		List<CampaignFleetAPI> fleets = system.getFleets();
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI fleet = fleets.get(i);
+			if (!fleetAlive(fleet) || !Misc.isPatrol(fleet)) continue;
+			if (raider != null && !raider.isHostileTo(fleet)) continue;
+			if (Misc.getDistance(fleet, place) > PATROL_AVOID_RANGE) continue;
+			count++;
+		}
+		return count;
+	}
+
+	protected boolean arrived() {
+		if (!fleetAlive(raider) || waitTarget == null) return false;
+		if (waitInHyper) {
+			if (!raider.isInHyperspace()) return false;
+			return Misc.getDistance(raider, waitTarget) <= HYPER_ARRIVAL_RANGE;
+		}
+		StarSystemAPI system = huntSystem();
+		if (system == null || raider.getContainingLocation() != system) return false;
+		float reach = waitTarget.getRadius() + raider.getRadius() + SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+		return Misc.getDistance(raider, waitTarget) <= reach;
+	}
+
+	protected boolean raiderDamaged() {
+		if (!fleetAlive(raider) || spawnFP <= 0f) return false;
+		return raider.getFleetPoints() <= spawnFP * MOSTLY_DESTROYED_FRACTION;
+	}
+
+	protected void succeed(String traderId) {
+		if (outcomeLogged) return;
+		succeeded = true;
+		failed = false;
+		outcomeLogged = true;
+		outcome = "Commerce raid succeeded in " + systemName + ": a Hegemony trade fleet was destroyed or heavily damaged.";
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid success " + outcome
+				+ " Fleet-loss scoring already awards that trade loss. No extra mission points.");
+		postMessage(outcome, false);
+	}
+
+	protected void fail(String reason) {
+		if (outcomeLogged) return;
+		failed = true;
+		succeeded = false;
+		outcomeLogged = true;
+		outcome = describeFailure(reason);
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome);
+		postMessage(outcome, true);
+	}
+
+	protected void tickReturn() {
+		if (!fleetAlive(raider)) {
+			phase = Phase.DONE;
+			return;
+		}
+		MarketAPI source = market(sourceId);
+		if (source != null && source.getPrimaryEntity() != null
+				&& raider.getContainingLocation() == source.getContainingLocation()
+				&& Misc.getDistance(raider, source.getPrimaryEntity()) < 400f) {
+			despawnFleet(raider);
+			phase = Phase.DONE;
+			return;
+		}
+		if (raider.getBattle() != null) return;
+		if (source != null && source.getPrimaryEntity() != null
+				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
+			giveReturn();
+		}
+	}
+
+	protected void abortBecauseWarEnded() {
+		if (done) return;
+		if (!outcomeLogged) {
+			outcome = describeFailure("War ended; commerce raid cancelled.");
+			AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome);
+			outcomeLogged = true;
+		}
+		despawnFleet(raider);
+		done = true;
+		refreshActiveFlag();
+	}
+
+	protected void maybeFinish() {
+		if (phase != Phase.DONE && phase != Phase.RETURN) return;
+		if (phase == Phase.RETURN && fleetAlive(raider)) return;
+		done = true;
+		refreshActiveFlag();
+	}
+
+	protected static void refreshActiveFlag() {
+		if (isActive()) Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
+		else Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
+	}
+
+	protected void refreshHostility(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		clearPlayerHostility(fleet);
+		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
+	}
+
+	protected void clearPlayerHostility(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
+	}
+
+	protected boolean needsOrder(FleetAssignment assignment, SectorEntityToken target) {
+		if (!fleetAlive(raider) || raider.getBattle() != null) return false;
+		return !assignmentIs(assignment, target);
+	}
+
+	protected boolean assignmentIs(FleetAssignment assignment, SectorEntityToken target) {
+		if (!fleetAlive(raider)) return false;
+		FleetAssignmentDataAPI current = raider.getCurrentAssignment();
+		if (current == null || current.getAssignment() != assignment) return false;
+		return target == null || current.getTarget() == target;
+	}
+
+	protected void clearPlanetOrbit(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.getOrbit() == null) return;
+		if (fleet.getCircularOrbitPeriod() <= 0f) return;
+		fleet.setOrbit(null);
+		if (fleet.getVelocity() != null) fleet.getVelocity().set(0f, 0f);
+	}
+
+	protected boolean fleetAlive(CampaignFleetAPI fleet) {
+		return fleet != null && fleet.isAlive() && fleet.getContainingLocation() != null && !fleet.isDespawning();
+	}
+
+	protected void despawnFleet(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		try {
+			if (fleet.getContainingLocation() != null) Misc.fadeAndExpire(fleet);
+			else fleet.despawn();
+		} catch (Exception e) {
+			fleet.despawn();
+		}
+	}
+
+	protected StarSystemAPI huntSystem() {
+		if (systemName == null) return null;
+		return Global.getSector().getStarSystem(systemName);
+	}
+
+	protected MarketAPI market(String id) {
+		return Global.getSector().getEconomy().getMarket(id);
+	}
+
+	protected SectorEntityToken sourceEntity() {
+		MarketAPI source = market(sourceId);
+		return source != null ? source.getPrimaryEntity() : null;
+	}
+
+	protected String sourceName() {
+		MarketAPI source = market(sourceId);
+		if (source != null && source.getName() != null) return source.getName();
+		return sourceId;
+	}
+
+	protected void postMessage(String text, boolean negative) {
+		MessageIntel intel = new MessageIntel(text, negative ? Misc.getNegativeHighlightColor() : Misc.getHighlightColor());
+		intel.setIcon(Global.getSettings().getSpriteName("events", "ante_saw_balance"));
+		Global.getSector().getIntelManager().addIntel(intel);
+	}
+
+	public static String spawnFailure(String reason) {
+		String message = describeFailure(reason);
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + message);
+		return message;
+	}
+
+	public static String describeFailure(String reason) {
+		return "Commerce raid failed: " + reason;
+	}
+}
