@@ -61,12 +61,25 @@ AnteNGCCMD isAntebellum
 3:ngcMerc:A mercenary, leading a small force from aboard a Hammerhead-class destroyer (faster start)
 4:ngcRandom:A freelancer, doing whatever jobs you've been able to find (randomized start)",
 ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOptions
-AnteNGCCMD isAntebellum score:1000",,"Antebellum starts in the wider Sector (cycle 178), not the Galatia Academy tutorial.",0:ante_ngcSkip:Continue without tutorial,
+AnteNGCCMD isAntebellum score:1000","SetEnabled ante_ngcStartOriginal false
+SetEnabled ante_ngcStartAskonia false
+SetTooltip ante_ngcStartOriginal ""Coming soon. This start date cannot be selected.""
+SetTooltip ante_ngcStartAskonia ""Coming soon. This start date cannot be selected.""
+SetTooltip ante_ngcSkip ""Skip the tutorial and start the Second AI War.""
+AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcStartOriginal:Original start date (coming soon)
+1:ante_ngcStartAskonia:Just before the Askonia crisis (coming soon)
+2:ante_ngcSkip:189 - second AI war",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
 ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"HideVisual
 PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
 ,,,,,,
+ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates
+FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
+ante_ngcStartAskoniaPicked,NewGameOptionSelected,$option == ante_ngcStartAskonia,"AnteNGCCMD redisplayStartDates
+FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
 ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
+$ante_sawStart189 = true
+AnteNGCCMD mark189
 NGCAddCharacterPoints 1
 NGCSetStartingLocation Corvus -2500 3000
 NGCAddStandardStartingScript

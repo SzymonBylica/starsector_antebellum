@@ -3,16 +3,26 @@ package antebellum.rulecmd;
 import java.util.List;
 import java.util.Map;
 
+import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.OptionPanelAPI;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.impl.campaign.rulecmd.BaseCommandPlugin;
 import com.fs.starfarer.api.util.Misc.Token;
 
+import antebellum.AnteIds;
+
 /**
  * New-game-creation rules while Antebellum is enabled.
  */
 public class AnteNGCCMD extends BaseCommandPlugin {
+
+	public static final String OPT_ORIGINAL = "ante_ngcStartOriginal";
+	public static final String OPT_ASKONIA = "ante_ngcStartAskonia";
+	public static final String OPT_189 = "ante_ngcSkip";
+
+	/** Survives new-game creation in this process if the NGC memory flag does not. */
+	protected static boolean pendingSawStart;
 
 	@Override
 	public boolean execute(String ruleId, InteractionDialogAPI dialog, List<Token> params, Map<String, MemoryAPI> memoryMap) {
@@ -24,7 +34,29 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		if ("occupationTooltips".equals(command)) {
 			return applyOccupationTooltips(dialog);
 		}
+		if ("startDateOptions".equals(command)) {
+			return applyStartDateOptions(dialog);
+		}
+		if ("mark189".equals(command)) {
+			pendingSawStart = true;
+			return true;
+		}
+		if ("redisplayStartDates".equals(command)) {
+			if (dialog != null) dialog.getOptionPanel().clearOptions();
+			return true;
+		}
 		return false;
+	}
+
+	/** Called once the new campaign exists. Starts the war only when 189 was chosen. */
+	public static boolean consumePendingSawStart() {
+		boolean pending = pendingSawStart;
+		pendingSawStart = false;
+		if (Global.getSector() != null
+				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_189)) {
+			pending = true;
+		}
+		return pending;
 	}
 
 	protected boolean applyOccupationTooltips(InteractionDialogAPI dialog) {
@@ -44,6 +76,17 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 						+ "Includes a small tanker to extend its operating range somewhat.");
 		options.setTooltip("ngcRandom",
 				"A randomized collection of ships, slightly weaker overall than either of the \"faster start\" options, but roughly in the same category.");
+		return true;
+	}
+
+	protected boolean applyStartDateOptions(InteractionDialogAPI dialog) {
+		if (dialog == null) return false;
+		OptionPanelAPI options = dialog.getOptionPanel();
+		options.setEnabled(OPT_ORIGINAL, false);
+		options.setEnabled(OPT_ASKONIA, false);
+		options.setTooltip(OPT_ORIGINAL, "Coming soon. This start date cannot be selected.");
+		options.setTooltip(OPT_ASKONIA, "Coming soon. This start date cannot be selected.");
+		options.setTooltip(OPT_189, "Skip the tutorial and start the Second AI War.");
 		return true;
 	}
 }

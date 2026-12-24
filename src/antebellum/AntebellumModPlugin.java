@@ -14,6 +14,7 @@ import antebellum.intel.saw.SAWWarScoreListener;
 import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
+import antebellum.rulecmd.AnteNGCCMD;
 import antebellum.world.AnteFactions;
 import antebellum.world.C178Sector;
 
@@ -34,6 +35,10 @@ public class AntebellumModPlugin extends BaseModPlugin {
 	public void onGameLoad(boolean newGame) {
 		if (!newGame && !Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
 			log.warn("Antebellum: this save was not started with Antebellum enabled; the c178 map changes only apply to new games");
+		}
+		if (newGame && AnteNGCCMD.consumePendingSawStart() && !SecondAIWar.isActive()) {
+			SecondAIWar.start(null);
+			log.info("Antebellum: started the Second AI War from the 189 new-game choice");
 		}
 		if (SecondAIWar.isActive()) {
 			SAWWarRelations.ensureForActiveWar();

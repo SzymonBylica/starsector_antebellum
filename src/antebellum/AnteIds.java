@@ -11,4 +11,7 @@ public class AnteIds {
 
 	/** Global memory flag set on new games created with this mod, so later code can tell c178 saves apart. */
 	public static final String MEM_C178_START = "$ante_c178Start";
+
+	/** Set when the new-game 189 start is chosen, so the Second AI War starts once the campaign exists. */
+	public static final String MEM_START_SAW_189 = "$ante_sawStart189";
 }
