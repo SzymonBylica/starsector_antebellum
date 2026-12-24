@@ -134,10 +134,19 @@ public class SAWCapitalFleets implements EveryFrameScript {
 		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
 		Random random = new Random();
 		int guard = 0;
-		while (fleet.getFleetPoints() + 0.5f < target && guard < 12) {
-			float need = target - fleet.getFleetPoints();
-			FleetFactoryV3.addFleetPoints(fleet, random, need, params, null);
-			guard++;
+		try {
+			while (fleet.getFleetPoints() + 0.5f < target && guard < 12) {
+				float need = target - fleet.getFleetPoints();
+				float beforeAdd = fleet.getFleetPoints();
+				FleetFactoryV3.addFleetPoints(fleet, random, need, params,
+						FleetFactoryV3.SizeFilterMode.NONE,
+						"combatSmall", "combatMedium", "combatLarge");
+				if (fleet.getFleetPoints() <= beforeAdd) break;
+				guard++;
+			}
+		} catch (RuntimeException ex) {
+			AntebellumModPlugin.log.info("Antebellum: could not enlarge the capital patrol at "
+					+ capital.getName() + "; keeping " + fleet.getFleetPoints() + " FP.");
 		}
 	}
 
