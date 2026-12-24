@@ -16,7 +16,10 @@ import com.fs.starfarer.api.campaign.JumpPointAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
+import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
+import com.fs.starfarer.api.campaign.ai.ModularFleetAIAPI;
+import com.fs.starfarer.api.campaign.ai.TacticalModulePlugin;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.characters.AbilityPlugin;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
@@ -57,6 +60,10 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	public static final float HUNT_DAYS = 60f;
 	public static final float RETURN_DAYS = 40f;
 	public static final float HUNT_RANGE = 2500f;
+	/** Patrol circles stay inside 500. Past this, a hunt with no trader returns to the jump. */
+	public static final float JUMP_LEASH = 1500f;
+	/** Stay outside station join range so a trader fight does not pull the station in. */
+	public static final float STATION_CLEARANCE = 1000f;
 	/** Vanilla disposable pirates count hostile patrols inside this range. */
 	public static final float PATROL_AVOID_RANGE = 3000f;
 	/** Re-pick the wait point on this interval, and at once when a stronger patrol is near. */
@@ -400,6 +407,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 		refreshHostility(raider);
 		hideTransponder(raider);
+		avoidStations(raider);
 
 		switch (phase) {
 		case PREP:
@@ -447,6 +455,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 					if (needsOrder(FleetAssignment.INTERCEPT, prey)) giveIntercept(prey);
 				} else if (waitTarget != null && raider.getContainingLocation() != waitTarget.getContainingLocation()) {
 					if (needsOrder(FleetAssignment.GO_TO_LOCATION, travelTarget())) giveTravel();
+				} else if (waitTarget != null && Misc.getDistance(raider, waitTarget) > JUMP_LEASH) {
+					if (needsOrder(FleetAssignment.GO_TO_LOCATION, waitTarget)) giveTravel();
 				} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, waitTarget)) {
 					giveWait();
 				}
@@ -576,7 +586,9 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		for (int i = 0; i < fleets.size(); i++) {
 			CampaignFleetAPI other = fleets.get(i);
 			if (!fleetAlive(other) || other.isEmpty() || other.isPlayerFleet()) continue;
+			if (other.isStationMode()) continue;
 			if (!isHegemonyTrader(other)) continue;
+			if (nearHostileStation(other)) continue;
 			if (other.getFleetPoints() >= raider.getFleetPoints()) continue;
 			float dist = Misc.getDistance(raider, other);
 			if (dist < bestDist) {
@@ -858,6 +870,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			return;
 		}
 		if (raider.getBattle() != null) return;
+		avoidStations(raider);
 		if (source != null && source.getPrimaryEntity() != null
 				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 			giveReturn();
@@ -920,6 +933,45 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (fleet == null) return;
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
+	}
+
+	/**
+	 * Jangala Station is visible from the jump and is not a patrol, so campaign AI
+	 * can pursue it while the wait assignment stays on the jump. Mark station fleets
+	 * do-not-attack and drop a station target. Trader intercepts stay on INTERCEPT.
+	 */
+	protected void avoidStations(CampaignFleetAPI fleet) {
+		if (!fleetAlive(fleet) || fleet.getAI() == null || fleet.getContainingLocation() == null) return;
+		CampaignFleetAIAPI ai = fleet.getAI();
+		List<CampaignFleetAPI> fleets = fleet.getContainingLocation().getFleets();
+		if (fleets == null) return;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (other == null || other == fleet || !other.isStationMode()) continue;
+			ai.doNotAttack(other, 1f);
+		}
+		if (!(ai instanceof ModularFleetAIAPI)) return;
+		ModularFleetAIAPI modular = (ModularFleetAIAPI) ai;
+		TacticalModulePlugin tactical = modular.getTacticalModule();
+		if (tactical == null) return;
+		SectorEntityToken target = tactical.getTarget();
+		if (target instanceof CampaignFleetAPI && ((CampaignFleetAPI) target).isStationMode()) {
+			tactical.setTarget(null);
+			tactical.setPriorityTarget(null, 0f, false);
+		}
+	}
+
+	protected boolean nearHostileStation(CampaignFleetAPI fleet) {
+		if (!fleetAlive(fleet) || fleet.getContainingLocation() == null || !fleetAlive(raider)) return false;
+		List<CampaignFleetAPI> fleets = fleet.getContainingLocation().getFleets();
+		if (fleets == null) return false;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (!fleetAlive(other) || !other.isStationMode()) continue;
+			if (!raider.isHostileTo(other)) continue;
+			if (Misc.getDistance(fleet, other) <= STATION_CLEARANCE) return true;
+		}
+		return false;
 	}
 
 	protected boolean needsOrder(FleetAssignment assignment, SectorEntityToken target) {
