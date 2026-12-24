@@ -270,17 +270,13 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		fleet.setNoAutoDespawn(Boolean.TRUE);
 		fleet.setName("Commerce Raider");
 		fleet.getMemoryWithoutUpdate().set(MEM_FLEET, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_WAR_FLEET, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_RAIDER, true);
 		// Leave fight-to-the-last and fleet avoidance unset so a stronger fleet can be avoided.
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		hideTransponder(fleet);
-		clearPlayerHostility(fleet);
 		refreshHostility(fleet);
 		source.getContainingLocation().spawnFleet(source.getPrimaryEntity(), 80f, 0f, fleet);
 		return fleet;
@@ -900,10 +896,12 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected void refreshHostility(CampaignFleetAPI fleet) {
 		if (fleet == null) return;
-		clearPlayerHostility(fleet);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
 		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_ALLOW_LONG_PURSUIT);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_LOW_REP_IMPACT);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_NO_REP_IMPACT);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_WAR_FLEET);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE);
 		hideTransponder(fleet);
 		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
 	}
@@ -914,12 +912,6 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		if (!fleet.hasAbility(Abilities.TRANSPONDER)) fleet.addAbility(Abilities.TRANSPONDER);
 		AbilityPlugin transponder = fleet.getAbility(Abilities.TRANSPONDER);
 		if (transponder != null && transponder.isActive()) transponder.deactivate();
-	}
-
-	protected void clearPlayerHostility(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
-		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
 	}
 
 	protected boolean needsOrder(FleetAssignment assignment, SectorEntityToken target) {
