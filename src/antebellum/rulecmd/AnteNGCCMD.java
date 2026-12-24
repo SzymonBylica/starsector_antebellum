@@ -48,14 +48,17 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		return false;
 	}
 
-	/** Called once the new campaign exists. Starts the war only when 189 was chosen. */
+	/** True when the live 189 start was chosen. Does not clear the choice. */
+	public static boolean isPendingSawStart() {
+		if (pendingSawStart) return true;
+		return Global.getSector() != null
+				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_189);
+	}
+
+	/** Called once the new campaign exists. The 189 startup script runs only when 189 was chosen. */
 	public static boolean consumePendingSawStart() {
-		boolean pending = pendingSawStart;
+		boolean pending = isPendingSawStart();
 		pendingSawStart = false;
-		if (Global.getSector() != null
-				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_189)) {
-			pending = true;
-		}
 		return pending;
 	}
 

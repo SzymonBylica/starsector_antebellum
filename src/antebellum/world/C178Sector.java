@@ -26,8 +26,6 @@ import antebellum.AnteIds;
 public class C178Sector {
 
 	public static void apply(SectorAPI sector) {
-		sector.getClock().set(AnteIds.START_CYCLE, 1, 1);
-
 		reviveYma(sector);
 
 		reassignObjectives(sector.getStarSystem("Yma"), Factions.PIRATES, Factions.HEGEMONY);

@@ -16,6 +16,7 @@ import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
 import antebellum.world.AnteFactions;
+import antebellum.world.AnteStart189;
 import antebellum.world.C178Sector;
 
 public class AntebellumModPlugin extends BaseModPlugin {
@@ -29,6 +30,16 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		AnteFactions.apply(sector);
 		sector.getMemoryWithoutUpdate().set(AnteIds.MEM_C178_START, true);
 		log.info("Antebellum: applied the c" + AnteIds.START_CYCLE + " sector changes");
+		if (AnteNGCCMD.isPendingSawStart()) {
+			AnteStart189.setDate(sector);
+		}
+	}
+
+	@Override
+	public void onNewGameAfterTimePass() {
+		if (AnteNGCCMD.isPendingSawStart()) {
+			AnteStart189.setDate(Global.getSector());
+		}
 	}
 
 	@Override
@@ -36,9 +47,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		if (!newGame && !Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
 			log.warn("Antebellum: this save was not started with Antebellum enabled; the c178 map changes only apply to new games");
 		}
-		if (newGame && AnteNGCCMD.consumePendingSawStart() && !SecondAIWar.isActive()) {
-			SecondAIWar.start(null);
-			log.info("Antebellum: started the Second AI War from the 189 new-game choice");
+		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
+			AnteStart189.setDate(Global.getSector());
+			AnteStart189.startWar();
 		}
 		if (SecondAIWar.isActive()) {
 			SAWWarRelations.ensureForActiveWar();
