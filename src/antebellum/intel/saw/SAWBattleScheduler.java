@@ -7,12 +7,12 @@ import com.fs.starfarer.api.util.IntervalUtil;
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one battle for both sides on a shared 10-day cooldown,
+ * While the Second AI War is active, starts one battle for both sides on a shared 20-day cooldown,
  * rolled within 20% each time. A spawn is skipped when every battle destination is busy.
  */
 public class SAWBattleScheduler implements EveryFrameScript {
 
-	public static final float INTERVAL_DAYS = 10f;
+	public static final float INTERVAL_DAYS = 20f;
 
 	protected IntervalUtil interval = SAWCooldown.startingInterval(INTERVAL_DAYS);
 	protected boolean done;

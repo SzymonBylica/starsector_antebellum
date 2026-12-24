@@ -565,8 +565,9 @@ public class SAWBattleMission implements EveryFrameScript {
 	protected void orderLead(CampaignFleetAPI lead, FleetAssignment assignment, SectorEntityToken target,
 			float days, String text) {
 		if (!fleetAlive(lead) || target == null) return;
-		lead.clearAssignments();
 		holdMissionCourse(lead);
+		if (assignmentIs(lead, assignment, target)) return;
+		lead.clearAssignments();
 		lead.addAssignment(assignment, target, days, text);
 	}
 
@@ -772,10 +773,15 @@ public class SAWBattleMission implements EveryFrameScript {
 			ignoreInterdictionRetreat(force);
 			if (forceNearPlace(force)) {
 				arrive(force);
+			} else if (leadNearPlace(force)) {
+				// The lead can reach the planet before its escorts. Holding the lead here
+				// and then sending it back to GO_TO on the next tick made the fleet switch
+				// between orbiting and traveling for as long as an escort was still out.
+				holdLeadForEscorts(force);
+				orderEscorts(force);
 			} else if (needsLeadOrder(force, FleetAssignment.GO_TO_LOCATION, destination)) {
 				giveTravel(force);
 			} else {
-				holdLeadForEscorts(force);
 				orderEscorts(force);
 			}
 			break;
@@ -786,7 +792,7 @@ public class SAWBattleMission implements EveryFrameScript {
 				force.phase = Phase.HUNT;
 				logHunt(force);
 				giveHunt(force, findHostile(force));
-			} else if (!forceNearPlace(force) || needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, destination)) {
+			} else if (!leadNearPlace(force) || needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, destination)) {
 				giveLeash(force);
 			} else {
 				clearPlanetOrbit(lead(force));
@@ -1035,6 +1041,15 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	protected boolean enemyAlive(Force enemy) {
 		return enemy != null && !enemy.defeated && lead(enemy) != null;
+	}
+
+	protected boolean leadNearPlace(Force force) {
+		SectorEntityToken destination = place();
+		CampaignFleetAPI lead = lead(force);
+		if (destination == null || !fleetAlive(lead) || lead.isEmpty()) return false;
+		if (lead.getContainingLocation() != destination.getContainingLocation()) return false;
+		float reach = destination.getRadius() + lead.getRadius() + HOLD_MARGIN;
+		return Misc.getDistance(lead, destination) <= reach;
 	}
 
 	protected boolean forceNearPlace(Force force) {
