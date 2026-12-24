@@ -11,19 +11,25 @@ import com.fs.starfarer.api.util.IntervalUtil;
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one tactical attack about every two months.
+ * While the Second AI War is active, starts one tactical attack on a 60-day cooldown,
+ * rolled within 20% each time.
  * Invalid targets and targets that already have an attack are skipped.
  */
 public class SAWTacticalAttackScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 60f;
 
-	protected IntervalUtil interval = new IntervalUtil(INTERVAL_DAYS, INTERVAL_DAYS);
+	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
 		if (!SecondAIWar.isActive()) return;
-		if (Global.getSector().hasScript(SAWTacticalAttackScheduler.class)) return;
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWTacticalAttackScheduler) {
+				((SAWTacticalAttackScheduler) script).adoptCurrentInterval();
+				return;
+			}
+		}
 		Global.getSector().addScript(new SAWTacticalAttackScheduler());
 	}
 
@@ -67,5 +73,9 @@ public class SAWTacticalAttackScheduler implements EveryFrameScript {
 		int targetIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWTacticalAttackTargets.WEIGHTS);
 		String result = SAWTacticalAttackMission.spawn(targetIndex);
 		AntebellumModPlugin.log.info("Antebellum: tactical-attack schedule target " + (targetIndex + 1) + ": " + result);
+	}
+
+	protected void adoptCurrentInterval() {
+		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
 	}
 }

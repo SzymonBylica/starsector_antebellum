@@ -5,8 +5,8 @@ import org.lazywizard.console.Console;
 import antebellum.intel.saw.SAWSupplyFleetMission;
 
 /**
- * AnteWarSupply [destination] [source]: spawn a Hegemony supply fleet.
- * Empty args list the choices. "random" picks a source and a destination.
+ * AnteWarSupply [faction] [destination] [source]: spawn a supply fleet.
+ * Empty args list the choices. "random" picks a faction, a source, and a destination.
  */
 public class AnteWarSupply extends AnteWarCommand {
 
@@ -17,7 +17,7 @@ public class AnteWarSupply extends AnteWarCommand {
 
 		String trimmed = args == null ? "" : args.trim();
 		if (trimmed.isEmpty() || "list".equalsIgnoreCase(trimmed) || "help".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarSupply <destination> [source]. " + SAWSupplyFleetMission.describeOptions());
+			Console.showMessage("AnteWarSupply [faction] [destination] [source]. " + SAWSupplyFleetMission.describeOptions());
 			return CommandResult.SUCCESS;
 		}
 
@@ -25,8 +25,9 @@ public class AnteWarSupply extends AnteWarCommand {
 		Console.showMessage(result);
 		if (result != null && (result.contains("failed") || result.contains("did not match")
 				|| result.contains("already active") || result.contains("The Second AI War")
-				|| result.contains("is missing") || result.contains("is not a Hegemony")
-				|| result.contains("not a landable") || result.contains("Use a destination"))) {
+				|| result.contains("is missing") || result.contains("is not owned")
+				|| result.contains("not a faction market") || result.contains("not a ")
+				|| result.contains("No ") || result.contains("Use an optional"))) {
 			return CommandResult.ERROR;
 		}
 		return CommandResult.SUCCESS;

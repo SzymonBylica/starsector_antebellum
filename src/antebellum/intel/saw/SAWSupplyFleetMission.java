@@ -9,7 +9,6 @@ import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
-import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
@@ -23,46 +22,39 @@ import com.fs.starfarer.api.util.Misc;
 import antebellum.AntebellumModPlugin;
 
 /**
- * Second AI War Hegemony supply convoy. A small trade fleet leaves a large Hegemony world
- * and lands on a planet in Valhalla or Yma. Ragnar is a star in Valhalla, and Ragnar Complex
- * is a station, so a Ragnar request uses a Valhalla planet.
+ * Second AI War supply convoy. A small trade fleet leaves a large world of its faction
+ * and delivers to a market owned by that same faction. Planets and stations both count.
+ * A missing or wrong-faction destination is skipped.
  *
- * The fleet is flagged {@code $isTradeFleet}, so war scoring and commerce-raider intercepts
- * treat it as a trade fleet. Commerce raider behavior is unchanged.
+ * The fleet is flagged {@code $isTradeFleet}, so war scoring treats it as a trade fleet.
+ * Commerce raiders can intercept a Hegemony convoy. The same size and flag let the Hegemony
+ * hunt a Tri-Tachyon convoy.
  */
 public class SAWSupplyFleetMission implements EveryFrameScript {
 
-	public static final String[] SOURCES = {"jangala", "chicomoztoc", "eventide"};
-	public static final String[] SOURCE_NAMES = {"Jangala", "Chicomoztoc", "Eventide"};
-	public static final String[] SOURCE_SYSTEMS = {"corvus", "aztlan", "samarra"};
+	public static final String[] HEG_SOURCES = {"jangala", "chicomoztoc", "eventide"};
+	public static final String[] HEG_SOURCE_NAMES = {"Jangala", "Chicomoztoc", "Eventide"};
+	public static final String[] TT_SOURCES = {"culann", "eochu_bres"};
+	public static final String[] TT_SOURCE_NAMES = {"Culann", "Eochu Bres"};
 
-	/** Inhabited planet markets. Stations, including Ragnar Complex, are not landing sites. */
-	public static final String[] DESTINATIONS = {
-			"raesvelg", "skathi",
-			"qaras", "hanan_pacha", "killa", "salamanca",
-	};
-	public static final String[] DESTINATION_NAMES = {
-			"Raesvelg", "Skathi",
-			"Qaras", "Hanan Pacha", "Killa", "Salamanca",
-	};
-	public static final String[] DESTINATION_SYSTEMS = {
-			"valhalla", "valhalla",
-			"yma", "yma", "yma", "yma",
-	};
+	public static final String[] HEG_DESTINATIONS = {"raesvelg", "qaras", "ragnar_complex", "arcadia_station"};
+	public static final String[] HEG_DESTINATION_NAMES = {"Raesvelg", "Qaras", "Ragnar Complex", "Citadel Arcadia"};
+	public static final String[] TT_DESTINATIONS = {"skathi", "port_tse", "tibicena"};
+	public static final String[] TT_DESTINATION_NAMES = {"Skathi", "Port Tse", "Tibicena"};
 
 	public static final float COMBAT_FP = 10f;
 	public static final float FREIGHTER_FP = 40f;
 	public static final float TRAVEL_DAYS = 90f;
-	public static final float LANDING_MARGIN = 250f;
+	public static final float DELIVERY_MARGIN = 250f;
 	public static final float LOST_FRACTION = 0.33f;
 	public static final int MAX_ACTIVE = 4;
 	public static final int SCHEDULER_MAX_ACTIVE = 2;
 
 	public static final String MEM_FLEET = "$ante_saw_supplyFleet";
 
+	protected String factionId;
 	protected String sourceId;
 	protected String destId;
-	protected String destNote;
 	protected CampaignFleetAPI fleet;
 	protected float spawnFP;
 	protected long startTimestamp;
@@ -74,11 +66,11 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
 		}
-		if (activeCount() >= MAX_ACTIVE) {
-			return spawnFailure("Four supply fleets are already active.");
-		}
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.error);
+		if (activeCount(resolved.factionId) >= MAX_ACTIVE) {
+			return spawnFailure("Four " + factionName(resolved.factionId) + " supply fleets are already active.");
+		}
 
 		SAWSupplyFleetMission mission = new SAWSupplyFleetMission();
 		String error = mission.begin(resolved);
@@ -88,9 +80,15 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	}
 
 	public static int activeCount() {
+		return activeCount(null);
+	}
+
+	public static int activeCount(String factionId) {
 		int count = 0;
 		for (EveryFrameScript script : Global.getSector().getScripts()) {
-			if (script instanceof SAWSupplyFleetMission && !script.isDone()) count++;
+			if (!(script instanceof SAWSupplyFleetMission) || script.isDone()) continue;
+			SAWSupplyFleetMission mission = (SAWSupplyFleetMission) script;
+			if (factionId == null || factionId.equals(mission.factionId)) count++;
 		}
 		return count;
 	}
@@ -106,84 +104,172 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Sources: Jangala [jangala] in Corvus, Chicomoztoc [chicomoztoc] in Aztlan, Eventide [eventide] in Samarra. "
-				+ "Destinations: Raesvelg [raesvelg] and Skathi [skathi] in Valhalla; "
-				+ "Qaras [qaras], Hanan Pacha [hanan_pacha], Killa [killa], and Salamanca [salamanca] in Yma. "
-				+ "Valhalla or Yma picks a planet in that system. "
-				+ "Ragnar is a star in Valhalla, and Ragnar Complex is a station, so ragnar uses Raesvelg or Skathi. "
-				+ "random picks a source and a destination. The war must be running.";
+		return "Faction: hegemony or tritachyon. "
+				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc], Eventide [eventide]. "
+				+ "Hegemony destinations: Raesvelg [raesvelg], Qaras [qaras], Ragnar Complex [ragnar_complex], Citadel Arcadia [arcadia_station]. "
+				+ "Tri-Tachyon sources: Culann [culann], Eochu Bres [eochu_bres]. "
+				+ "Tri-Tachyon destinations: Skathi [skathi], Port Tse [port_tse], Tibicena [tibicena]. "
+				+ "A destination must still be owned by the sending faction. "
+				+ "random picks a faction, a source, and a valid destination. The war must be running.";
 	}
 
 	protected static class ResolveResult {
 		boolean ok;
 		String error;
+		String factionId;
 		String sourceId;
 		String destId;
-		String destNote;
 	}
 
 	public static ResolveResult resolve(String args) {
 		ResolveResult result = new ResolveResult();
 		String raw = args == null ? "" : args.trim();
 		Random random = new Random();
-		if (raw.isEmpty() || "random".equalsIgnoreCase(raw)) {
-			result.destId = DESTINATIONS[random.nextInt(DESTINATIONS.length)];
-			result.sourceId = SOURCES[random.nextInt(SOURCES.length)];
+		String[] parts = raw.length() == 0 ? new String[0] : raw.split("\\s+");
+		int index = 0;
+		if (parts.length > 0 && matchFaction(parts[0]) != null) {
+			result.factionId = matchFaction(parts[0]);
+			index = 1;
+		}
+		if (parts.length == index || (parts.length == index + 1 && "random".equalsIgnoreCase(parts[index]))) {
+			if (result.factionId == null) {
+				result.factionId = random.nextBoolean() ? Factions.HEGEMONY : Factions.TRITACHYON;
+			}
+			result.destId = pickOwnedDestination(result.factionId, random);
+			result.sourceId = pickSource(result.factionId, random);
+			if (result.destId == null) {
+				result.error = "No " + factionName(result.factionId) + " supply destination is currently owned by that faction.";
+				return result;
+			}
+			if (result.sourceId == null) {
+				result.error = "No " + factionName(result.factionId) + " supply source is currently owned by that faction.";
+				return result;
+			}
 			result.ok = true;
 			return result;
 		}
-		String[] parts = raw.split("\\s+");
-		String dest = matchDestination(parts[0], random, result);
-		if (dest == null) {
-			result.error = "\"" + parts[0] + "\" did not match a supply destination. " + describeOptions();
+		String destToken = parts[index];
+		String destFaction = factionForDestination(destToken);
+		if (result.factionId == null) result.factionId = destFaction;
+		if (result.factionId == null) {
+			result.error = "\"" + destToken + "\" did not match a supply destination. " + describeOptions();
 			return result;
 		}
-		result.destId = dest;
-		if (parts.length > 2) {
-			result.error = "Use a destination and an optional source. " + describeOptions();
+		if (destFaction != null && !destFaction.equals(result.factionId)) {
+			result.error = destinationName(destToken) + " is not a " + factionName(result.factionId) + " destination.";
 			return result;
 		}
-		if (parts.length == 2) {
-			String source = matchSource(parts[1]);
+		String destId = matchDestination(result.factionId, destToken);
+		if (destId == null) {
+			result.error = "\"" + destToken + "\" did not match a supply destination. " + describeOptions();
+			return result;
+		}
+		result.destId = destId;
+		if (parts.length > index + 2) {
+			result.error = "Use an optional faction, a destination, and an optional source. " + describeOptions();
+			return result;
+		}
+		if (parts.length == index + 2) {
+			String source = matchSource(result.factionId, parts[index + 1]);
 			if (source == null) {
-				result.error = "\"" + parts[1] + "\" did not match Jangala, Chicomoztoc, or Eventide.";
+				result.error = "\"" + parts[index + 1] + "\" did not match a " + factionName(result.factionId) + " supply source.";
 				return result;
 			}
 			result.sourceId = source;
 		} else {
-			result.sourceId = SOURCES[random.nextInt(SOURCES.length)];
+			result.sourceId = pickSource(result.factionId, random);
+			if (result.sourceId == null) {
+				result.error = "No " + factionName(result.factionId) + " supply source is currently owned by that faction.";
+				return result;
+			}
 		}
 		result.ok = true;
 		return result;
 	}
 
-	protected static String matchDestination(String token, Random random, ResolveResult result) {
+	protected static String pickOwnedDestination(String factionId, Random random) {
+		String[] ids = destinations(factionId);
+		List<String> open = new ArrayList<String>();
+		for (int i = 0; i < ids.length; i++) {
+			if (ownedMarket(ids[i], factionId)) open.add(ids[i]);
+		}
+		if (open.isEmpty()) return null;
+		return open.get(random.nextInt(open.size()));
+	}
+
+	protected static String pickSource(String factionId, Random random) {
+		String[] ids = sources(factionId);
+		List<String> open = new ArrayList<String>();
+		for (int i = 0; i < ids.length; i++) {
+			if (ownedMarket(ids[i], factionId)) open.add(ids[i]);
+		}
+		if (open.isEmpty()) return null;
+		return open.get(random.nextInt(open.size()));
+	}
+
+	protected static boolean ownedMarket(String id, String factionId) {
+		MarketAPI market = market(id);
+		return market != null && market.getPrimaryEntity() != null && factionId.equals(market.getFactionId())
+				&& !market.isPlanetConditionMarketOnly();
+	}
+
+	protected static String[] sources(String factionId) {
+		return Factions.TRITACHYON.equals(factionId) ? TT_SOURCES : HEG_SOURCES;
+	}
+
+	protected static String[] destinations(String factionId) {
+		return Factions.TRITACHYON.equals(factionId) ? TT_DESTINATIONS : HEG_DESTINATIONS;
+	}
+
+	protected static String matchFaction(String token) {
 		String norm = normalize(token);
-		if ("valhalla".equals(norm)) {
-			return random.nextBoolean() ? "raesvelg" : "skathi";
+		if ("hegemony".equals(norm) || "heg".equals(norm)) return Factions.HEGEMONY;
+		if ("tritachyon".equals(norm) || "tritach".equals(norm) || "tt".equals(norm)) return Factions.TRITACHYON;
+		return null;
+	}
+
+	protected static String factionForDestination(String token) {
+		if (matchDestination(Factions.HEGEMONY, token) != null) return Factions.HEGEMONY;
+		if (matchDestination(Factions.TRITACHYON, token) != null) return Factions.TRITACHYON;
+		return null;
+	}
+
+	protected static String matchDestination(String factionId, String token) {
+		String norm = normalize(token);
+		if (Factions.HEGEMONY.equals(factionId)) {
+			if ("quaras".equals(norm)) return "qaras";
+			if ("ragnar".equals(norm) || "ragnarcomplex".equals(norm)) return "ragnar_complex";
+			if ("citadelarcadia".equals(norm) || "arcadia".equals(norm)) return "arcadia_station";
 		}
-		if ("yma".equals(norm)) {
-			String[] yma = {"qaras", "hanan_pacha", "killa", "salamanca"};
-			return yma[random.nextInt(yma.length)];
-		}
-		if ("ragnar".equals(norm) || "ragnarcomplex".equals(norm)) {
-			result.destNote = "Ragnar is a star in Valhalla, and Ragnar Complex is a station, so the fleet lands on a Valhalla planet.";
-			return random.nextBoolean() ? "raesvelg" : "skathi";
-		}
-		if ("hananpacha".equals(norm)) return "hanan_pacha";
-		for (int i = 0; i < DESTINATIONS.length; i++) {
-			if (norm.equals(normalize(DESTINATIONS[i])) || norm.equals(normalize(DESTINATION_NAMES[i]))) {
-				return DESTINATIONS[i];
-			}
+		if (Factions.TRITACHYON.equals(factionId) && "porttse".equals(norm)) return "port_tse";
+		String[] ids = destinations(factionId);
+		String[] names = Factions.TRITACHYON.equals(factionId) ? TT_DESTINATION_NAMES : HEG_DESTINATION_NAMES;
+		for (int i = 0; i < ids.length; i++) {
+			if (norm.equals(normalize(ids[i])) || norm.equals(normalize(names[i]))) return ids[i];
 		}
 		return null;
 	}
 
-	protected static String matchSource(String token) {
+	protected static String destinationName(String token) {
+		String heg = matchDestination(Factions.HEGEMONY, token);
+		if (heg != null) return heg;
+		String tt = matchDestination(Factions.TRITACHYON, token);
+		return tt != null ? tt : token;
+	}
+
+	protected static String matchSource(String factionId, String token) {
 		String norm = normalize(token);
-		if ("jangala".equals(norm) || "corvus".equals(norm)) return "jangala";
-		if ("chicomoztoc".equals(norm) || "aztlan".equals(norm)) return "chicomoztoc";
-		if ("eventide".equals(norm) || "samarra".equals(norm)) return "eventide";
+		String[] ids = sources(factionId);
+		String[] names = Factions.TRITACHYON.equals(factionId) ? TT_SOURCE_NAMES : HEG_SOURCE_NAMES;
+		for (int i = 0; i < ids.length; i++) {
+			if (norm.equals(normalize(ids[i])) || norm.equals(normalize(names[i]))) return ids[i];
+		}
+		if (Factions.HEGEMONY.equals(factionId)) {
+			if ("corvus".equals(norm)) return "jangala";
+			if ("aztlan".equals(norm)) return "chicomoztoc";
+			if ("samarra".equals(norm)) return "eventide";
+		}
+		if (Factions.TRITACHYON.equals(factionId) && "hybrasil".equals(norm)) return "culann";
 		return null;
 	}
 
@@ -192,25 +278,33 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		return value.toLowerCase(Locale.ROOT).replace(" ", "").replace("_", "").replace("-", "");
 	}
 
+	protected static String factionName(String factionId) {
+		if (Factions.TRITACHYON.equals(factionId)) return "Tri-Tachyon";
+		return "Hegemony";
+	}
+
 	protected String begin(ResolveResult resolved) {
+		factionId = resolved.factionId;
 		sourceId = resolved.sourceId;
 		destId = resolved.destId;
-		destNote = resolved.destNote;
 		MarketAPI source = market(sourceId);
 		MarketAPI dest = market(destId);
 		if (source == null || source.getPrimaryEntity() == null) return "Source world " + sourceId + " is missing.";
-		if (!Factions.HEGEMONY.equals(source.getFactionId())) {
-			return source.getName() + " is not a Hegemony world.";
+		if (!factionId.equals(source.getFactionId())) {
+			return source.getName() + " is not owned by " + factionName(factionId) + ".";
 		}
-		if (!landable(dest)) return "Destination " + destId + " is not a landable planet market.";
+		if (dest == null || dest.getPrimaryEntity() == null) return "Destination " + destId + " is missing.";
+		if (!factionId.equals(dest.getFactionId())) {
+			return dest.getName() + " is not owned by " + factionName(factionId) + ".";
+		}
+		if (dest.isPlanetConditionMarketOnly()) return "Destination " + destId + " is not a faction market.";
 
 		fleet = createFleet(source);
 		if (fleet == null) return "Failed to create the supply fleet at " + source.getName() + ".";
 		spawnFP = Math.max(1f, fleet.getFleetPoints());
 		startTimestamp = Global.getSector().getClock().getTimestamp();
 		giveTravel();
-		String message = describeSpawn();
-		AntebellumModPlugin.log.info("Antebellum: supply-fleet start " + message);
+		AntebellumModPlugin.log.info("Antebellum: supply-fleet start " + describeSpawn());
 		return null;
 	}
 
@@ -218,7 +312,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		FleetParamsV3 params = new FleetParamsV3(
 				source,
 				source.getLocationInHyperspace(),
-				Factions.HEGEMONY,
+				factionId,
 				null,
 				FleetTypes.TRADE,
 				COMBAT_FP,
@@ -228,9 +322,9 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		params.maxShipSize = 3;
 		CampaignFleetAPI created = FleetFactoryV3.createFleet(params);
 		if (created == null || created.isEmpty()) return null;
-		created.setFaction(Factions.HEGEMONY, true);
+		created.setFaction(factionId, true);
 		created.setNoAutoDespawn(Boolean.TRUE);
-		created.setName("Hegemony Supply Fleet");
+		created.setName(factionName(factionId) + " Supply Fleet");
 		created.getMemoryWithoutUpdate().set(MEM_FLEET, true);
 		created.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_TRADE_FLEET, true);
 		created.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_SOURCE_MARKET, source.getId());
@@ -239,10 +333,9 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	}
 
 	protected String describeSpawn() {
-		String text = "Hegemony supply fleet from " + sourceName() + " to " + destName()
-				+ " (" + (int) spawnFP + " FP). The fleet is a trade fleet and lands on the planet.";
-		if (destNote != null) text = text + " " + destNote;
-		return text;
+		return factionName(factionId) + " supply fleet from " + sourceName() + " to " + destName()
+				+ " (" + (int) spawnFP + " FP). The fleet is a trade fleet and delivers to a market owned by "
+				+ factionName(factionId) + ".";
 	}
 
 	protected void giveTravel() {
@@ -275,13 +368,18 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			lose(fleetLost() ? "The supply fleet was heavily damaged." : "The supply fleet was destroyed.");
 			return;
 		}
+		MarketAPI dest = market(destId);
+		if (dest == null || !factionId.equals(dest.getFactionId())) {
+			lose("The destination is no longer owned by " + factionName(factionId) + ".");
+			return;
+		}
 		noteArrival();
-		if (landed()) {
-			land();
+		if (delivered()) {
+			deliver();
 			return;
 		}
 		if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= TRAVEL_DAYS) {
-			lose("The supply fleet did not land within 90 days.");
+			lose("The supply fleet did not deliver within 90 days.");
 			return;
 		}
 		giveTravel();
@@ -292,23 +390,24 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		StarSystemAPI system = destSystem();
 		if (system == null || fleet.getContainingLocation() != system) return;
 		arrived = true;
-		String text = "Hegemony supply fleet arrived in " + system.getName() + " bound for " + destName() + ".";
+		String text = factionName(factionId) + " supply fleet arrived in " + system.getName()
+				+ " bound for " + destName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet arrival " + text);
 	}
 
-	protected boolean landed() {
+	protected boolean delivered() {
 		MarketAPI dest = market(destId);
 		if (!fleetAlive(fleet) || dest == null || dest.getPrimaryEntity() == null) return false;
-		SectorEntityToken planet = dest.getPrimaryEntity();
-		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
-		float reach = planet.getRadius() + fleet.getRadius() + LANDING_MARGIN;
-		return Misc.getDistance(fleet, planet) <= reach;
+		SectorEntityToken place = dest.getPrimaryEntity();
+		if (fleet.getContainingLocation() != place.getContainingLocation()) return false;
+		float reach = place.getRadius() + fleet.getRadius() + DELIVERY_MARGIN;
+		return Misc.getDistance(fleet, place) <= reach;
 	}
 
-	protected void land() {
+	protected void deliver() {
 		if (outcomeLogged) return;
 		outcomeLogged = true;
-		String text = "Hegemony supply fleet landed at " + destName() + ".";
+		String text = factionName(factionId) + " supply fleet delivered at " + destName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet landing " + text);
 		despawnFleet(fleet);
 		done = true;
@@ -317,7 +416,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected void lose(String reason) {
 		if (outcomeLogged) return;
 		outcomeLogged = true;
-		String text = "Hegemony supply fleet lost: " + reason;
+		String text = factionName(factionId) + " supply fleet lost: " + reason;
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet loss " + text);
 		despawnFleet(fleet);
 		done = true;
@@ -361,13 +460,6 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			return (StarSystemAPI) dest.getContainingLocation();
 		}
 		return null;
-	}
-
-	protected static boolean landable(MarketAPI dest) {
-		if (dest == null || dest.getPrimaryEntity() == null) return false;
-		if (dest.isPlanetConditionMarketOnly()) return false;
-		PlanetAPI planet = dest.getPlanetEntity();
-		return planet != null && planet.getMarket() == dest;
 	}
 
 	protected static MarketAPI market(String id) {

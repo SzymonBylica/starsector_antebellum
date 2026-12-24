@@ -7,14 +7,15 @@ import com.fs.starfarer.api.util.IntervalUtil;
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one Tri-Tachyon commerce raid about every 14 days.
+ * While the Second AI War is active, starts one Tri-Tachyon commerce raid on a 14-day cooldown,
+ * rolled within 20% each time.
  * A new raid is skipped when 5 raids are already active. Debug spawns may still raise the count to 10.
  */
 public class SAWCommerceRaidScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 14f;
 
-	protected IntervalUtil interval = new IntervalUtil(INTERVAL_DAYS, INTERVAL_DAYS);
+	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
@@ -60,12 +61,6 @@ public class SAWCommerceRaidScheduler implements EveryFrameScript {
 	}
 
 	protected void adoptCurrentInterval() {
-		if (interval == null) {
-			interval = new IntervalUtil(INTERVAL_DAYS, INTERVAL_DAYS);
-			return;
-		}
-		if (interval.getMaxInterval() != INTERVAL_DAYS) {
-			interval.setInterval(INTERVAL_DAYS, INTERVAL_DAYS);
-		}
+		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
 	}
 }

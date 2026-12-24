@@ -11,19 +11,25 @@ import com.fs.starfarer.api.util.IntervalUtil;
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one random disrupt raid about every two weeks.
+ * While the Second AI War is active, starts one random disrupt raid on a 14-day cooldown,
+ * rolled within 20% each time.
  * Invalid pairs and pairs that already have a mission are skipped.
  */
 public class SAWDisruptRaidScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 14f;
 
-	protected IntervalUtil interval = new IntervalUtil(INTERVAL_DAYS, INTERVAL_DAYS);
+	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
 		if (!SecondAIWar.isActive()) return;
-		if (Global.getSector().hasScript(SAWDisruptRaidScheduler.class)) return;
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWDisruptRaidScheduler) {
+				((SAWDisruptRaidScheduler) script).adoptCurrentInterval();
+				return;
+			}
+		}
 		Global.getSector().addScript(new SAWDisruptRaidScheduler());
 	}
 
@@ -67,5 +73,9 @@ public class SAWDisruptRaidScheduler implements EveryFrameScript {
 		int pairIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWDisruptPlanetPairs.WEIGHTS);
 		String result = SAWDisruptPlanetMission.spawn(pairIndex);
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet schedule pair " + (pairIndex + 1) + ": " + result);
+	}
+
+	protected void adoptCurrentInterval() {
+		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
 	}
 }
