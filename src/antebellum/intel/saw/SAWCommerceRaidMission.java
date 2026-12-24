@@ -768,6 +768,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE, true);
 		hideTransponder(fleet);
 		Misc.makeHostileToFaction(fleet, Factions.HEGEMONY, 30f);
+		Misc.makeNonHostileToFaction(fleet, Factions.HEGEMONY, 30f);
 	}
 
 	protected void hideTransponder(CampaignFleetAPI fleet) {
