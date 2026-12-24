@@ -60,8 +60,8 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	public static final String[] TT_SOURCES = {"culann", "eochu_bres"};
 	public static final String[] TT_SOURCE_NAMES = {"Culann", "Eochu Bres"};
-	public static final String[] HEG_SOURCES = {"jangala", "chicomoztoc"};
-	public static final String[] HEG_SOURCE_NAMES = {"Jangala", "Chicomoztoc"};
+	public static final String[] HEG_SOURCES = {"jangala", "chicomoztoc", "eventide"};
+	public static final String[] HEG_SOURCE_NAMES = {"Jangala", "Chicomoztoc", "Eventide"};
 
 	public static final float[] SIZE_FP = {190f, 220f, 240f, 270f, 300f};
 	public static final float[] SIZE_CHANCE = {0.10f, 0.25f, 0.30f, 0.25f, 0.10f};
@@ -188,7 +188,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		}
 		return "Places: " + places + ". "
 				+ "Tri-Tachyon sources: Culann [culann], Eochu Bres [eochu_bres]. "
-				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc]. "
+				+ "Hegemony sources: Jangala [jangala], Chicomoztoc [chicomoztoc], Eventide [eventide]. "
 				+ "Glasir does not match a planet or market. Use random to pick a free destination and both sources. "
 				+ "Each destination can have one battle at a time. "
 				+ "Yma, with Salamanca, is already an active system. There is no Salamanca system and no Maxios system. "
@@ -250,7 +250,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		for (int i = index; i < parts.length; i++) {
 			String source = matchSource(parts[i]);
 			if (source == null) {
-				result.error = "\"" + parts[i] + "\" did not match Culann, Eochu Bres, Jangala, or Chicomoztoc.";
+				result.error = "\"" + parts[i] + "\" did not match Culann, Eochu Bres, Jangala, Chicomoztoc, or Eventide.";
 				return result;
 			}
 			if (isTtSource(source)) {
@@ -267,8 +267,16 @@ public class SAWBattleMission implements EveryFrameScript {
 				heg = source;
 			}
 		}
-		if (tt == null) tt = TT_SOURCES[random.nextInt(TT_SOURCES.length)];
-		if (heg == null) heg = HEG_SOURCES[random.nextInt(HEG_SOURCES.length)];
+		if (tt == null) tt = pickOwnedSource(TT_SOURCES, Factions.TRITACHYON, random);
+		if (heg == null) heg = pickOwnedSource(HEG_SOURCES, Factions.HEGEMONY, random);
+		if (tt == null) {
+			result.error = "No Tri-Tachyon battle source is currently owned by Tri-Tachyon.";
+			return result;
+		}
+		if (heg == null) {
+			result.error = "No Hegemony battle source is currently owned by the Hegemony.";
+			return result;
+		}
 		result.ttSourceId = tt;
 		result.hegSourceId = heg;
 		result.ok = true;
@@ -310,7 +318,20 @@ public class SAWBattleMission implements EveryFrameScript {
 		if ("culann".equals(norm)) return "culann";
 		if ("eochubres".equals(norm) || "eochu".equals(norm)) return "eochu_bres";
 		if ("jangala".equals(norm)) return "jangala";
+		if ("eventide".equals(norm) || "samarra".equals(norm)) return "eventide";
 		return null;
+	}
+
+	protected static String pickOwnedSource(String[] sources, String factionId, Random random) {
+		ArrayList<String> open = new ArrayList<String>();
+		for (int i = 0; i < sources.length; i++) {
+			MarketAPI source = Global.getSector().getEconomy().getMarket(sources[i]);
+			if (source != null && source.getPrimaryEntity() != null && factionId.equals(source.getFactionId())) {
+				open.add(sources[i]);
+			}
+		}
+		if (open.isEmpty()) return null;
+		return open.get(random.nextInt(open.size()));
 	}
 
 	protected static boolean isTtSource(String sourceId) {

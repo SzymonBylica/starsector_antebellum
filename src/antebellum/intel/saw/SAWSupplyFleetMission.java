@@ -48,7 +48,6 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	public static final float DELIVERY_MARGIN = 250f;
 	public static final float LOST_FRACTION = 0.33f;
 	public static final int MAX_ACTIVE = 4;
-	public static final int SCHEDULER_MAX_ACTIVE = 2;
 
 	public static final String MEM_FLEET = "$ante_saw_supplyFleet";
 
@@ -57,6 +56,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected String destId;
 	protected CampaignFleetAPI fleet;
 	protected float spawnFP;
+	protected float lastFP;
 	protected long startTimestamp;
 	protected boolean arrived;
 	protected boolean done;
@@ -91,6 +91,19 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			if (factionId == null || factionId.equals(mission.factionId)) count++;
 		}
 		return count;
+	}
+
+	public static boolean isDestinationActive(String destId) {
+		if (destId == null) return false;
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (!(script instanceof SAWSupplyFleetMission) || script.isDone()) continue;
+			if (destId.equals(((SAWSupplyFleetMission) script).destId)) return true;
+		}
+		return false;
+	}
+
+	public static boolean destinationOwned(String destId, String factionId) {
+		return ownedMarket(destId, factionId);
 	}
 
 	public static void abortAll() {
@@ -302,6 +315,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 		fleet = createFleet(source);
 		if (fleet == null) return "Failed to create the supply fleet at " + source.getName() + ".";
 		spawnFP = Math.max(1f, fleet.getFleetPoints());
+		lastFP = spawnFP;
 		startTimestamp = Global.getSector().getClock().getTimestamp();
 		giveTravel();
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet start " + describeSpawn());
@@ -364,6 +378,9 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			abortBecauseWarEnded();
 			return;
 		}
+		if (fleetAlive(fleet) && !fleet.isEmpty()) {
+			lastFP = fleet.getFleetPoints();
+		}
 		if (!fleetAlive(fleet) || fleet.isEmpty() || fleetLost()) {
 			lose(fleetLost() ? "The supply fleet was heavily damaged." : "The supply fleet was destroyed.");
 			return;
@@ -416,6 +433,10 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 	protected void lose(String reason) {
 		if (outcomeLogged) return;
 		outcomeLogged = true;
+		if (reason != null && (reason.indexOf("destroyed") >= 0 || reason.indexOf("heavily damaged") >= 0)) {
+			boolean destroyed = reason.indexOf("destroyed") >= 0;
+			SAWWarScoreListener.scoreSupplyFleetLoss(fleet, factionId, spawnFP, lastFP, destroyed);
+		}
 		String text = factionName(factionId) + " supply fleet lost: " + reason;
 		AntebellumModPlugin.log.info("Antebellum: supply-fleet loss " + text);
 		despawnFleet(fleet);

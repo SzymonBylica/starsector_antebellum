@@ -35,4 +35,21 @@ public class SAWCooldown {
 		if (matches(interval, baseDays)) return interval;
 		return interval(baseDays);
 	}
+
+	/**
+	 * A new cooldown with a random start offset, so several war missions do not all fire together.
+	 * The first wait is a random fraction of the rolled interval.
+	 */
+	public static IntervalUtil startingInterval(float baseDays) {
+		IntervalUtil interval = interval(baseDays);
+		offset(interval);
+		return interval;
+	}
+
+	public static void offset(IntervalUtil interval) {
+		if (interval == null) return;
+		float duration = interval.getIntervalDuration();
+		if (duration <= 0f) return;
+		interval.setElapsed(duration * (float) Math.random());
+	}
 }

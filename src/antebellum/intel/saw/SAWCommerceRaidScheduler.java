@@ -15,7 +15,7 @@ public class SAWCommerceRaidScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 14f;
 
-	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
+	protected IntervalUtil interval = SAWCooldown.startingInterval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
@@ -61,6 +61,8 @@ public class SAWCommerceRaidScheduler implements EveryFrameScript {
 	}
 
 	protected void adoptCurrentInterval() {
-		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
+		if (!SAWCooldown.matches(interval, INTERVAL_DAYS)) {
+			interval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+		}
 	}
 }

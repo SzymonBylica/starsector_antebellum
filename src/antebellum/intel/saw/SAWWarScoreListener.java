@@ -36,6 +36,9 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	public static final float HEAVILY_DAMAGED_FRACTION = 0.33f;
 	public static final int MIN_POINTS = 1;
 	public static final int MAX_POINTS = 10;
+	/** Set on a live fleet after a battle loss for that fleet has already been scored. */
+	public static final String MEM_SCORED = "$ante_saw_warScored";
+	public static final String MEM_SCORED_IDS = "$ante_saw_scoredFleetIds";
 
 	/**
 	 * Askonia instability awards 2 devastation points per stability point below 5.
@@ -74,11 +77,11 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		List<CampaignFleetAPI> snapshots = battle.getSnapshotBothSides();
 		if (snapshots == null) return;
 		for (int i = 0; i < snapshots.size(); i++) {
-			scoreFleetLoss(snapshots.get(i));
+			scoreFleetLoss(snapshots.get(i), battle);
 		}
 	}
 
-	protected void scoreFleetLoss(CampaignFleetAPI snapshot) {
+	protected void scoreFleetLoss(CampaignFleetAPI snapshot, BattleAPI battle) {
 		if (snapshot == null || snapshot.getFaction() == null) return;
 		String factionId = snapshot.getFaction().getId();
 		if (!isBelligerent(factionId)) return;
@@ -102,6 +105,101 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		String state = destroyed ? "destroyed" : "heavily damaged";
 		award(factionId, magnitude, fleetName,
 				factionName(factionId) + " fleet " + fleetName + " was " + state + ".");
+		markScored(snapshot, battle);
+	}
+
+	/**
+	 * A supply fleet the mission removes as destroyed or heavily damaged still scores
+	 * when the battle listener did not already award that fleet. The killer faction is not checked.
+	 */
+	public static void scoreSupplyFleetLoss(CampaignFleetAPI fleet, String factionId, float spawnFP,
+			float lastFP, boolean destroyed) {
+		if (!SecondAIWar.isActive() || factionId == null) return;
+		if (!Factions.HEGEMONY.equals(factionId) && !Factions.TRITACHYON.equals(factionId)) return;
+		if (alreadyScored(fleet)) return;
+		if (fleet != null && scoredId(fleet.getId())) return;
+
+		float remaining = destroyed ? 0f : lastFP;
+		if (remaining < 0f) remaining = 0f;
+		float lost = spawnFP - remaining;
+		if (lost <= 0f) return;
+		lost *= TRADE_FLEET_MULT;
+
+		int magnitude = pointsForLoss(lost);
+		String fleetName = fleet != null && fleet.getName() != null && fleet.getName().length() > 0
+				? fleet.getName() : "supply fleet";
+		String state = destroyed ? "destroyed" : "heavily damaged";
+		SAWWarScoreListener listener = new SAWWarScoreListener();
+		String factionName = Factions.HEGEMONY.equals(factionId) ? "Hegemony" : "Tri-Tachyon";
+		if (Global.getSector().getFaction(factionId) != null) {
+			factionName = Global.getSector().getFaction(factionId).getDisplayName();
+		}
+		listener.award(factionId, magnitude, fleetName,
+				factionName + " fleet " + fleetName + " was " + state + ".");
+		if (fleet != null) {
+			fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
+			rememberScoredId(fleet.getId());
+		}
+	}
+
+	protected static boolean alreadyScored(CampaignFleetAPI fleet) {
+		return fleet != null && fleet.getMemoryWithoutUpdate().getBoolean(MEM_SCORED);
+	}
+
+	protected void markScored(CampaignFleetAPI snapshot, BattleAPI battle) {
+		if (snapshot == null) return;
+		String id = snapshot.getId();
+		rememberScoredId(id);
+		if (battle != null) markMatching(battle.getBothSides(), id);
+		markMatchingInSector(id);
+	}
+
+	protected static boolean scoredId(String id) {
+		if (id == null) return false;
+		Object raw = Global.getSector().getMemoryWithoutUpdate().get(MEM_SCORED_IDS);
+		if (!(raw instanceof List)) return false;
+		List<?> ids = (List<?>) raw;
+		for (int i = 0; i < ids.size(); i++) {
+			if (id.equals(ids.get(i))) return true;
+		}
+		return false;
+	}
+
+	protected static void rememberScoredId(String id) {
+		if (id == null) return;
+		Object raw = Global.getSector().getMemoryWithoutUpdate().get(MEM_SCORED_IDS);
+		List<String> ids;
+		if (raw instanceof List) {
+			ids = new java.util.ArrayList<String>();
+			List<?> existing = (List<?>) raw;
+			for (int i = 0; i < existing.size(); i++) {
+				if (existing.get(i) != null) ids.add(String.valueOf(existing.get(i)));
+			}
+		} else {
+			ids = new java.util.ArrayList<String>();
+		}
+		if (!ids.contains(id)) ids.add(id);
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_SCORED_IDS, ids);
+	}
+
+	protected void markMatching(List<CampaignFleetAPI> fleets, String id) {
+		if (fleets == null || id == null) return;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI fleet = fleets.get(i);
+			if (fleet != null && id.equals(fleet.getId())) {
+				fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
+			}
+		}
+	}
+
+	protected void markMatchingInSector(String id) {
+		if (id == null) return;
+		java.util.List<com.fs.starfarer.api.campaign.LocationAPI> locations = Global.getSector().getAllLocations();
+		for (int i = 0; i < locations.size(); i++) {
+			com.fs.starfarer.api.campaign.LocationAPI location = locations.get(i);
+			if (location == null) continue;
+			markMatching(location.getFleets(), id);
+		}
 	}
 
 	protected float snapshotPoints(CampaignFleetAPI snapshot) {

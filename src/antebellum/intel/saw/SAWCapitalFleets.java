@@ -2,6 +2,7 @@ package antebellum.intel.saw;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
@@ -10,6 +11,9 @@ import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetFactory.PatrolType;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
 import com.fs.starfarer.api.impl.campaign.fleets.PatrolAssignmentAI;
 import com.fs.starfarer.api.impl.campaign.fleets.PatrolFleetManager;
 import com.fs.starfarer.api.impl.campaign.fleets.PatrolFleetManager.PatrolFleetData;
@@ -101,6 +105,7 @@ public class SAWCapitalFleets implements EveryFrameScript {
 			AntebellumModPlugin.log.info("Antebellum: failed to create a heavy patrol at " + capital.getName());
 			return;
 		}
+		enlargeCapitalPatrol(fleet, capital);
 		SectorEntityToken entity = capital.getPrimaryEntity();
 		entity.getContainingLocation().addEntity(fleet);
 		fleet.setLocation(entity.getLocation().x, entity.getLocation().y);
@@ -109,7 +114,31 @@ public class SAWCapitalFleets implements EveryFrameScript {
 		PatrolFleetData data = new PatrolFleetData(fleet, PatrolType.HEAVY);
 		data.sourceMarket = capital;
 		fleet.addScript(new PatrolAssignmentAI(fleet, data));
-		AntebellumModPlugin.log.info("Antebellum: heavy patrol spawned at capital " + capital.getName());
+		AntebellumModPlugin.log.info("Antebellum: heavy patrol spawned at capital " + capital.getName()
+				+ " (" + fleet.getFleetPoints() + " FP).");
+	}
+
+	/** New capital patrols are 50% larger than the heavy patrol the market would otherwise spawn. */
+	protected static void enlargeCapitalPatrol(CampaignFleetAPI fleet, MarketAPI capital) {
+		if (fleet == null || capital == null) return;
+		float before = fleet.getFleetPoints();
+		if (before <= 0f) return;
+		float target = before * 1.5f;
+		FleetParamsV3 params = new FleetParamsV3(
+				capital,
+				capital.getLocationInHyperspace(),
+				capital.getFactionId(),
+				null,
+				FleetTypes.PATROL_LARGE,
+				0f, 0f, 0f, 0f, 0f, 0f, 0f);
+		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+		Random random = new Random();
+		int guard = 0;
+		while (fleet.getFleetPoints() + 0.5f < target && guard < 12) {
+			float need = target - fleet.getFleetPoints();
+			FleetFactoryV3.addFleetPoints(fleet, random, need, params, null);
+			guard++;
+		}
 	}
 
 	protected static CampaignFleetAPI findCapitalPatrol(String marketId) {

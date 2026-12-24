@@ -6,20 +6,22 @@ import java.util.Random;
 
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.util.IntervalUtil;
 
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one random disrupt raid on a 14-day cooldown,
- * rolled within 20% each time.
+ * While the Second AI War is active, each side starts one disrupt raid on its own 14-day cooldown,
+ * rolled within 20% each time. The two sides do not share a cooldown.
  * Invalid pairs and pairs that already have a mission are skipped.
  */
 public class SAWDisruptRaidScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 14f;
 
-	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
+	protected IntervalUtil hegemonyInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+	protected IntervalUtil triTachyonInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
@@ -53,21 +55,30 @@ public class SAWDisruptRaidScheduler implements EveryFrameScript {
 			done = true;
 			return;
 		}
+		adoptCurrentInterval();
 		float days = Global.getSector().getClock().convertToDays(amount);
-		interval.advance(days);
-		if (!interval.intervalElapsed()) return;
-		startRandomRaid();
+		tick(hegemonyInterval, days, Factions.HEGEMONY);
+		tick(triTachyonInterval, days, Factions.TRITACHYON);
 	}
 
-	protected void startRandomRaid() {
+	protected void tick(IntervalUtil interval, float days, String factionId) {
+		if (interval == null) return;
+		interval.advance(days);
+		if (!interval.intervalElapsed()) return;
+		startRandomRaid(factionId);
+	}
+
+	protected void startRandomRaid(String factionId) {
 		List<Integer> open = new ArrayList<Integer>();
 		for (int i = 0; i < SAWDisruptPlanetPairs.pairCount(); i++) {
+			if (!factionId.equals(SAWDisruptPlanetPairs.PAIR_ATTACKERS[i])) continue;
 			if (SAWDisruptPlanetMission.isPairActive(i)) continue;
 			if (!SAWDisruptPlanetPairs.resolve(i).ok) continue;
 			open.add(Integer.valueOf(i));
 		}
 		if (open.isEmpty()) {
-			AntebellumModPlugin.log.info("Antebellum: disrupt-planet schedule skipped; no valid idle pair.");
+			AntebellumModPlugin.log.info("Antebellum: disrupt-planet schedule skipped; no valid idle pair for "
+					+ factionId + ".");
 			return;
 		}
 		int pairIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWDisruptPlanetPairs.WEIGHTS);
@@ -76,6 +87,11 @@ public class SAWDisruptRaidScheduler implements EveryFrameScript {
 	}
 
 	protected void adoptCurrentInterval() {
-		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
+		if (!SAWCooldown.matches(hegemonyInterval, INTERVAL_DAYS)) {
+			hegemonyInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+		}
+		if (!SAWCooldown.matches(triTachyonInterval, INTERVAL_DAYS)) {
+			triTachyonInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+		}
 	}
 }

@@ -6,20 +6,22 @@ import java.util.Random;
 
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.util.IntervalUtil;
 
 import antebellum.AntebellumModPlugin;
 
 /**
- * While the Second AI War is active, starts one tactical attack on a 60-day cooldown,
- * rolled within 20% each time.
+ * While the Second AI War is active, each side starts one tactical attack on its own 60-day cooldown,
+ * rolled within 20% each time. The two sides do not share a cooldown.
  * Invalid targets and targets that already have an attack are skipped.
  */
 public class SAWTacticalAttackScheduler implements EveryFrameScript {
 
 	public static final float INTERVAL_DAYS = 60f;
 
-	protected IntervalUtil interval = SAWCooldown.interval(INTERVAL_DAYS);
+	protected IntervalUtil hegemonyInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+	protected IntervalUtil triTachyonInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
 	protected boolean done;
 
 	public static void ensure() {
@@ -53,21 +55,30 @@ public class SAWTacticalAttackScheduler implements EveryFrameScript {
 			done = true;
 			return;
 		}
+		adoptCurrentInterval();
 		float days = Global.getSector().getClock().convertToDays(amount);
-		interval.advance(days);
-		if (!interval.intervalElapsed()) return;
-		startRandomAttack();
+		tick(hegemonyInterval, days, Factions.HEGEMONY);
+		tick(triTachyonInterval, days, Factions.TRITACHYON);
 	}
 
-	protected void startRandomAttack() {
+	protected void tick(IntervalUtil interval, float days, String factionId) {
+		if (interval == null) return;
+		interval.advance(days);
+		if (!interval.intervalElapsed()) return;
+		startRandomAttack(factionId);
+	}
+
+	protected void startRandomAttack(String factionId) {
 		List<Integer> open = new ArrayList<Integer>();
 		for (int i = 0; i < SAWTacticalAttackTargets.targetCount(); i++) {
+			if (!factionId.equals(SAWTacticalAttackTargets.PAIR_ATTACKERS[i])) continue;
 			if (SAWTacticalAttackMission.isTargetActive(i)) continue;
 			if (!SAWTacticalAttackTargets.resolve(i).ok) continue;
 			open.add(Integer.valueOf(i));
 		}
 		if (open.isEmpty()) {
-			AntebellumModPlugin.log.info("Antebellum: tactical-attack schedule skipped; no valid idle target.");
+			AntebellumModPlugin.log.info("Antebellum: tactical-attack schedule skipped; no valid idle target for "
+					+ factionId + ".");
 			return;
 		}
 		int targetIndex = SAWTargetWeights.pickFrom(new Random(), open, SAWTacticalAttackTargets.WEIGHTS);
@@ -76,6 +87,11 @@ public class SAWTacticalAttackScheduler implements EveryFrameScript {
 	}
 
 	protected void adoptCurrentInterval() {
-		interval = SAWCooldown.adopt(interval, INTERVAL_DAYS);
+		if (!SAWCooldown.matches(hegemonyInterval, INTERVAL_DAYS)) {
+			hegemonyInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+		}
+		if (!SAWCooldown.matches(triTachyonInterval, INTERVAL_DAYS)) {
+			triTachyonInterval = SAWCooldown.startingInterval(INTERVAL_DAYS);
+		}
 	}
 }
