@@ -270,8 +270,6 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.transports = INVASION_TRANSPORTS;
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
-				FleetSpec.large(200f),
-				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
 		};
@@ -280,7 +278,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	/**
 	 * Close-to-victory Tri-Tachyon invasion of Ragnar Complex from Culann.
-	 * Three large fleets of 200, three medium fleets of 150, and two pickets of 100.
+	 * Two large fleets of 200, two medium fleets of 150, and two pickets of 100.
 	 * Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc, and their
 	 * combined strength is below the invading force.
 	 */
@@ -296,8 +294,6 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
 				FleetSpec.large(200f),
-				FleetSpec.large(200f),
-				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
@@ -316,7 +312,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	/**
 	 * Pre-desperation Hegemony pacification of Eochu Bres from Chicomoztoc.
-	 * Same force as the Ragnar invasion: three large fleets of 200, three medium fleets of 150,
+	 * Same force as the Ragnar invasion: two large fleets of 200, two medium fleets of 150,
 	 * and two pickets of 100. Tri-Tachyon defenders muster at Eochu Bres and Culann.
 	 * Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home.
 	 */
@@ -335,8 +331,6 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
 				FleetSpec.large(200f),
-				FleetSpec.large(200f),
-				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
@@ -352,8 +346,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Tri-Tachyon strike on the Hegemony capital. Meant for a later high-devastation,
 	 * Tri-Tachyon-winning trigger, which is not wired yet.
-	 * Slightly larger than the Eochu Bres force: three large fleets of 220, three medium fleets of 160,
-	 * and two pickets of 110. Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide.
+	 * Three large fleets of 220, three medium fleets of 160, and two pickets of 110.
+	 * Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide.
 	 * After a successful tactical bombardment the force destroys Chicomoztoc instead of invading.
 	 */
 	public static String spawnAztlan() {
@@ -523,10 +517,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Debug invasions. pirates: five pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
-				+ "two large fleets of 200, two medium fleets of 150, and a picket of 100 combat fleet points. "
+		return "Debug invasions. pirates: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
+				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
 				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
-				+ "three large fleets of 200, three medium fleets of 150, and two pickets of 100. "
+				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
 				+ "Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc and move to Ragnar Complex. "
 				+ "The force fights the station if one is present, bombards, then invades for "
 				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
