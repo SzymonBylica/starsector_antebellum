@@ -9,6 +9,7 @@ import com.fs.starfarer.api.campaign.SectorAPI;
 import antebellum.intel.saw.SAWBalanceIntel;
 import antebellum.intel.saw.SAWDevastationIntel;
 import antebellum.intel.saw.SAWDevastationThresholds;
+import antebellum.intel.saw.SAWAztlanNukeAftermathScript;
 import antebellum.intel.saw.SAWYmaWarEffects;
 import antebellum.intel.saw.SAWMapEffects;
 import antebellum.intel.saw.SAWBattleScheduler;
@@ -95,5 +96,6 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWWarScoreListener.clear();
 		}
 		SAWWarEventDialogScript.ensurePending();
+		SAWAztlanNukeAftermathScript.ensure();
 	}
 }

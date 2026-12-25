@@ -7,7 +7,8 @@ import antebellum.intel.saw.SAWInvasionMission;
 /**
  * AnteWarInvade: spawn a debug invasion. Empty args or pirates spawn the pirate invasion.
  * ragnar spawns the Tri-Tachyon invasion of Ragnar Complex.
- * eochu spawns the Hegemony pacification of Eochu Bres. There is no cooldown.
+ * eochu spawns the Hegemony pacification of Eochu Bres.
+ * aztlan spawns the Tri-Tachyon strike on Chicomoztoc. There is no cooldown.
  */
 public class AnteWarInvade extends AnteWarCommand {
 
@@ -18,7 +19,7 @@ public class AnteWarInvade extends AnteWarCommand {
 
 		String trimmed = args == null ? "" : args.trim();
 		if ("list".equalsIgnoreCase(trimmed) || "help".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarInvade [pirates|ragnar|eochu]. " + SAWInvasionMission.describeOptions());
+			Console.showMessage("AnteWarInvade [pirates|ragnar|eochu|aztlan]. " + SAWInvasionMission.describeOptions());
 			return CommandResult.SUCCESS;
 		}
 
@@ -32,8 +33,12 @@ public class AnteWarInvade extends AnteWarCommand {
 				|| "bres".equalsIgnoreCase(trimmed) || "hegemony".equalsIgnoreCase(trimmed)
 				|| "heg".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnEochu();
+		} else if ("aztlan".equalsIgnoreCase(trimmed) || "chicomoztoc".equalsIgnoreCase(trimmed)
+				|| "chico".equalsIgnoreCase(trimmed) || "capital".equalsIgnoreCase(trimmed)
+				|| "nuke".equalsIgnoreCase(trimmed)) {
+			result = SAWInvasionMission.spawnAztlan();
 		} else {
-			Console.showMessage("AnteWarInvade accepts pirates, ragnar, or eochu. "
+			Console.showMessage("AnteWarInvade accepts pirates, ragnar, eochu, or aztlan. "
 					+ SAWInvasionMission.describeOptions());
 			return CommandResult.BAD_SYNTAX;
 		}
