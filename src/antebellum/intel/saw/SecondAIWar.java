@@ -119,7 +119,7 @@ public class SecondAIWar {
 		StringBuilder sb = new StringBuilder("Second AI War is running.");
 		if (balance != null) {
 			sb.append(" Balance: ").append(balance.getProgress()).append("/").append(balance.getMaxProgress())
-				.append(" (0 = Tri-Tachyon wins, ").append(SAWBalanceIntel.START).append(" = even, ")
+				.append(" (0 = Tri-Tachyon wins, starts at ").append(SAWBalanceIntel.START).append(", ")
 				.append(balance.getMaxProgress()).append(" = Hegemony wins), monthly ")
 				.append(signed(balance.getMonthlyProgress())).append(".");
 		}
