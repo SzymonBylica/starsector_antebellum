@@ -24,8 +24,29 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int HANAN_PACHA_AND_KILLA = 200;
 
+	/** Qaras unrest. Presentation only in this pass. */
+	public static final int QARAS_UNREST = 250;
+
 	/** War drags on; Artemisia Sun steps down. Presentation only in this pass. */
 	public static final int SUN_STEPS_DOWN = 300;
+
+	/**
+	 * Roughly where vanilla history is supposed to end in a white peace.
+	 * A note only; the bar does not add a full event here.
+	 */
+	public static final int VANILLA_WHITE_PEACE_NOTE = 370;
+
+	/** Derinkuyu Mining Station unrest and rebellion. Presentation only in this pass. */
+	public static final int DERINKUYU_REBELLION = 400;
+
+	/** Kanta invades Tibicena. Presentation only in this pass. */
+	public static final int KANTA_TIBICENA = 500;
+
+	/** Nachiketa bombing. Presentation only in this pass. */
+	public static final int NACHIKETA_BOMBING = 550;
+
+	/** Eochu Bres attacked. Presentation only in this pass. */
+	public static final int EOCHU_BRES_ATTACKED = 600;
 
 	/**
 	 * Playtest alias: flip Garnir to a pirate market when devastation reaches this value.

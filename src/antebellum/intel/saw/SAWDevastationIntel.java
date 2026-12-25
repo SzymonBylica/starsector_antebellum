@@ -16,20 +16,24 @@ import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipCreator;
 import com.fs.starfarer.api.util.Misc;
 
 /**
- * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation: 0 to 500,
- * with Askonia-style stage icons and descriptions. Interest points sit on the same bar.
+ * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation,
+ * with Askonia-style stage icons and descriptions. The bar now runs from 0 to 600.
+ * Interest points sit on the same bar.
  * Map effects at configured devastation thresholds run from {@link #setProgress(int)} via {@link SAWMapEffects}.
  */
 public class SAWDevastationIntel extends BaseEventIntel {
 
-	public static final int PROGRESS_MAX = 500;
+	public static final int PROGRESS_MAX = 600;
 	public static final int PROGRESS_1 = 100;
 	public static final int PROGRESS_2 = 200;
 	public static final int PROGRESS_3 = 300;
 	public static final int PROGRESS_4 = 400;
+	public static final int PROGRESS_5 = 500;
+	/** Previous bar end, kept so a save from the 500-point war can be stretched onto the new scale. */
+	public static final int PREVIOUS_PROGRESS_MAX = 500;
 
 	public static final String KEY = "$ante_sawDevastation_ref";
-	/** Highest devastation level reached so far (0-5), kept after the war ends for endings and later content. */
+	/** Highest devastation level reached so far, kept after the war ends for endings and later content. */
 	public static final String MEM_LEVEL = "$ante_saw_devastationLevel";
 
 	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
@@ -39,8 +43,11 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		LEVEL_1,
 		DONN,
 		LEVEL_2,
+		QARAS,
 		LEVEL_3,
 		LEVEL_4,
+		KANTA,
+		NACHIKETA,
 		FINAL,
 	}
 
@@ -73,9 +80,12 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		addStage(Stage.LEVEL_1, SAWDevastationThresholds.GARNIR_PIRATES, StageIconSize.SMALL);
 		addStage(Stage.DONN, SAWDevastationThresholds.DONN_PIRATES, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_2, SAWDevastationThresholds.HANAN_PACHA_AND_KILLA, StageIconSize.MEDIUM);
+		addStage(Stage.QARAS, SAWDevastationThresholds.QARAS_UNREST, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_3, SAWDevastationThresholds.SUN_STEPS_DOWN, StageIconSize.LARGE);
-		addStage(Stage.LEVEL_4, PROGRESS_4, StageIconSize.MEDIUM);
-		addStage(Stage.FINAL, PROGRESS_MAX, StageIconSize.LARGE);
+		addStage(Stage.LEVEL_4, SAWDevastationThresholds.DERINKUYU_REBELLION, StageIconSize.MEDIUM);
+		addStage(Stage.KANTA, SAWDevastationThresholds.KANTA_TIBICENA, StageIconSize.SMALL);
+		addStage(Stage.NACHIKETA, SAWDevastationThresholds.NACHIKETA_BOMBING, StageIconSize.SMALL);
+		addStage(Stage.FINAL, SAWDevastationThresholds.EOCHU_BRES_ATTACKED, StageIconSize.LARGE);
 	}
 
 	protected Object readResolve() {
@@ -84,12 +94,24 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	}
 
 	/**
-	 * A war saved before the interest points still has the old stage list.
-	 * Rebuild the markers and mark the ones already passed, without firing them again.
+	 * A war saved on the old 500-point bar, or before the later interest points,
+	 * still has the old stage list. Rebuild the markers and mark the ones already passed,
+	 * without firing them again.
 	 */
 	public void adoptInterestStages() {
-		if (getDataFor(Stage.EPIPHANY) != null && getDataFor(Stage.DONN) != null) return;
+		EventStageData end = getDataFor(Stage.FINAL);
+		if (getMaxProgress() == PROGRESS_MAX
+				&& getDataFor(Stage.EPIPHANY) != null
+				&& getDataFor(Stage.DONN) != null
+				&& getDataFor(Stage.QARAS) != null
+				&& getDataFor(Stage.KANTA) != null
+				&& getDataFor(Stage.NACHIKETA) != null
+				&& end != null
+				&& end.progress == PROGRESS_MAX) {
+			return;
+		}
 		int saved = getProgress();
+		setMaxProgress(PROGRESS_MAX);
 		setupStages();
 		for (EventStageData stage : stages) {
 			if (stage.progress <= saved) stage.wasEverReached = true;
@@ -117,7 +139,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	}
 
 	protected static int levelForProgress(int progress) {
-		if (progress >= PROGRESS_MAX) return 5;
+		if (progress >= PROGRESS_MAX) return 6;
+		if (progress >= PROGRESS_5) return 5;
 		if (progress >= PROGRESS_4) return 4;
 		if (progress >= PROGRESS_3) return 3;
 		if (progress >= PROGRESS_2) return 2;
@@ -164,17 +187,34 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		} else if (stageId == Stage.LEVEL_2) {
 			info.addPara("Raiders burn freighters in every lane. Shipyards work around the clock to replace losses, "
 					+ "and worlds caught near the front learn to sleep in shelters.", initPad);
+		} else if (stageId == Stage.QARAS) {
+			info.addPara("Checkpoints and rumor spread through the outer colonies. Local authorities still speak of "
+					+ "order, but the streets have begun to keep their own counsel.", initPad);
 		} else if (stageId == Stage.LEVEL_3) {
 			info.addPara("Whole systems have been stripped of fleets and stations. Refugees crowd the spaceports of "
 					+ "neutral worlds, and once-loyal colonies quietly stop answering their masters' calls.", initPad);
+			addWhitePeaceNote(info);
 		} else if (stageId == Stage.LEVEL_4) {
-			info.addPara("Both powers are bleeding out. Desperate commanders speak openly of weapons that were never "
-					+ "meant to be used, and no one is certain any more who still holds them.", initPad);
+			info.addPara("Stations and mining habitats grow restless. Work crews speak of rebellion, and the fleets "
+					+ "that once held them in place are thinner every week.", initPad);
+			addWhitePeaceNote(info);
+		} else if (stageId == Stage.KANTA) {
+			info.addPara("Raiders no longer wait on the edge of the war. Whole fleets move against worlds that still "
+					+ "thought themselves defended.", initPad);
+		} else if (stageId == Stage.NACHIKETA) {
+			info.addPara("Bombardment is no longer a threat held in reserve. Worlds that still had lights on their "
+					+ "night sides learn what it is to go dark.", initPad);
 		} else if (stageId == Stage.FINAL) {
 			info.addPara("The Sector lies in ruin. Whoever wins will rule over ash, and the survivors are already "
 					+ "asking what there is left to fight over.", initPad);
 		}
 		addDebugLine(info, stageId, 10f);
+	}
+
+	protected void addWhitePeaceNote(TooltipMakerAPI info) {
+		info.addPara("Note: about " + SAWDevastationThresholds.VANILLA_WHITE_PEACE_NOTE
+				+ " devastation is roughly where vanilla is supposed to end with a white peace.",
+				10f);
 	}
 
 	protected String stageBullet(Object stageId) {
@@ -186,10 +226,16 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "Order on the frontier is starting to fray.";
 		} else if (stageId == Stage.LEVEL_2) {
 			return "Losses to fleets, convoys and worlds are mounting.";
+		} else if (stageId == Stage.QARAS) {
+			return "Unrest is beginning to show on the outer colonies.";
 		} else if (stageId == Stage.LEVEL_3) {
 			return "Devastation is spreading across the core worlds.";
 		} else if (stageId == Stage.LEVEL_4) {
-			return "Both powers have been crippled by the war.";
+			return "Stations and mining habitats are turning against their masters.";
+		} else if (stageId == Stage.KANTA) {
+			return "Raider fleets are moving against defended worlds.";
+		} else if (stageId == Stage.NACHIKETA) {
+			return "Bombardment is spreading to worlds that had kept their lights on.";
 		} else if (stageId == Stage.FINAL) {
 			return "The Sector lies in ruin.";
 		}
@@ -202,8 +248,11 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_1) return "First Losses";
 		if (stageId == Stage.DONN) return "Fraying Order";
 		if (stageId == Stage.LEVEL_2) return "Mounting Losses";
+		if (stageId == Stage.QARAS) return "Outer Unrest";
 		if (stageId == Stage.LEVEL_3) return "Widespread Destruction";
-		if (stageId == Stage.LEVEL_4) return "Crippled";
+		if (stageId == Stage.LEVEL_4) return "Station Rebellion";
+		if (stageId == Stage.KANTA) return "Raider Fleets";
+		if (stageId == Stage.NACHIKETA) return "Spreading Bombardment";
 		if (stageId == Stage.FINAL) return "Ruin";
 		return null;
 	}
@@ -218,8 +267,18 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "TEMPORARY DEBUG, remove later: Donn becomes pirate owned here!";
 		} else if (stageId == Stage.LEVEL_2) {
 			return "TEMPORARY DEBUG, remove later: Hanan Pacha and Killa are destroyed here!";
+		} else if (stageId == Stage.QARAS) {
+			return "TEMPORARY DEBUG, remove later: Qaras unrest here!";
 		} else if (stageId == Stage.LEVEL_3) {
 			return "TEMPORARY DEBUG, remove later: The war drags on and Artemisia Sun steps down here!";
+		} else if (stageId == Stage.LEVEL_4) {
+			return "TEMPORARY DEBUG, remove later: Derinkuyu Mining Station unrest and rebellion here!";
+		} else if (stageId == Stage.KANTA) {
+			return "TEMPORARY DEBUG, remove later: Kanta invades Tibicena here!";
+		} else if (stageId == Stage.NACHIKETA) {
+			return "TEMPORARY DEBUG, remove later: Nachiketa bombing here!";
+		} else if (stageId == Stage.FINAL) {
+			return "TEMPORARY DEBUG, remove later: Eochu Bres is attacked here!";
 		}
 		return null;
 	}
@@ -259,6 +318,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 
 	protected static String stageIconKey(Stage stage) {
 		if (stage == Stage.EPIPHANY || stage == Stage.DONN) return Stage.LEVEL_1.name();
+		if (stage == Stage.QARAS) return Stage.LEVEL_2.name();
+		if (stage == Stage.KANTA || stage == Stage.NACHIKETA) return Stage.LEVEL_4.name();
 		return stage.name();
 	}
 
