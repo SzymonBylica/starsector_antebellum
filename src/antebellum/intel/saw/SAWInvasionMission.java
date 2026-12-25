@@ -107,6 +107,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
 	/** How far a fight may pull a fleet from the planet before the invasion hold fails. */
 	public static final float FIGHT_HOLD_RANGE = 2000f;
+	/**
+	 * After a fight ends, fleets left outside the planet hold get this long to return.
+	 * Campaign travel is about 200 map units per burn level per day. A capital-heavy
+	 * invasion fleet is often burn 7 or 8, so closing the 2000 fight band can take more
+	 * than one day. Two days covers that return. A force that leaves the fight band,
+	 * or that is still outside the hold when this window ends, can still fail.
+	 */
+	public static final float FIGHT_RETURN_DAYS = 2f;
 	public static final float ESCORT_RANGE = SAWBattleMission.ESCORT_RANGE;
 	public static final float DEFENDER_LIFETIME_DAYS = SAWDisruptPlanetMission.DEFENDER_LIFETIME_DAYS;
 	public static final float DEFENDER_PURSUE_RANGE = SAWDisruptPlanetMission.DEFENDER_PURSUE_RANGE;
@@ -257,6 +265,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected long invadeStartTimestamp;
 	protected long occupyStartTimestamp;
 	protected boolean stationFightStarted;
+	protected boolean fightWasActive;
+	protected long fightReturnTimestamp;
 	protected boolean bombardAttempted;
 	protected boolean succeeded;
 	protected boolean failed;
@@ -1526,6 +1536,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 
 		holdDestroyedStation(target);
+		noteFightReturn(target);
 
 		if (forceInBattle()) {
 			if (phase == Phase.PREP) {
@@ -2215,6 +2226,90 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected boolean forceHoldingPlanet(MarketAPI target) {
+		boolean any = false;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (catchingUp(fleet)) continue;
+			any = true;
+			if (!holdingPlanet(fleet, target) && !presentDuringFight(fleet, target)
+					&& !returningAfterFight(fleet, target)) {
+				return false;
+			}
+		}
+		return any;
+	}
+
+	/**
+	 * A finished fight drops {@link #presentDuringFight}. Fleets left outside the 400 hold
+	 * still count while the return window is open and they remain inside the fight band.
+	 * Leaving that band, or staying outside the hold after the window, fails the force.
+	 */
+	protected boolean returningAfterFight(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fightReturnOpen() || !fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) {
+			return false;
+		}
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float nearPlanet = planet.getRadius() + fleet.getRadius() + FIGHT_HOLD_RANGE;
+		return Misc.getDistance(fleet, planet) <= nearPlanet;
+	}
+
+	protected boolean fightReturnOpen() {
+		if (fightReturnTimestamp == 0L) return false;
+		return Global.getSector().getClock().getElapsedDaysSince(fightReturnTimestamp) < FIGHT_RETURN_DAYS;
+	}
+
+	/**
+	 * Remember when a fight ends so the hold check does not fail on the first tick
+	 * while the fleets are still coming back to the planet.
+	 */
+	protected void noteFightReturn(MarketAPI target) {
+		if (forceInBattle()) {
+			fightWasActive = true;
+			fightReturnTimestamp = 0L;
+			return;
+		}
+		if (fightWasActive) {
+			fightWasActive = false;
+			if (fightLeftFleetsOutsideHold(target)) {
+				fightReturnTimestamp = Global.getSector().getClock().getTimestamp();
+				AntebellumModPlugin.log.info("Antebellum: invasion fight ended at "
+						+ (target != null ? target.getName() : targetId)
+						+ "; the force has " + (int) FIGHT_RETURN_DAYS
+						+ " days to return to the planet hold.");
+			} else {
+				fightReturnTimestamp = 0L;
+			}
+		}
+		if (fightReturnTimestamp != 0L && forceOnTightHold(target)) {
+			fightReturnTimestamp = 0L;
+		}
+	}
+
+	/** True when a counted fleet is still near the planet but outside the tight hold. */
+	protected boolean fightLeftFleetsOutsideHold(MarketAPI target) {
+		if (target == null || target.getPrimaryEntity() == null) return false;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (catchingUp(fleet)) continue;
+			if (holdingPlanet(fleet, target)) continue;
+			if (returningAfterFightBand(fleet, target)) return true;
+		}
+		return false;
+	}
+
+	protected boolean returningAfterFightBand(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) return false;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float nearPlanet = planet.getRadius() + fleet.getRadius() + FIGHT_HOLD_RANGE;
+		return Misc.getDistance(fleet, planet) <= nearPlanet;
+	}
+
+	/** The hold without the post-fight return allowance. */
+	protected boolean forceOnTightHold(MarketAPI target) {
 		boolean any = false;
 		for (int i = 0; i < attackers.size(); i++) {
 			CampaignFleetAPI fleet = attackers.get(i);
