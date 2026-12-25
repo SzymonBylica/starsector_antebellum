@@ -68,17 +68,25 @@ AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial 
 1:ante_ngcStartOriginal:Cycle 179 - Antebellum (Coming soon!)",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
 ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"ShowImageVisual illustrations bombard_saturation_result
-PlayCustomMusic music_encounter_tense","Hanan Pacha Destroyed
+PlayCustomMusic music_encounter_tense
+SetShortcut ante_sawEventClose ""ESCAPE""","Hanan Pacha Destroyed
 
-Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
+Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:ante_sawEventClose:Close,
 ,,,,,,
 # Second AI War: devastation 300 placeholder. Sun is not removed and faction leadership is unchanged.
-ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:defaultLeave:Close,
+ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense
+SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
 ,,,,,,
 # Second AI War: start and ending. Short generic text; the rest will be written later.
-ante_sawWarStarted,ante_sawWarStarted,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: The Second AI War has begun. The rest of this event text will be written later.",0:defaultLeave:Close,
+ante_sawWarStarted,ante_sawWarStarted,,"PlayCustomMusic music_encounter_tense
+SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: The Second AI War has begun. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
 ,,,,,,
-ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: The Second AI War has ended. The rest of this event text will be written later.",0:defaultLeave:Close,
+ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense
+SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: The Second AI War has ended. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
+,,,,,,
+# Close on an Antebellum event dialog. ResumeNormalMusic is required after PlayCustomMusic, or campaign music stays off.
+ante_sawEventClose,DialogOptionSelected,$option == ante_sawEventClose,"ResumeNormalMusic
+DismissDialog",,,
 ,,,,,,
 ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates
 FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
