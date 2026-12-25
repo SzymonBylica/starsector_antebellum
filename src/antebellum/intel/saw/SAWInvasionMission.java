@@ -355,7 +355,6 @@ public class SAWInvasionMission implements EveryFrameScript {
 			attackers.add(fleet);
 		}
 		addTransports();
-		attackerSpawnFP = Math.max(1f, remainingFP());
 
 		String defenderError = spawnDefenders(order, target);
 		if (defenderError != null) {
@@ -367,7 +366,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 		for (int i = 0; i < attackers.size(); i++) {
 			placeAt(attackers.get(i), source.getPrimaryEntity(), 80f + i * 40f);
 			configureAttacker(attackers.get(i), target, i);
+			attackers.get(i).forceSync();
 		}
+		attackerSpawnFP = Math.max(1f, remainingFP());
 
 		startTimestamp = Global.getSector().getClock().getTimestamp();
 		defenderSpawnTimestamp = startTimestamp;
@@ -1304,14 +1305,22 @@ public class SAWInvasionMission implements EveryFrameScript {
 			CampaignFleetAPI fleet = attackers.get(i);
 			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
 			any = true;
-			if (!inPlanetRange(fleet, target) && !inStationRange(fleet, target)) return false;
+			if (!fleetNearTarget(fleet, target)) return false;
 		}
 		return any;
 	}
 
 	protected boolean leadNearTarget(MarketAPI target) {
-		CampaignFleetAPI lead = lead();
-		return inPlanetRange(lead, target) || inStationRange(lead, target);
+		return fleetNearTarget(lead(), target);
+	}
+
+	/**
+	 * Arrival uses the same hold distance as the invasion itself. Contact range is tighter than a
+	 * fleet's orbit, so a force that had just destroyed the station could sit outside contact
+	 * range and keep switching between traveling to the planet and waiting for its escorts.
+	 */
+	protected boolean fleetNearTarget(CampaignFleetAPI fleet, MarketAPI target) {
+		return holdingPlanet(fleet, target) || inStationRange(fleet, target);
 	}
 
 	protected boolean forceHoldingPlanet(MarketAPI target) {
