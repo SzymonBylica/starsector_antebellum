@@ -12,16 +12,19 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
- * Two weeks later the destruction bombardment runs for 10 days, using the same glow as an invasion.
+ * Sixteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
  * Five days into that animation, Hanan Pacha and Killa switch to the vanilla ruined state.
- * The battle stays open and keeps fighting through the animation.
+ * Killa gets the same bombardment glow from one day before that switch, for two days.
+ * The battle stays open and keeps fighting through the Hanan animation.
  */
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	public static final String MEM_START = "$ante_saw_hananSequenceStart";
-	public static final float BATTLE_WAIT_DAYS = 14f;
+	public static final float BATTLE_WAIT_DAYS = 16f;
 	public static final float BOMBARD_DAYS = 10f;
 	public static final float SWITCH_AFTER_BOMBARD_DAYS = 5f;
+	public static final float KILLA_ANIM_BEFORE_SWITCH_DAYS = 1f;
+	public static final float KILLA_ANIM_DAYS = 2f;
 
 	protected PlanetAPI hanan;
 	protected boolean started;
@@ -71,8 +74,9 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 		float bombardDays = sinceStart - BATTLE_WAIT_DAYS;
 		if (bombardDays < BOMBARD_DAYS) {
-			keepBombardmentVisual();
+			keepBombardmentVisual(hanan, intensityFor(bombardDays));
 		}
+		keepKillaVisual(bombardDays);
 
 		if (!switched && bombardDays >= SWITCH_AFTER_BOMBARD_DAYS) {
 			SAWYmaWarEffects.removeHananColonyIfPresent();
@@ -139,17 +143,41 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		return null;
 	}
 
-	/** Same glow the invasion plays, restarted so it lasts the full bombardment window. */
-	protected void keepBombardmentVisual() {
-		if (bombardmentVisualRunning(hanan)) return;
-		MarketCMD.addBombardVisual(hanan);
+	/**
+	 * Animation days 1-3 normal, day 4 twice, days 5-7 five times, day 8 twice, days 9-10 normal.
+	 */
+	protected int intensityFor(float bombardDays) {
+		if (bombardDays < 3f) return 1;
+		if (bombardDays < 4f) return 2;
+		if (bombardDays < 7f) return 5;
+		if (bombardDays < 8f) return 2;
+		return 1;
 	}
 
-	protected boolean bombardmentVisualRunning(SectorEntityToken planet) {
-		if (planet == null || planet.getScripts() == null) return false;
-		for (EveryFrameScript script : planet.getScripts()) {
-			if (script instanceof MarketCMD.BombardmentAnimation && !script.isDone()) return true;
+	protected void keepKillaVisual(float bombardDays) {
+		float start = SWITCH_AFTER_BOMBARD_DAYS - KILLA_ANIM_BEFORE_SWITCH_DAYS;
+		if (bombardDays < start || bombardDays >= start + KILLA_ANIM_DAYS) return;
+		SectorEntityToken killa = Global.getSector().getEntityById(SAWYmaWarEffects.MARKET_KILLA);
+		keepBombardmentVisual(killa, 1);
+	}
+
+	/** Same glow the invasion plays, stacked and restarted so the requested number stay active. */
+	protected void keepBombardmentVisual(SectorEntityToken planet, int copies) {
+		if (planet == null || copies <= 0) return;
+		int running = bombardmentVisualCount(planet);
+		while (running < copies) {
+			MarketCMD.addBombardVisual(planet);
+			running++;
+			if (!planet.isInCurrentLocation()) return;
 		}
-		return false;
+	}
+
+	protected int bombardmentVisualCount(SectorEntityToken planet) {
+		if (planet == null || planet.getScripts() == null) return 0;
+		int count = 0;
+		for (EveryFrameScript script : planet.getScripts()) {
+			if (script instanceof MarketCMD.BombardmentAnimation && !script.isDone()) count++;
+		}
+		return count;
 	}
 }
