@@ -17,8 +17,9 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
- * Tri-Tachyon victory and 500 a Hegemony victory, with a last-ditch threshold near each end. For now the thresholds
- * only post intel updates and set global memory flags; reaching either end finishes the war event.
+ * Tri-Tachyon victory and 500 a Hegemony victory, with a close-to-victory mark near each end and a last-ditch
+ * threshold further out. The last-ditch thresholds set global memory flags and do not draw markers. Reaching
+ * either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
@@ -75,17 +76,14 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		setMaxProgress(HEGEMONY_VICTORY);
 
 		addStage(Stage.TRITACHYON_VICTORY, TRITACHYON_VICTORY, StageIconSize.LARGE);
-		addStage(Stage.HEGEMONY_DESPERATE, HEGEMONY_DESPERATE, StageIconSize.MEDIUM);
-		addStage(Stage.TRITACHYON_CLOSE, TRITACHYON_CLOSE, StageIconSize.SMALL);
+		addStage(Stage.TRITACHYON_CLOSE, TRITACHYON_CLOSE, StageIconSize.LARGE);
 		addStage(Stage.TRITACHYON_ADVANTAGE, TRITACHYON_ADVANTAGE, StageIconSize.SMALL);
 		addStage(Stage.HEGEMONY_ADVANTAGE, HEGEMONY_ADVANTAGE, StageIconSize.SMALL);
-		addStage(Stage.TRITACHYON_DESPERATE, TRITACHYON_DESPERATE, StageIconSize.MEDIUM);
-		addStage(Stage.HEGEMONY_CLOSE, HEGEMONY_CLOSE, StageIconSize.SMALL);
+		addStage(Stage.HEGEMONY_CLOSE, HEGEMONY_CLOSE, StageIconSize.LARGE);
 		addStage(Stage.HEGEMONY_VICTORY, HEGEMONY_VICTORY, StageIconSize.LARGE);
 
 		getDataFor(Stage.TRITACHYON_VICTORY).showIconIfFirstStage = true;
-		for (Stage stage : Stage.values()) {
-			EventStageData esd = getDataFor(stage);
+		for (EventStageData esd : stages) {
 			esd.keepIconBrightWhenLaterStageReached = true;
 			esd.alwaysShowIconAtFullBrightness = true;
 			// updates are sent from checkThresholds() instead, since this bar moves in both directions
@@ -113,7 +111,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	 * later numbers first. The 0-400 bar keeps the same score and only the Hegemony end moves to 500.
 	 */
 	public void adoptCurrentScale() {
-		if (getMaxProgress() == HEGEMONY_VICTORY && hasAdvantageMarkers()) return;
+		if (getMaxProgress() == HEGEMONY_VICTORY && hasCurrentMarkers()) return;
 		int saved = getProgress();
 		boolean sameScale = getMaxProgress() == HEGEMONY_VICTORY;
 		if (getMaxProgress() == ORIGINAL_HEGEMONY_VICTORY) {
@@ -134,11 +132,17 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		setProgress(saved);
 	}
 
-	protected boolean hasAdvantageMarkers() {
-		return getDataFor(Stage.TRITACHYON_CLOSE) != null
+	protected boolean hasCurrentMarkers() {
+		EventStageData tritachyonClose = getDataFor(Stage.TRITACHYON_CLOSE);
+		EventStageData hegemonyClose = getDataFor(Stage.HEGEMONY_CLOSE);
+		return tritachyonClose != null
+				&& tritachyonClose.iconSize == StageIconSize.LARGE
 				&& getDataFor(Stage.TRITACHYON_ADVANTAGE) != null
 				&& getDataFor(Stage.HEGEMONY_ADVANTAGE) != null
-				&& getDataFor(Stage.HEGEMONY_CLOSE) != null;
+				&& hegemonyClose != null
+				&& hegemonyClose.iconSize == StageIconSize.LARGE
+				&& getDataFor(Stage.HEGEMONY_DESPERATE) == null
+				&& getDataFor(Stage.TRITACHYON_DESPERATE) == null;
 	}
 
 	@Override
@@ -175,12 +179,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		if (!hegemonyDesperate && progress <= HEGEMONY_DESPERATE) {
 			hegemonyDesperate = true;
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_HEGEMONY_DESPERATE, true);
-			sendUpdateIfPlayerHasIntel(getDataFor(Stage.HEGEMONY_DESPERATE), text);
 		}
 		if (!tritachyonDesperate && progress >= TRITACHYON_DESPERATE) {
 			tritachyonDesperate = true;
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_TRITACHYON_DESPERATE, true);
-			sendUpdateIfPlayerHasIntel(getDataFor(Stage.TRITACHYON_DESPERATE), text);
 		}
 	}
 
@@ -195,10 +197,6 @@ public class SAWBalanceIntel extends BaseEventIntel {
 				info.addPara("The Hegemony declares victory", tc, initPad);
 			} else if (esd.id == Stage.TRITACHYON_VICTORY) {
 				info.addPara("Tri-Tachyon declares victory", tc, initPad);
-			} else if (esd.id == Stage.HEGEMONY_DESPERATE) {
-				info.addPara("The Hegemony prepares a last-ditch offensive", tc, initPad);
-			} else if (esd.id == Stage.TRITACHYON_DESPERATE) {
-				info.addPara("Tri-Tachyon prepares a last-ditch offensive", tc, initPad);
 			}
 		}
 	}
@@ -230,14 +228,6 @@ public class SAWBalanceIntel extends BaseEventIntel {
 					tooltip.addTitle("Tri-Tachyon Victory");
 					tooltip.addPara("The Hegemony abandons its demand for inspections, and the megacorporations learn "
 							+ "that the Hegemony can be defied.", opad);
-				} else if (esd.id == Stage.HEGEMONY_DESPERATE) {
-					tooltip.addTitle("Hegemony Desperation");
-					tooltip.addPara("With the war all but lost, the Hegemony will gamble on a last-ditch offensive "
-							+ "against Tri-Tachyon's heartland.", opad);
-				} else if (esd.id == Stage.TRITACHYON_DESPERATE) {
-					tooltip.addTitle("Tri-Tachyon Desperation");
-					tooltip.addPara("With the war all but lost, Tri-Tachyon will gamble on a last-ditch offensive "
-							+ "against the Hegemony.", opad);
 				} else if (esd.id == Stage.TRITACHYON_CLOSE) {
 					tooltip.addTitle("Tri-Tachyon is close to victory");
 				} else if (esd.id == Stage.TRITACHYON_ADVANTAGE) {
