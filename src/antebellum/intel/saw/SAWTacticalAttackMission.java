@@ -284,7 +284,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	}
 
 	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target) {
-		fleet.setName(target.getName() + (defenderRoll == DefenderRoll.PICKET ? " Picket" : " Defense Fleet"));
+		fleet.setName(target.getName() + (defenderRoll == DefenderRoll.PICKET ? " Defense Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
 		makeHostileTo(fleet, attackerFactionId);
 		holdMissionCourse(fleet);

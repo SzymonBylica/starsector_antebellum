@@ -423,7 +423,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			if (fleet == null) return "Failed to create the defending fleet at " + target.getName() + ".";
 			defenders.add(fleet);
 			placeAt(fleet, target.getPrimaryEntity(), 120f);
-			configureDefender(fleet, target, target);
+			configureDefender(fleet, target, target, defenderRoll == DefenderRoll.PICKET);
 			giveDefenderOrbit(fleet, target);
 			return null;
 		}
@@ -446,7 +446,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			defenders.add(fleet);
 			defenderCombatFP += spec.fleet.combatFP;
 			placeAt(fleet, muster.getPrimaryEntity(), 120f + i * 40f);
-			configureDefender(fleet, target, muster);
+			configureDefender(fleet, target, muster, spec.fleet != null && SIZE_PICKET.equals(spec.fleet.size));
 			if (target.getId().equals(muster.getId())) giveDefenderOrbit(fleet, target);
 			else giveDefenderTravel(fleet, target);
 		}
@@ -492,12 +492,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 		return -1;
 	}
 
-	protected String fleetName(String size, int index) {
-		String base = "Invasion Fleet";
-		if (SIZE_MEDIUM.equals(size)) base = "Invasion Detachment";
-		else if (SIZE_PICKET.equals(size)) base = "Invasion Picket";
-		if (fleetSpecs != null && fleetSpecs.length > 1) return base + " " + (index + 1);
-		return base;
+	protected String fleetName(String size) {
+		if (SIZE_MEDIUM.equals(size)) return "Invasion Detachment";
+		if (SIZE_PICKET.equals(size)) return "Invasion Scout";
+		return "Invasion Fleet";
 	}
 
 	protected CampaignFleetAPI createWarFleet(MarketAPI source, String factionId, float combatFP, String fleetType,
@@ -558,16 +556,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void configureAttacker(CampaignFleetAPI fleet, MarketAPI target, int index) {
 		String size = fleetSpecs != null && index < fleetSpecs.length ? fleetSpecs[index].size : SIZE_LARGE;
-		fleet.setName(fleetName(size, index));
+		fleet.setName(fleetName(size));
 		fleet.getMemoryWithoutUpdate().set(MEM_ATTACKER, true);
 		makeHostileTo(fleet, target.getFactionId());
 		holdMissionCourse(fleet);
 	}
 
-	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target, MarketAPI muster) {
+	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target, MarketAPI muster, boolean picket) {
 		String home = muster != null ? muster.getName() : target.getName();
-		boolean picket = defenderRoll == DefenderRoll.PICKET;
-		fleet.setName(home + (picket ? " Picket" : " Defense Fleet"));
+		fleet.setName(home + (picket ? " Defense Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
 		makeHostileTo(fleet, attackerFactionId);
 		holdMissionCourse(fleet);
