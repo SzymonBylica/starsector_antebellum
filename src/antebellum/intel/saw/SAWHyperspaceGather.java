@@ -17,7 +17,8 @@ import org.lwjgl.util.vector.Vector2f;
  * Hyperspace gather used by multi-fleet war missions.
  * Prefer the fringe hyperspace jump into the target system closest to the destination.
  * If none exists, use the system hyperspace anchor, then an in-system fringe jump.
- * Star and gas-giant anchors are skipped.
+ * Star and gas-giant anchors are skipped. After the gather, the force regroups at one
+ * in-system jump before traveling on to the destination.
  */
 public class SAWHyperspaceGather {
 
@@ -25,7 +26,8 @@ public class SAWHyperspaceGather {
 	public static final float WAIT_DAYS = SAWInvasionMission.GATHER_WAIT_DAYS;
 	/**
 	 * The gather clock starts when the first living fleet arrives. After this many days the
-	 * arrived force enters even if some fleets are still missing.
+	 * arrived force enters even if some fleets are still missing. Until then the force does
+	 * not enter while most of the living force is still missing.
 	 */
 	public static final float TIME_LIMIT_DAYS = SAWInvasionMission.GATHER_TIME_LIMIT_DAYS;
 	/** Hyperspace arrival uses the same wide range as a commerce-raid jump wait. */
@@ -68,6 +70,74 @@ public class SAWHyperspaceGather {
 		if (gather == null) return "the gather point";
 		if (gather.getName() != null && gather.getName().length() > 0) return gather.getName();
 		return gather.getId() != null ? gather.getId() : "the gather point";
+	}
+
+	/**
+	 * One in-system regroup point after the hyperspace gather. Prefer the in-system end of
+	 * the gather jump, so every fleet uses that same jump. If the gather point has no
+	 * in-system end, use the fringe in-system jump closest to the destination.
+	 */
+	public static SectorEntityToken pickInSystemWaypoint(SectorEntityToken gather, SectorEntityToken place) {
+		StarSystemAPI system = systemOf(place);
+		if (system == null && gather != null) system = systemOf(gather);
+		SectorEntityToken linked = inSystemEnd(gather, system);
+		if (linked != null) return linked;
+		return closestInSystemJump(system, place);
+	}
+
+	/**
+	 * Hyperspace entrance that leads to the in-system waypoint. Prefer the gather jump.
+	 * If the gather point is not a hyperspace jump, use the fringe hyperspace jump into
+	 * the target system closest to the destination.
+	 */
+	public static SectorEntityToken pickHyperEntrance(SectorEntityToken gather, SectorEntityToken place) {
+		if (gather != null && gather.isInHyperspace() && isFringeJump(gather)) return gather;
+		StarSystemAPI system = systemOf(place);
+		if (system == null && gather != null) system = systemOf(gather);
+		Vector2f hyperLoc = hyperLocation(place, system);
+		return closestHyperJump(system, hyperLoc);
+	}
+
+	/**
+	 * Next hop after the hyperspace gather. A fleet still outside first goes to the shared
+	 * hyperspace entrance, then to the shared in-system waypoint. Once the fleet is inside
+	 * the target system it goes to that waypoint.
+	 */
+	public static SectorEntityToken entryHop(CampaignFleetAPI fleet, SectorEntityToken gather,
+			SectorEntityToken waypoint, SectorEntityToken place, float holdMargin) {
+		if (waypoint == null) return null;
+		if (fleet != null && waypoint.getContainingLocation() != null
+				&& fleet.getContainingLocation() == waypoint.getContainingLocation()) {
+			return waypoint;
+		}
+		SectorEntityToken entrance = pickHyperEntrance(gather, place);
+		if (fleet != null && fleet.isInHyperspace() && entrance != null
+				&& !fleetAtGather(fleet, entrance, holdMargin)) {
+			return entrance;
+		}
+		return waypoint;
+	}
+
+	public static boolean fleetAtWaypoint(CampaignFleetAPI fleet, SectorEntityToken waypoint, float holdMargin) {
+		if (fleet == null || waypoint == null || waypoint.getContainingLocation() == null) return false;
+		if (fleet.getContainingLocation() != waypoint.getContainingLocation()) return false;
+		float reach = waypoint.getRadius() + fleet.getRadius() + holdMargin;
+		return Misc.getDistance(fleet, waypoint) <= reach;
+	}
+
+	protected static SectorEntityToken inSystemEnd(SectorEntityToken gather, StarSystemAPI system) {
+		if (!(gather instanceof JumpPointAPI) || system == null) return null;
+		JumpPointAPI point = (JumpPointAPI) gather;
+		List<JumpPointAPI.JumpDestination> destinations = point.getDestinations();
+		if (destinations == null) return null;
+		for (int i = 0; i < destinations.size(); i++) {
+			JumpPointAPI.JumpDestination destination = destinations.get(i);
+			if (destination == null || destination.getDestination() == null) continue;
+			SectorEntityToken end = destination.getDestination();
+			if (end.getContainingLocation() == system) return end;
+			if (end.getStarSystem() == system) return end;
+		}
+		return null;
 	}
 
 	protected static StarSystemAPI targetSystem(MarketAPI target) {

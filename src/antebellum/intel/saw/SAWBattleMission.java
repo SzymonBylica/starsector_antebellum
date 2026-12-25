@@ -109,6 +109,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		boolean gatherTrip;
 		boolean gatherTimedOut;
 		SectorEntityToken gatherPoint;
+		SectorEntityToken inSystemWaypoint;
+		boolean waypointReached;
 		long gatherStartTimestamp;
 		long gatherReadyTimestamp;
 		List<CampaignFleetAPI> gatherCommitted = new ArrayList<CampaignFleetAPI>();
@@ -538,7 +540,8 @@ public class SAWBattleMission implements EveryFrameScript {
 				+ " (" + describeForce(hegemony) + "). "
 				+ "Escorts follow the lead fleet. Prep " + (int) PREP_DAYS
 				+ " days. A force of several fleets gathers in hyperspace near the destination for up to "
-				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then travels, then a " + (int) LEASH_DAYS + "-day leash.";
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then regroups at one jump point inside the system, then travels, then a "
+				+ (int) LEASH_DAYS + "-day leash.";
 	}
 
 	protected String describeForce(Force force) {
@@ -651,22 +654,31 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (force.gatherCommitted.isEmpty() && lead(force) != null) force.gatherCommitted.add(lead(force));
 		force.gatherTrip = false;
 		force.phase = Phase.APPROACH;
+		force.inSystemWaypoint = SAWHyperspaceGather.pickInSystemWaypoint(force.gatherPoint, place());
+		force.waypointReached = force.inSystemWaypoint == null;
 		int missing = missingGatherCount(force);
+		String via = force.inSystemWaypoint != null
+				? " by " + SAWHyperspaceGather.name(force.inSystemWaypoint) : "";
 		if (timedOut) {
 			AntebellumModPlugin.log.info("Antebellum: battle gather time limit expired at "
 					+ SAWHyperspaceGather.name(force.gatherPoint)
 					+ " with " + missing + " missing fleet" + (missing == 1 ? "" : "s")
-					+ ". The arrived force is entering " + placeName(placeId)
+					+ ". The arrived force is entering " + placeName(placeId) + via
 					+ ". Missing fleets stay assigned and keep traveling to catch up.");
 		} else {
 			AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
 					+ " gathered at " + SAWHyperspaceGather.name(force.gatherPoint)
-					+ "; entering " + placeName(placeId) + ".");
+					+ "; entering " + placeName(placeId) + via + ".");
 		}
 		giveApproach(force);
 	}
 
 	protected void giveApproach(Force force) {
+		if (force == null) return;
+		if (!force.waypointReached && force.inSystemWaypoint != null) {
+			giveWaypointApproach(force);
+			return;
+		}
 		SectorEntityToken destination = place();
 		if (destination == null) return;
 		keepGatherAssigned(force, false);
@@ -675,6 +687,46 @@ public class SAWBattleMission implements EveryFrameScript {
 		ignoreInterdictionRetreat(force);
 		orderEscorts(force);
 		orderCatchUp(force);
+	}
+
+	protected void giveWaypointApproach(Force force) {
+		if (force == null || force.inSystemWaypoint == null) return;
+		keepGatherAssigned(force, true);
+		ignoreInterdictionRetreat(force);
+		String wait = "regrouping at " + SAWHyperspaceGather.name(force.inSystemWaypoint)
+				+ " for the battle at " + placeName(placeId);
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty() || fleet.getBattle() != null) continue;
+			if (isResupplying(fleet)) continue;
+			if (force.gatherTimedOut && catchingUp(force, fleet)) continue;
+			orderApproachHop(force, fleet, wait);
+		}
+		orderCatchUp(force);
+	}
+
+	protected void orderApproachHop(Force force, CampaignFleetAPI fleet, String waitText) {
+		SectorEntityToken hop = approachHop(force, fleet);
+		if (hop == null) return;
+		if (hop == force.inSystemWaypoint && fleetAtWaypoint(force, fleet)) {
+			orderFleet(fleet, FleetAssignment.ORBIT_PASSIVE, force.inSystemWaypoint, 2f, waitText);
+			return;
+		}
+		orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, hop, 1000f,
+				"entering " + placeName(placeId) + " by " + SAWHyperspaceGather.name(hop));
+	}
+
+	protected SectorEntityToken approachHop(Force force, CampaignFleetAPI fleet) {
+		if (force == null) return place();
+		if (force.inSystemWaypoint == null) return place();
+		if (force.waypointReached && fleetInTargetSystem(fleet)) return place();
+		return SAWHyperspaceGather.entryHop(fleet, force.gatherPoint, force.inSystemWaypoint, place(), HOLD_MARGIN);
+	}
+
+	protected boolean fleetInTargetSystem(CampaignFleetAPI fleet) {
+		SectorEntityToken destination = place();
+		if (!fleetAlive(fleet) || destination == null) return false;
+		return fleet.getContainingLocation() == destination.getContainingLocation();
 	}
 
 	protected CampaignFleetAPI leadForApproach(Force force) {
@@ -689,12 +741,16 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	protected void orderCatchUp(Force force) {
 		if (force == null || !force.gatherTimedOut) return;
-		SectorEntityToken destination = place();
-		if (destination == null) return;
 		for (int i = 0; i < force.fleets.size(); i++) {
 			CampaignFleetAPI fleet = force.fleets.get(i);
 			if (!catchingUp(force, fleet) || fleet.getBattle() != null) continue;
-			keepGatherFleet(fleet, false);
+			keepGatherFleet(fleet, !force.waypointReached);
+			if (force.inSystemWaypoint != null && (!force.waypointReached || !fleetInTargetSystem(fleet))) {
+				orderApproachHop(force, fleet, "catching up with the battle force at " + placeName(placeId));
+				continue;
+			}
+			SectorEntityToken destination = place();
+			if (destination == null) continue;
 			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, destination, 1000f,
 					"catching up with the battle force at " + placeName(placeId));
 		}
@@ -743,7 +799,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (force == null || force.gatherStartTimestamp == 0L) return false;
 		float waited = Global.getSector().getClock().getElapsedDaysSince(force.gatherStartTimestamp);
 		if (waited >= GATHER_TIME_LIMIT_DAYS) return true;
-		if (!forceGathered(force)) {
+		if (mostForceMissing(force) || !forceGathered(force)) {
 			force.gatherReadyTimestamp = 0L;
 			return false;
 		}
@@ -751,6 +807,46 @@ public class SAWBattleMission implements EveryFrameScript {
 			force.gatherReadyTimestamp = Global.getSector().getClock().getTimestamp();
 		}
 		return Global.getSector().getClock().getElapsedDaysSince(force.gatherReadyTimestamp) >= GATHER_WAIT_DAYS;
+	}
+
+	/** True when more than half of the living force is not yet at the gather point. */
+	protected boolean mostForceMissing(Force force) {
+		if (force == null) return true;
+		int living = 0;
+		int arrived = 0;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			living++;
+			if (SAWHyperspaceGather.fleetAtGather(fleet, force.gatherPoint, HOLD_MARGIN)
+					|| fightingAtGather(fleet, force.gatherPoint)) {
+				arrived++;
+			}
+		}
+		if (living == 0) return true;
+		return (living - arrived) * 2 > living;
+	}
+
+	protected boolean fleetAtWaypoint(Force force, CampaignFleetAPI fleet) {
+		if (force == null || !fleetAlive(fleet) || fleet.isEmpty()) return false;
+		if (fleet.getBattle() != null && force.inSystemWaypoint != null
+				&& fleet.getContainingLocation() == force.inSystemWaypoint.getContainingLocation()) {
+			return SAWHyperspaceGather.fleetAtWaypoint(fleet, force.inSystemWaypoint, HUNT_RANGE);
+		}
+		return SAWHyperspaceGather.fleetAtWaypoint(fleet, force.inSystemWaypoint, HOLD_MARGIN);
+	}
+
+	protected boolean forceAtWaypoint(Force force) {
+		if (force == null || force.inSystemWaypoint == null) return true;
+		boolean any = false;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (catchingUp(force, fleet)) continue;
+			any = true;
+			if (!fleetAtWaypoint(force, fleet)) return false;
+		}
+		return any;
 	}
 
 	protected boolean forceGathered(Force force) {
@@ -1064,7 +1160,11 @@ public class SAWBattleMission implements EveryFrameScript {
 				giveGatherTravel(force);
 			} else if (force.phase == Phase.APPROACH) {
 				orderCatchUp(force);
-				orderEscorts(force);
+				if (!force.waypointReached && force.inSystemWaypoint != null) {
+					giveWaypointApproach(force);
+				} else {
+					orderEscorts(force);
+				}
 			} else {
 				orderEscorts(force);
 			}
@@ -1124,9 +1224,19 @@ public class SAWBattleMission implements EveryFrameScript {
 			break;
 		case APPROACH:
 			ignoreInterdictionRetreat(force);
-			keepGatherAssigned(force, false);
+			keepGatherAssigned(force, !force.waypointReached);
 			markJoined(force);
 			orderCatchUp(force);
+			if (!force.waypointReached && force.inSystemWaypoint != null) {
+				if (forceAtWaypoint(force)) {
+					force.waypointReached = true;
+					AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
+							+ " regrouped at " + SAWHyperspaceGather.name(force.inSystemWaypoint)
+							+ "; traveling to " + placeName(placeId) + ".");
+				}
+				giveApproach(force);
+				break;
+			}
 			if (forceNearPlaceForArrival(force)) {
 				arrive(force);
 			} else if (leadNearPlace(force)) {

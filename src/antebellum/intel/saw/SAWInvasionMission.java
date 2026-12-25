@@ -37,7 +37,8 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Special Second AI War invasion. Not on a spawn cooldown. An invasion force gathers in hyperspace
- * around the target, then travels to the target, fights the station if one is present, bombards,
+ * around the target, regroups at one jump point inside the target system, then travels to the target,
+ * fights the station if one is present, bombards,
  * then holds the planet for the order's invasion length.
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
@@ -117,9 +118,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final float GATHER_WAIT_DAYS = 1f;
 	/**
 	 * The gather clock starts when the first living fleet arrives. After this many days the
-	 * arrived force enters even if some fleets are still missing.
+	 * arrived force enters even if some fleets are still missing. Until then the force does
+	 * not enter while most of the living force is still missing.
 	 */
-	public static final float GATHER_TIME_LIMIT_DAYS = 5f;
+	public static final float GATHER_TIME_LIMIT_DAYS = 8f;
 	/** Hyperspace arrival uses the same wide range as a commerce-raid jump wait. */
 	public static final float GATHER_RANGE = 1500f;
 
@@ -241,6 +243,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected List<CampaignFleetAPI> gatherCommitted = new ArrayList<CampaignFleetAPI>();
 	protected List<CampaignFleetAPI> joinedPlanet = new ArrayList<CampaignFleetAPI>();
 	protected SectorEntityToken gatherPoint;
+	protected SectorEntityToken inSystemWaypoint;
+	protected boolean waypointReached;
 	protected Phase phase = Phase.PREP;
 	protected float pausedStationDays = -1f;
 	protected boolean stationHoldLogged;
@@ -537,7 +541,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
 				+ "the same force sizes as the Aztlan strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
 				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
-				+ "Every invasion gathers in hyperspace near the target before entering the system. "
+				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
 				+ "There is no spawn cooldown.";
 	}
 
@@ -628,7 +632,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ describeForce() + (pacify || nuke ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
 				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then gather in hyperspace near the target for up to "
-				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then station fight if a station is present, then bombard, "
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then regroup at one jump point inside the system, then station fight if a station is present, then bombard, "
 				+ hold;
 	}
 
@@ -1002,8 +1006,13 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void giveApproachAssignments(MarketAPI target) {
+		if (target == null) return;
+		if (!waypointReached && inSystemWaypoint != null) {
+			giveWaypointAssignments(target);
+			return;
+		}
 		SectorEntityToken destination = travelDestination(target);
-		if (destination == null || target == null) return;
+		if (destination == null) return;
 		ignoreInterdictionRetreat();
 		String text = "traveling to " + travelVerb() + " " + target.getName();
 		for (int i = 0; i < attackers.size(); i++) {
@@ -1015,14 +1024,57 @@ public class SAWInvasionMission implements EveryFrameScript {
 		orderCatchUp(target);
 	}
 
+	protected void giveWaypointAssignments(MarketAPI target) {
+		if (target == null || inSystemWaypoint == null) return;
+		ignoreInterdictionRetreat();
+		String wait = "regrouping at " + SAWHyperspaceGather.name(inSystemWaypoint)
+				+ " for the " + forceNoun() + " of " + target.getName();
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (gatherTimedOut && catchingUp(fleet)) continue;
+			keepInvasionAssignment(fleet, true);
+			orderApproachHop(fleet, target, wait);
+		}
+		orderCatchUp(target);
+	}
+
+	protected void orderApproachHop(CampaignFleetAPI fleet, MarketAPI target, String waitText) {
+		SectorEntityToken hop = approachHop(fleet, target);
+		if (hop == null) return;
+		if (hop == inSystemWaypoint && fleetAtWaypoint(fleet)) {
+			orderFleet(fleet, FleetAssignment.ORBIT_PASSIVE, inSystemWaypoint, 2f, waitText);
+			return;
+		}
+		orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, hop, 1000f,
+				"entering " + target.getName() + " by " + SAWHyperspaceGather.name(hop));
+	}
+
+	protected SectorEntityToken approachHop(CampaignFleetAPI fleet, MarketAPI target) {
+		if (inSystemWaypoint == null) return travelDestination(target);
+		if (waypointReached && fleetInTargetSystem(fleet, target)) return travelDestination(target);
+		SectorEntityToken place = target != null ? target.getPrimaryEntity() : null;
+		return SAWHyperspaceGather.entryHop(fleet, gatherPoint, inSystemWaypoint, place, HOLD_MARGIN);
+	}
+
+	protected boolean fleetInTargetSystem(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) return false;
+		return fleet.getContainingLocation() == target.getPrimaryEntity().getContainingLocation();
+	}
+
 	protected void orderCatchUp(MarketAPI target) {
 		if (!gatherTimedOut || target == null) return;
-		SectorEntityToken destination = travelDestination(target);
-		if (destination == null) return;
 		for (int i = 0; i < attackers.size(); i++) {
 			CampaignFleetAPI fleet = attackers.get(i);
 			if (!catchingUp(fleet) || fleet.getBattle() != null) continue;
 			keepInvasionAssignment(fleet, true);
+			if (inSystemWaypoint != null && (!waypointReached || !fleetInTargetSystem(fleet, target))) {
+				orderApproachHop(fleet, target, "catching up with the " + forceNoun()
+						+ " of " + target.getName());
+				continue;
+			}
+			SectorEntityToken destination = travelDestination(target);
+			if (destination == null) continue;
 			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, destination, 1000f,
 					"catching up with the " + forceNoun() + " of " + target.getName());
 		}
@@ -1052,16 +1104,21 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 		if (gatherCommitted.isEmpty() && lead() != null) gatherCommitted.add(lead());
 		phase = Phase.APPROACH;
+		SectorEntityToken place = target != null ? target.getPrimaryEntity() : null;
+		inSystemWaypoint = SAWHyperspaceGather.pickInSystemWaypoint(gatherPoint, place);
+		waypointReached = inSystemWaypoint == null;
 		int missing = missingGatherCount();
+		String via = inSystemWaypoint != null
+				? " by " + SAWHyperspaceGather.name(inSystemWaypoint) : "";
 		if (timedOut) {
 			AntebellumModPlugin.log.info("Antebellum: invasion gather time limit expired at " + gatherName()
 					+ " with " + missing + " missing fleet" + (missing == 1 ? "" : "s")
 					+ ". The arrived force is entering "
-					+ (target != null ? target.getName() : targetId)
+					+ (target != null ? target.getName() : targetId) + via
 					+ ". Missing fleets stay assigned and keep traveling to catch up.");
 		} else {
 			AntebellumModPlugin.log.info("Antebellum: invasion gathered at " + gatherName()
-					+ "; entering " + (target != null ? target.getName() : targetId) + ".");
+					+ "; entering " + (target != null ? target.getName() : targetId) + via + ".");
 		}
 		giveApproachAssignments(target);
 	}
@@ -1080,7 +1137,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (gatherStartTimestamp == 0L) return false;
 		float waited = Global.getSector().getClock().getElapsedDaysSince(gatherStartTimestamp);
 		if (waited >= GATHER_TIME_LIMIT_DAYS) return true;
-		if (!forceGathered()) {
+		if (mostForceMissing() || !forceGathered()) {
 			gatherReadyTimestamp = 0L;
 			return false;
 		}
@@ -1088,6 +1145,20 @@ public class SAWInvasionMission implements EveryFrameScript {
 			gatherReadyTimestamp = Global.getSector().getClock().getTimestamp();
 		}
 		return Global.getSector().getClock().getElapsedDaysSince(gatherReadyTimestamp) >= GATHER_WAIT_DAYS;
+	}
+
+	/** True when more than half of the living force is not yet at the gather point. */
+	protected boolean mostForceMissing() {
+		int living = 0;
+		int arrived = 0;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			living++;
+			if (fleetAtGather(fleet, gatherPoint) || fightingAtGather(fleet)) arrived++;
+		}
+		if (living == 0) return true;
+		return (living - arrived) * 2 > living;
 	}
 
 	protected boolean forceGathered() {
@@ -1120,6 +1191,28 @@ public class SAWInvasionMission implements EveryFrameScript {
 		float reach = gather.getRadius() + fleet.getRadius() + HOLD_MARGIN;
 		if (gather.isInHyperspace()) reach = Math.max(reach, GATHER_RANGE);
 		return Misc.getDistance(fleet, gather) <= reach;
+	}
+
+	protected boolean fleetAtWaypoint(CampaignFleetAPI fleet) {
+		if (!fleetAlive(fleet) || fleet.isEmpty()) return false;
+		if (fleet.getBattle() != null && inSystemWaypoint != null
+				&& fleet.getContainingLocation() == inSystemWaypoint.getContainingLocation()) {
+			return SAWHyperspaceGather.fleetAtWaypoint(fleet, inSystemWaypoint, FIGHT_HOLD_RANGE);
+		}
+		return SAWHyperspaceGather.fleetAtWaypoint(fleet, inSystemWaypoint, HOLD_MARGIN);
+	}
+
+	protected boolean forceAtWaypoint() {
+		if (inSystemWaypoint == null) return true;
+		boolean any = false;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (catchingUp(fleet)) continue;
+			any = true;
+			if (!fleetAtWaypoint(fleet)) return false;
+		}
+		return any;
 	}
 
 	protected SectorEntityToken ensureGatherPoint(MarketAPI target) {
@@ -1480,6 +1573,16 @@ public class SAWInvasionMission implements EveryFrameScript {
 		case APPROACH:
 			markJoined(target);
 			orderCatchUp(target);
+			if (!waypointReached && inSystemWaypoint != null) {
+				if (forceAtWaypoint()) {
+					waypointReached = true;
+					AntebellumModPlugin.log.info("Antebellum: invasion regrouped at "
+							+ SAWHyperspaceGather.name(inSystemWaypoint)
+							+ "; traveling to " + target.getName() + ".");
+				}
+				giveApproachAssignments(target);
+				break;
+			}
 			if (forceNearTarget(target)) {
 				beginAtPlanet(target);
 			} else if (leadNearTarget(target)) {
