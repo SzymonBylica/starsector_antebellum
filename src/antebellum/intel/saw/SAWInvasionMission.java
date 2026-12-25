@@ -71,6 +71,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/** After a successful capture, the invasion force stays at the planet before despawning there. */
 	public static final float OCCUPY_DAYS = 2f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+	/** How far a fight may pull a fleet from the planet before the invasion hold fails. */
+	public static final float FIGHT_HOLD_RANGE = 2000f;
 	public static final float ESCORT_RANGE = SAWBattleMission.ESCORT_RANGE;
 	public static final float DEFENDER_LIFETIME_DAYS = SAWDisruptPlanetMission.DEFENDER_LIFETIME_DAYS;
 	public static final float DEFENDER_PURSUE_RANGE = SAWDisruptPlanetMission.DEFENDER_PURSUE_RANGE;
@@ -203,8 +205,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Close-to-victory Tri-Tachyon invasion of Ragnar Complex from Culann.
 	 * Two large fleets of 200, two medium fleets of 150, and two pickets of 100.
-	 * Hegemony defenders muster at Ragnar Complex, Jangala, and Raesvelg, and their combined
-	 * strength is below the invading force.
+	 * Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc, and their
+	 * combined strength is below the invading force.
 	 */
 	public static String spawnRagnar() {
 		Order order = new Order();
@@ -227,6 +229,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				new DefenderSpec("ragnar_complex", FleetSpec.large(160f)),
 				new DefenderSpec("jangala", FleetSpec.medium(120f)),
 				new DefenderSpec("raesvelg", FleetSpec.picket(70f)),
+				new DefenderSpec("chicomoztoc", FleetSpec.picket(50f)),
 		};
 		return spawn(order);
 	}
@@ -321,7 +324,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
 				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
 				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
-				+ "Hegemony defenders muster at Ragnar Complex, Jangala, and Raesvelg and move to Ragnar Complex. "
+				+ "Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc and move to Ragnar Complex. "
 				+ "The force fights the station if one is present, bombards, then invades for "
 				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
 				+ "An uninterrupted invasion takes the planet, and the fleets stay there for "
@@ -701,6 +704,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void giveStationAttack(MarketAPI target) {
 		if (target == null) return;
+		if (fightingAttacker(target) != null) {
+			joinOngoingFight(target);
+			return;
+		}
 		CampaignFleetAPI lead = lead();
 		CampaignFleetAPI station = Misc.getStationFleet(target);
 		SectorEntityToken attackTarget = station;
@@ -713,6 +720,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void giveHold(MarketAPI target, float days, String action) {
 		if (target == null || target.getPrimaryEntity() == null) return;
+		if (fightingAttacker(target) != null) {
+			joinOngoingFight(target);
+			return;
+		}
 		orderLead(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), days, action + " " + target.getName());
 		orderEscorts();
 		clearForcePlanetOrbit();
@@ -759,10 +770,50 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	/**
-	 * Escorts stay with the lead. A separated escort is sent to the lead. An escort that is with
-	 * the lead takes the same course as the lead.
+	 * Fleets that are not in the fight move to a fighting fleet.
+	 * Leaving them on a wait or follow order while others fight can stall the invasion.
 	 */
+	protected void joinOngoingFight(MarketAPI target) {
+		CampaignFleetAPI fighting = fightingAttacker(target);
+		if (fighting == null) return;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleet == fighting || !fleetAlive(fleet) || fleet.getBattle() != null) continue;
+			holdMissionCourse(fleet);
+			if (isResupplying(fleet)) continue;
+			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, fighting, 1000f, "joining the invasion fight");
+		}
+	}
+
+	protected CampaignFleetAPI fightingNearTarget(MarketAPI target) {
+		if (target == null || target.getPrimaryEntity() == null) return null;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.getBattle() == null) continue;
+			if (fleet.getContainingLocation() != planet.getContainingLocation()) continue;
+			if (fightNearPlanet(fleet, target)) return fleet;
+		}
+		return null;
+	}
+
+	/** A fighting invasion fleet, preferring one already near the target. */
+	protected CampaignFleetAPI fightingAttacker(MarketAPI target) {
+		CampaignFleetAPI near = fightingNearTarget(target);
+		if (near != null) return near;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleetAlive(fleet) && fleet.getBattle() != null) return fleet;
+		}
+		return null;
+	}
+
 	protected void orderEscorts() {
+		MarketAPI target = market(targetId);
+		if (fightingAttacker(target) != null) {
+			joinOngoingFight(target);
+			return;
+		}
 		CampaignFleetAPI lead = lead();
 		if (lead == null) return;
 		FleetAssignmentDataAPI leadOrder = lead.getCurrentAssignment();
@@ -862,8 +913,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 		holdDestroyedStation(target);
 
 		if (forceInBattle()) {
-			orderEscorts();
-			return;
+			joinOngoingFight(target);
+			if (phase == Phase.PREP || (phase == Phase.TRAVEL && !forceNearTarget(target))) {
+				return;
+			}
 		}
 
 		switch (phase) {
@@ -987,6 +1040,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void holdLeadForEscorts(MarketAPI target) {
+		if (fightingAttacker(target) != null) {
+			joinOngoingFight(target);
+			return;
+		}
 		CampaignFleetAPI lead = lead();
 		SectorEntityToken destination = target != null ? target.getPrimaryEntity() : null;
 		if (!fleetAlive(lead) || destination == null || lead.getBattle() != null) return;
@@ -1340,7 +1397,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 * range and keep switching between traveling to the planet and waiting for its escorts.
 	 */
 	protected boolean fleetNearTarget(CampaignFleetAPI fleet, MarketAPI target) {
-		return holdingPlanet(fleet, target) || inStationRange(fleet, target);
+		return holdingPlanet(fleet, target) || inStationRange(fleet, target) || presentDuringFight(fleet, target);
 	}
 
 	protected boolean forceHoldingPlanet(MarketAPI target) {
@@ -1349,9 +1406,38 @@ public class SAWInvasionMission implements EveryFrameScript {
 			CampaignFleetAPI fleet = attackers.get(i);
 			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
 			any = true;
-			if (!holdingPlanet(fleet, target)) return false;
+			if (!holdingPlanet(fleet, target) && !presentDuringFight(fleet, target)) return false;
 		}
 		return any;
+	}
+
+	/**
+	 * A fleet in a fight near the planet, or moving to join that fight, still counts as present.
+	 * Otherwise a fleet pulled out of hold range, or sent to join, would stall or fail the invasion.
+	 */
+	protected boolean presentDuringFight(CampaignFleetAPI fleet, MarketAPI target) {
+		if (fightNearPlanet(fleet, target)) return true;
+		CampaignFleetAPI fighting = fightingNearTarget(target);
+		if (fighting == null || !fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) {
+			return false;
+		}
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float nearPlanet = planet.getRadius() + fleet.getRadius() + FIGHT_HOLD_RANGE;
+		if (Misc.getDistance(fleet, planet) <= nearPlanet) return true;
+		float nearFight = FIGHT_HOLD_RANGE + fleet.getRadius() + fighting.getRadius();
+		return Misc.getDistance(fleet, fighting) <= nearFight;
+	}
+
+	/** A fleet pulled into a fight near the planet still counts as present, so the hold does not fail. */
+	protected boolean fightNearPlanet(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet) || fleet.getBattle() == null || target == null || target.getPrimaryEntity() == null) {
+			return false;
+		}
+		SectorEntityToken planet = target.getPrimaryEntity();
+		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
+		float reach = planet.getRadius() + fleet.getRadius() + FIGHT_HOLD_RANGE;
+		return Misc.getDistance(fleet, planet) <= reach;
 	}
 
 	protected boolean inStationRange(CampaignFleetAPI fleet, MarketAPI target) {

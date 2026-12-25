@@ -469,6 +469,11 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			return;
 		}
 		if (phase != Phase.DONE && phase != Phase.RETURN) {
+			if (attackerFactionId != null && attackerFactionId.equals(target.getFactionId())) {
+				fail(target.getName() + " is now owned by " + attackerFactionName() + ".");
+				finishFleets(source);
+				return;
+			}
 			if (!fleetAlive(attacker) || attacker.isEmpty()) {
 				fail("The attacking fleet was destroyed.");
 				finishFleets(source);
@@ -625,6 +630,12 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		FactionAPI faction = Global.getSector().getFaction(attackerFactionId);
 		if (faction == null || target.getPrimaryEntity() == null) {
 			fail("Tactical bombardment of " + target.getName() + " could not start.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source, true);
+			return;
+		}
+		if (attackerFactionId != null && attackerFactionId.equals(target.getFactionId())) {
+			fail(target.getName() + " is now owned by " + attackerFactionName() + ".");
 			phase = Phase.RETURN;
 			giveReturnAssignments(source, true);
 			return;
