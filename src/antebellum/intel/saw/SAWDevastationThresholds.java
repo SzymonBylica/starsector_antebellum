@@ -2,21 +2,40 @@ package antebellum.intel.saw;
 
 /**
  * Devastation point thresholds for war-driven map changes.
- * Final ordering of events is not decided yet; values marked playtest are for in-game testing only.
+ * Interest-point order is a template for playtesting; later passes can move the constants.
  */
 public class SAWDevastationThresholds {
 
-	/**
-	 * Playtest only: flip Garnir to a vanilla-style pirate market when devastation reaches this value.
-	 * Not the canonical design threshold (see docs/second-ai-war-design.md).
-	 */
-	public static final int PLAYTEST_GARNIR_PIRATE_FLIP = 100;
+	/** Epiphany taken by the Pathers. Presentation only in this pass. */
+	public static final int EPIPHANY_PATHERS = 50;
 
 	/**
-	 * Playtest only: planet-killer on Hanan Pacha and decivilize Killa (vanilla end states).
-	 * Not the canonical design threshold.
+	 * Garnir becomes pirate owned.
+	 * The existing playtest flip still applies at this value.
 	 */
-	public static final int PLAYTEST_HANAN_PACHA_PLANETKILLER = 200;
+	public static final int GARNIR_PIRATES = 100;
+
+	/** Donn goes to the pirates. Presentation only in this pass. */
+	public static final int DONN_PIRATES = 125;
+
+	/**
+	 * Hanan Pacha and Killa destroyed.
+	 * The existing playtest planet-killer and decivilization still apply at this value.
+	 */
+	public static final int HANAN_PACHA_AND_KILLA = 200;
+
+	/** War drags on; Artemisia Sun steps down. Presentation only in this pass. */
+	public static final int SUN_STEPS_DOWN = 300;
+
+	/**
+	 * Playtest alias: flip Garnir to a pirate market when devastation reaches this value.
+	 */
+	public static final int PLAYTEST_GARNIR_PIRATE_FLIP = GARNIR_PIRATES;
+
+	/**
+	 * Playtest alias: planet-killer on Hanan Pacha and decivilize Killa.
+	 */
+	public static final int PLAYTEST_HANAN_PACHA_PLANETKILLER = HANAN_PACHA_AND_KILLA;
 
 	private SAWDevastationThresholds() {
 	}

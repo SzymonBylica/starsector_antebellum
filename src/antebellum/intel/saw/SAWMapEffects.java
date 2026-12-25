@@ -12,6 +12,8 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * Applies Second AI War map changes at devastation thresholds.
+ * Garnir at 100 and Hanan Pacha / Killa at 200 already change the map.
+ * Epiphany, Donn, and the later political change stay presentation-only.
  */
 public class SAWMapEffects {
 

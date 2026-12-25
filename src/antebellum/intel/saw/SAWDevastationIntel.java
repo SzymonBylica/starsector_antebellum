@@ -16,7 +16,8 @@ import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipCreator;
 import com.fs.starfarer.api.util.Misc;
 
 /**
- * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation: 0 to 500 in five levels.
+ * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation: 0 to 500,
+ * with Askonia-style stage icons and descriptions. Interest points sit on the same bar.
  * Map effects at configured devastation thresholds run from {@link #setProgress(int)} via {@link SAWMapEffects}.
  */
 public class SAWDevastationIntel extends BaseEventIntel {
@@ -31,9 +32,12 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	/** Highest devastation level reached so far (0-5), kept after the war ends for endings and later content. */
 	public static final String MEM_LEVEL = "$ante_saw_devastationLevel";
 
+	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
 	public static enum Stage {
 		START,
+		EPIPHANY,
 		LEVEL_1,
+		DONN,
 		LEVEL_2,
 		LEVEL_3,
 		LEVEL_4,
@@ -56,20 +60,40 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		stages.clear();
 
 		setMaxProgress(PROGRESS_MAX);
-
-		addStage(Stage.START, 0);
-		addStage(Stage.LEVEL_1, PROGRESS_1, StageIconSize.SMALL);
-		addStage(Stage.LEVEL_2, PROGRESS_2, StageIconSize.MEDIUM);
-		addStage(Stage.LEVEL_3, PROGRESS_3, StageIconSize.MEDIUM);
-		addStage(Stage.LEVEL_4, PROGRESS_4, StageIconSize.MEDIUM);
-		addStage(Stage.FINAL, PROGRESS_MAX, StageIconSize.LARGE);
+		setupStages();
 
 		addFactor(new SAWMonthlyFactor("War attrition",
 				"Placeholder. Every month of war costs ships, crews, convoys and infrastructure across the Sector.", 10));
 	}
 
+	protected void setupStages() {
+		stages.clear();
+		addStage(Stage.START, 0);
+		addStage(Stage.EPIPHANY, SAWDevastationThresholds.EPIPHANY_PATHERS, StageIconSize.SMALL);
+		addStage(Stage.LEVEL_1, SAWDevastationThresholds.GARNIR_PIRATES, StageIconSize.SMALL);
+		addStage(Stage.DONN, SAWDevastationThresholds.DONN_PIRATES, StageIconSize.SMALL);
+		addStage(Stage.LEVEL_2, SAWDevastationThresholds.HANAN_PACHA_AND_KILLA, StageIconSize.MEDIUM);
+		addStage(Stage.LEVEL_3, SAWDevastationThresholds.SUN_STEPS_DOWN, StageIconSize.LARGE);
+		addStage(Stage.LEVEL_4, PROGRESS_4, StageIconSize.MEDIUM);
+		addStage(Stage.FINAL, PROGRESS_MAX, StageIconSize.LARGE);
+	}
+
 	protected Object readResolve() {
+		adoptInterestStages();
 		return this;
+	}
+
+	/**
+	 * A war saved before the interest points still has the old stage list.
+	 * Rebuild the markers and mark the ones already passed, without firing them again.
+	 */
+	public void adoptInterestStages() {
+		if (getDataFor(Stage.EPIPHANY) != null && getDataFor(Stage.DONN) != null) return;
+		int saved = getProgress();
+		setupStages();
+		for (EventStageData stage : stages) {
+			if (stage.progress <= saved) stage.wasEverReached = true;
+		}
 	}
 
 	@Override
@@ -87,9 +111,18 @@ public class SAWDevastationIntel extends BaseEventIntel {
 
 	@Override
 	protected void notifyStageReached(EventStageData stage) {
-		int level = ((Stage) stage.id).ordinal();
+		int level = levelForProgress(getProgress());
 		int prev = (int) Global.getSector().getMemoryWithoutUpdate().getFloat(MEM_LEVEL);
 		if (level > prev) Global.getSector().getMemoryWithoutUpdate().set(MEM_LEVEL, level);
+	}
+
+	protected static int levelForProgress(int progress) {
+		if (progress >= PROGRESS_MAX) return 5;
+		if (progress >= PROGRESS_4) return 4;
+		if (progress >= PROGRESS_3) return 3;
+		if (progress >= PROGRESS_2) return 2;
+		if (progress >= PROGRESS_1) return 1;
+		return 0;
 	}
 
 	@Override
@@ -99,17 +132,9 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		}
 		if (isUpdate && getListInfoParam() instanceof EventStageData) {
 			EventStageData esd = (EventStageData) getListInfoParam();
-			if (esd.id == Stage.LEVEL_1) {
-				info.addPara("The war is beginning to leave its mark on the Sector.", tc, initPad);
-			} else if (esd.id == Stage.LEVEL_2) {
-				info.addPara("Losses to fleets, convoys and worlds are mounting.", tc, initPad);
-			} else if (esd.id == Stage.LEVEL_3) {
-				info.addPara("Devastation is spreading across the core worlds.", tc, initPad);
-			} else if (esd.id == Stage.LEVEL_4) {
-				info.addPara("Both powers have been crippled by the war.", tc, initPad);
-			} else if (esd.id == Stage.FINAL) {
-				info.addPara("The Sector lies in ruin.", tc, initPad);
-			}
+			String bullet = stageBullet(esd.id);
+			if (bullet != null) info.addPara(bullet, tc, initPad);
+			addDebugLine(info, esd.id, initPad);
 		}
 	}
 
@@ -126,9 +151,16 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.START) {
 			info.addPara("The war is young. Its battles are fought far from most worlds, and its costs are counted "
 					+ "in ledgers rather than in graves.", initPad);
+		} else if (stageId == Stage.EPIPHANY) {
+			info.addPara("The uniforms are not quite so bright, and distant colonies have begun to feel the war. "
+					+ "The effects of conflict are beginning to show themselves far from the main fleets.", initPad);
 		} else if (stageId == Stage.LEVEL_1) {
 			info.addPara("Hyperwave relays fall silent, convoys run late or not at all, and the casualty lists on the "
 					+ "news-holos grow longer every week.", initPad);
+		} else if (stageId == Stage.DONN) {
+			info.addPara("The state of the frontier can be seen in faces - no longer so sure of tomorrow, but grim "
+					+ "and watchful. Quiet worlds that once sat outside the fighting now bargain with whoever can "
+					+ "keep the raiders away.", initPad);
 		} else if (stageId == Stage.LEVEL_2) {
 			info.addPara("Raiders burn freighters in every lane. Shipyards work around the clock to replace losses, "
 					+ "and worlds caught near the front learn to sleep in shelters.", initPad);
@@ -142,6 +174,59 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			info.addPara("The Sector lies in ruin. Whoever wins will rule over ash, and the survivors are already "
 					+ "asking what there is left to fight over.", initPad);
 		}
+		addDebugLine(info, stageId, 10f);
+	}
+
+	protected String stageBullet(Object stageId) {
+		if (stageId == Stage.EPIPHANY) {
+			return "The war is beginning to reach worlds that had stayed clear of it.";
+		} else if (stageId == Stage.LEVEL_1) {
+			return "The war is beginning to leave its mark on the Sector.";
+		} else if (stageId == Stage.DONN) {
+			return "Order on the frontier is starting to fray.";
+		} else if (stageId == Stage.LEVEL_2) {
+			return "Losses to fleets, convoys and worlds are mounting.";
+		} else if (stageId == Stage.LEVEL_3) {
+			return "Devastation is spreading across the core worlds.";
+		} else if (stageId == Stage.LEVEL_4) {
+			return "Both powers have been crippled by the war.";
+		} else if (stageId == Stage.FINAL) {
+			return "The Sector lies in ruin.";
+		}
+		return null;
+	}
+
+	protected String stageTitle(Object stageId) {
+		if (stageId == Stage.START) return "Opening Moves";
+		if (stageId == Stage.EPIPHANY) return "Spreading Unrest";
+		if (stageId == Stage.LEVEL_1) return "First Losses";
+		if (stageId == Stage.DONN) return "Fraying Order";
+		if (stageId == Stage.LEVEL_2) return "Mounting Losses";
+		if (stageId == Stage.LEVEL_3) return "Widespread Destruction";
+		if (stageId == Stage.LEVEL_4) return "Crippled";
+		if (stageId == Stage.FINAL) return "Ruin";
+		return null;
+	}
+
+	/** Temporary playtest line. Remove these descriptions once the real event text is written. */
+	protected String debugLine(Object stageId) {
+		if (stageId == Stage.EPIPHANY) {
+			return "TEMPORARY DEBUG, remove later: Epiphany is taken by the Pathers here!";
+		} else if (stageId == Stage.LEVEL_1) {
+			return "TEMPORARY DEBUG, remove later: Garnir becomes pirate owned here!";
+		} else if (stageId == Stage.DONN) {
+			return "TEMPORARY DEBUG, remove later: Donn becomes pirate owned here!";
+		} else if (stageId == Stage.LEVEL_2) {
+			return "TEMPORARY DEBUG, remove later: Hanan Pacha and Killa are destroyed here!";
+		} else if (stageId == Stage.LEVEL_3) {
+			return "TEMPORARY DEBUG, remove later: The war drags on and Artemisia Sun steps down here!";
+		}
+		return null;
+	}
+
+	protected void addDebugLine(TooltipMakerAPI info, Object stageId, float pad) {
+		String line = debugLine(stageId);
+		if (line != null) info.addPara(line, Misc.getGrayColor(), pad);
 	}
 
 	@Override
@@ -152,19 +237,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			@Override
 			public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
 				float opad = 10f;
-				if (esd.id == Stage.START) {
-					tooltip.addTitle("Opening Moves");
-				} else if (esd.id == Stage.LEVEL_1) {
-					tooltip.addTitle("First Losses");
-				} else if (esd.id == Stage.LEVEL_2) {
-					tooltip.addTitle("Mounting Losses");
-				} else if (esd.id == Stage.LEVEL_3) {
-					tooltip.addTitle("Widespread Destruction");
-				} else if (esd.id == Stage.LEVEL_4) {
-					tooltip.addTitle("Crippled");
-				} else if (esd.id == Stage.FINAL) {
-					tooltip.addTitle("Ruin");
-				}
+				String title = stageTitle(esd.id);
+				if (title != null) tooltip.addTitle(title);
 				addStageDesc(tooltip, esd.id, opad);
 				esd.addProgressReq(tooltip, opad);
 			}
@@ -180,7 +254,12 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	protected String getStageIconImpl(Object stageId) {
 		EventStageData esd = getDataFor(stageId);
 		if (esd == null) return null;
-		return Global.getSettings().getSpriteName("events", "sd_devastation_" + ((Stage) esd.id).name());
+		return Global.getSettings().getSpriteName("events", "sd_devastation_" + stageIconKey((Stage) esd.id));
+	}
+
+	protected static String stageIconKey(Stage stage) {
+		if (stage == Stage.EPIPHANY || stage == Stage.DONN) return Stage.LEVEL_1.name();
+		return stage.name();
 	}
 
 	@Override
