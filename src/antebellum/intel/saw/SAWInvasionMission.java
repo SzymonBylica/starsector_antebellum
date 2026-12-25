@@ -17,6 +17,7 @@ import com.fs.starfarer.api.campaign.ai.TacticalModulePlugin;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
+import com.fs.starfarer.api.impl.campaign.econ.impl.OrbitalStation;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
@@ -35,8 +36,8 @@ import antebellum.AntebellumModPlugin;
  * fights the station if one is present, bombards, then holds the planet for the order's invasion length.
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
- * Call {@link #spawn(Order)} for a later invasion. The debug spawn is three pirate fleets from
- * Kanta's Den to Tibicena, totaling the old 450 combat fleet points.
+ * Call {@link #spawn(Order)} for a later invasion. The debug spawns are the pirate invasion of
+ * Tibicena and the Tri-Tachyon invasion of Ragnar Complex.
  */
 public class SAWInvasionMission implements EveryFrameScript {
 
@@ -48,9 +49,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String DEBUG_SOURCE = "kantas_den";
 	public static final String DEBUG_TARGET = "tibicena";
 
+	public static final String RAGNAR_FACTION = Factions.TRITACHYON;
+	public static final String RAGNAR_SOURCE = "culann";
+	public static final String RAGNAR_TARGET = "ragnar_complex";
+
 	/** Same total as the earlier single invasion fleet. Split across three fleets. */
 	public static final float INVASION_COMBAT_FP = 450f;
 	public static final int INVASION_TRANSPORTS = 6;
+	public static final int RAGNAR_TRANSPORTS = 12;
 	public static final String TRANSPORT_VARIANT = SAWDisruptPlanetMission.TRANSPORT_VARIANT;
 
 	public static final float BIGGEST_COMBAT_FP = SAWTacticalAttackMission.BIGGEST_COMBAT_FP;
@@ -115,9 +121,24 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	/**
+	 * One defending fleet. {@code sourceKey} is where it musters. Leave the order's defender list
+	 * empty to use the default single rolled fleet at the target.
+	 */
+	public static class DefenderSpec {
+		public String sourceKey;
+		public FleetSpec fleet;
+
+		public DefenderSpec(String sourceKey, FleetSpec fleet) {
+			this.sourceKey = sourceKey;
+			this.fleet = fleet;
+		}
+	}
+
+	/**
 	 * One invasion. {@code captureFactionId} is who receives the market. Leave it null to give the
 	 * market to the invading faction. {@code fleets} is the invading force, for example two large
-	 * fleets, one medium fleet, and two pickets.
+	 * fleets, one medium fleet, and two pickets. {@code defenders} can muster weaker fleets at
+	 * several markets; they start moving to the target when the invasion starts.
 	 */
 	public static class Order {
 		public String invaderFactionId;
@@ -127,6 +148,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		public float prepDays = PREP_DAYS;
 		public float invadeDays = INVADE_DAYS;
 		public FleetSpec[] fleets;
+		public DefenderSpec[] defenders;
 		public int transports = INVASION_TRANSPORTS;
 	}
 
@@ -145,8 +167,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected float defenderCombatFP;
 
 	protected List<CampaignFleetAPI> attackers = new ArrayList<CampaignFleetAPI>();
-	protected CampaignFleetAPI defender;
+	protected List<CampaignFleetAPI> defenders = new ArrayList<CampaignFleetAPI>();
 	protected Phase phase = Phase.PREP;
+	protected float pausedStationDays = -1f;
+	protected boolean stationHoldLogged;
 	protected long startTimestamp;
 	protected long defenderSpawnTimestamp;
 	protected long bombardStartTimestamp;
@@ -172,6 +196,37 @@ public class SAWInvasionMission implements EveryFrameScript {
 				FleetSpec.large(200f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
+		};
+		return spawn(order);
+	}
+
+	/**
+	 * Close-to-victory Tri-Tachyon invasion of Ragnar Complex from Culann.
+	 * Two large fleets of 200, two medium fleets of 150, and two pickets of 100.
+	 * Hegemony defenders muster at Ragnar Complex, Jangala, and Raesvelg, and their combined
+	 * strength is below the invading force.
+	 */
+	public static String spawnRagnar() {
+		Order order = new Order();
+		order.invaderFactionId = RAGNAR_FACTION;
+		order.captureFactionId = RAGNAR_FACTION;
+		order.sourceKey = RAGNAR_SOURCE;
+		order.targetKey = RAGNAR_TARGET;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
+				FleetSpec.medium(150f),
+				FleetSpec.picket(100f),
+				FleetSpec.picket(100f),
+		};
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("ragnar_complex", FleetSpec.large(160f)),
+				new DefenderSpec("jangala", FleetSpec.medium(120f)),
+				new DefenderSpec("raesvelg", FleetSpec.picket(70f)),
 		};
 		return spawn(order);
 	}
@@ -204,6 +259,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 		if (order.prepDays <= 0f || order.invadeDays <= 0f) {
 			return spawnFailure(targetKey, factionId, "Preparation and invasion lengths must be longer than zero.");
+		}
+		if (order.defenders != null) {
+			for (int i = 0; i < order.defenders.length; i++) {
+				DefenderSpec spec = order.defenders[i];
+				if (spec == null || spec.fleet == null || spec.fleet.combatFP <= 0f || !knownSize(spec.fleet.size)) {
+					return spawnFailure(targetKey, factionId, "Defending fleet " + (i + 1) + " has no valid size.");
+				}
+			}
 		}
 		MarketAPI source = findMarket(order.sourceKey);
 		MarketAPI target = findMarket(targetKey);
@@ -254,12 +317,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Debug invasion: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
+		return "Debug invasions. pirates: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
 				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
+				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
+				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
+				+ "Hegemony defenders muster at Ragnar Complex, Jangala, and Raesvelg and move to Ragnar Complex. "
 				+ "The force fights the station if one is present, bombards, then invades for "
-				+ (int) INVADE_DAYS + " days. An uninterrupted invasion gives the planet to the pirates, "
-				+ "and the fleets stay there for " + (int) OCCUPY_DAYS + " days before despawning. "
-				+ "There is no spawn cooldown.";
+				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
+				+ "An uninterrupted invasion takes the planet, and the fleets stay there for "
+				+ (int) OCCUPY_DAYS + " days before despawning. There is no spawn cooldown.";
 	}
 
 	protected String begin(Order order, String captureId, MarketAPI source, MarketAPI target) {
@@ -291,25 +357,17 @@ public class SAWInvasionMission implements EveryFrameScript {
 		addTransports();
 		attackerSpawnFP = Math.max(1f, remainingFP());
 
-		defenderRoll = rollDefender();
-		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = BIGGEST_COMBAT_FP;
-		else if (defenderRoll == DefenderRoll.WEAKER) defenderCombatFP = WEAKER_COMBAT_FP;
-		else defenderCombatFP = PICKET_COMBAT_FP;
-
-		String defenderType = defenderRoll == DefenderRoll.PICKET ? FleetTypes.PATROL_SMALL : FleetTypes.PATROL_LARGE;
-		int maxShipSize = defenderRoll == DefenderRoll.PICKET ? 2 : -1;
-		defender = createWarFleet(target, defenderFactionId, defenderCombatFP, defenderType, maxShipSize);
-		if (defender == null) {
+		String defenderError = spawnDefenders(order, target);
+		if (defenderError != null) {
 			despawnAttackers();
-			return "Failed to create the defending fleet at " + target.getName() + ".";
+			despawnDefenders();
+			return defenderError;
 		}
 
 		for (int i = 0; i < attackers.size(); i++) {
 			placeAt(attackers.get(i), source.getPrimaryEntity(), 80f + i * 40f);
 			configureAttacker(attackers.get(i), target, i);
 		}
-		placeAt(defender, target.getPrimaryEntity(), 120f);
-		configureDefender(defender, target);
 
 		startTimestamp = Global.getSector().getClock().getTimestamp();
 		defenderSpawnTimestamp = startTimestamp;
@@ -339,11 +397,65 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ ". Invasion force " + attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
 				+ (int) attackerSpawnFP + " FP after transports ("
 				+ (int) attackerCombatFP + " combat FP + " + transports + " Valkyries). "
-				+ describeForce() + " Capture faction " + factionDisplayName(captureFactionId) + ". Defender "
-				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
+				+ describeForce() + " Capture faction " + factionDisplayName(captureFactionId) + ". "
+				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then station fight if a station is present, then bombard, "
 				+ "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
 				+ "and the force stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
+	}
+
+	protected String spawnDefenders(Order order, MarketAPI target) {
+		defenders.clear();
+		defenderCombatFP = 0f;
+		if (order.defenders == null || order.defenders.length == 0) {
+			defenderRoll = rollDefender();
+			if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = BIGGEST_COMBAT_FP;
+			else if (defenderRoll == DefenderRoll.WEAKER) defenderCombatFP = WEAKER_COMBAT_FP;
+			else defenderCombatFP = PICKET_COMBAT_FP;
+
+			String defenderType = defenderRoll == DefenderRoll.PICKET ? FleetTypes.PATROL_SMALL : FleetTypes.PATROL_LARGE;
+			int maxShipSize = defenderRoll == DefenderRoll.PICKET ? 2 : -1;
+			CampaignFleetAPI fleet = createWarFleet(target, defenderFactionId, defenderCombatFP, defenderType, maxShipSize);
+			if (fleet == null) return "Failed to create the defending fleet at " + target.getName() + ".";
+			defenders.add(fleet);
+			placeAt(fleet, target.getPrimaryEntity(), 120f);
+			configureDefender(fleet, target, target);
+			giveDefenderOrbit(fleet, target);
+			return null;
+		}
+
+		defenderRoll = null;
+		for (int i = 0; i < order.defenders.length; i++) {
+			DefenderSpec spec = order.defenders[i];
+			MarketAPI muster = findMarket(spec.sourceKey);
+			if (muster == null || muster.getPrimaryEntity() == null) {
+				return "Defender source " + spec.sourceKey + " is missing.";
+			}
+			if (!defenderFactionId.equals(muster.getFactionId())) {
+				return muster.getName() + " is not owned by " + factionDisplayName(defenderFactionId) + ".";
+			}
+			CampaignFleetAPI fleet = createWarFleet(muster, defenderFactionId, spec.fleet.combatFP,
+					fleetType(spec.fleet.size), maxShipSize(spec.fleet.size));
+			if (fleet == null) {
+				return "Failed to create the defending fleet at " + muster.getName() + ".";
+			}
+			defenders.add(fleet);
+			defenderCombatFP += spec.fleet.combatFP;
+			placeAt(fleet, muster.getPrimaryEntity(), 120f + i * 40f);
+			configureDefender(fleet, target, muster);
+			if (target.getId().equals(muster.getId())) giveDefenderOrbit(fleet, target);
+			else giveDefenderTravel(fleet, target);
+		}
+		if (defenders.isEmpty()) return "Failed to create the defending fleets at " + target.getName() + ".";
+		return null;
+	}
+
+	protected String describeDefenders() {
+		if (defenderRoll != null) {
+			return "Defender " + defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP)";
+		}
+		return "Defenders " + defenders.size() + (defenders.size() == 1 ? " fleet" : " fleets")
+				+ " (" + (int) defenderCombatFP + " combat FP), moving to the target";
 	}
 
 	protected String describeForce() {
@@ -448,12 +560,21 @@ public class SAWInvasionMission implements EveryFrameScript {
 		holdMissionCourse(fleet);
 	}
 
-	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target) {
-		fleet.setName(target.getName() + (defenderRoll == DefenderRoll.PICKET ? " Picket" : " Defense Fleet"));
+	protected void configureDefender(CampaignFleetAPI fleet, MarketAPI target, MarketAPI muster) {
+		String home = muster != null ? muster.getName() : target.getName();
+		boolean picket = defenderRoll == DefenderRoll.PICKET;
+		fleet.setName(home + (picket ? " Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
 		makeHostileTo(fleet, attackerFactionId);
 		holdMissionCourse(fleet);
-		giveDefenderOrbit(fleet, target);
+	}
+
+	protected void giveDefenderTravel(CampaignFleetAPI fleet, MarketAPI target) {
+		if (fleet == null || target == null || target.getPrimaryEntity() == null) return;
+		fleet.clearAssignments();
+		fleet.addAssignment(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity(), 1000f,
+				"moving to defend " + target.getName());
+		clearPlanetOrbit(fleet);
 	}
 
 	protected void holdMissionCourse(CampaignFleetAPI fleet) {
@@ -509,8 +630,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 			CampaignFleetAPI fleet = attackers.get(i);
 			if (fleetAlive(fleet) && target != null) makeHostileTo(fleet, target.getFactionId());
 		}
-		if (fleetAlive(defender) && attackerFactionId != null) {
-			makeHostileTo(defender, attackerFactionId);
+		if (attackerFactionId != null) {
+			for (int i = 0; i < defenders.size(); i++) {
+				CampaignFleetAPI fleet = defenders.get(i);
+				if (fleetAlive(fleet)) makeHostileTo(fleet, attackerFactionId);
+			}
 		}
 	}
 
@@ -704,7 +828,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		float days = Global.getSector().getClock().convertToDays(amount);
 		refreshMissionHostility();
 		ignoreInterdictionRetreat();
-		tickDefender(days);
+		tickDefenders(days);
 
 		MarketAPI source = market(sourceId);
 		MarketAPI target = market(targetId);
@@ -733,6 +857,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 				return;
 			}
 		}
+
+		holdDestroyedStation(target);
 
 		if (forceInBattle()) {
 			orderEscorts();
@@ -871,31 +997,44 @@ public class SAWInvasionMission implements EveryFrameScript {
 		clearPlanetOrbit(lead);
 	}
 
-	protected void tickDefender(float days) {
-		if (!fleetAlive(defender)) {
-			defender = null;
-			return;
-		}
-		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
-			MarketAPI defended = market(targetId);
-			SAWFleetDespawn.into(defender, defended != null ? defended.getPrimaryEntity() : null);
-			defender = null;
-			return;
-		}
+	protected void tickDefenders(float days) {
 		MarketAPI target = market(targetId);
-		if (target == null || target.getPrimaryEntity() == null || defender.getBattle() != null) return;
-		holdMissionCourse(defender);
-		if (isResupplying(defender)) return;
-		if (!assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
-				&& !assignmentIs(defender, FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
-			giveDefenderOrbit(defender, target);
-		} else {
-			clearPlanetOrbit(defender);
+		boolean expired = Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS;
+		for (int i = 0; i < defenders.size(); i++) {
+			CampaignFleetAPI fleet = defenders.get(i);
+			if (!fleetAlive(fleet)) {
+				defenders.set(i, null);
+				continue;
+			}
+			if (expired) {
+				SAWFleetDespawn.into(fleet, target != null ? target.getPrimaryEntity() : null);
+				defenders.set(i, null);
+				continue;
+			}
+			if (target == null || target.getPrimaryEntity() == null || fleet.getBattle() != null) continue;
+			holdMissionCourse(fleet);
+			if (isResupplying(fleet)) continue;
+			if (!defenderNearTarget(fleet, target)) {
+				if (!assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity())) {
+					giveDefenderTravel(fleet, target);
+				}
+				continue;
+			}
+			if (!assignmentIs(fleet, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
+					&& !assignmentIs(fleet, FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+				giveDefenderOrbit(fleet, target);
+			} else {
+				clearPlanetOrbit(fleet);
+			}
+			limitDefenderPursuit(fleet, target);
 		}
-		limitDefenderPursuit(target);
 	}
 
-	protected void limitDefenderPursuit(MarketAPI target) {
+	protected boolean defenderNearTarget(CampaignFleetAPI fleet, MarketAPI target) {
+		return inPlanetRange(fleet, target) || holdingPlanet(fleet, target);
+	}
+
+	protected void limitDefenderPursuit(CampaignFleetAPI defender, MarketAPI target) {
 		if (!fleetAlive(defender) || defender.getAI() == null || defender.getBattle() != null) return;
 		if (!(defender.getAI() instanceof ModularFleetAIAPI)) return;
 		TacticalModulePlugin tactical = ((ModularFleetAIAPI) defender.getAI()).getTacticalModule();
@@ -911,6 +1050,40 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (target != null && target.getPrimaryEntity() != null
 				&& !assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
 			giveDefenderOrbit(defender, target);
+		}
+	}
+
+	/**
+	 * A destroyed battlestation repairs in half its build time, 60 days for a battlestation.
+	 * While the invasion is holding the planet, that repair clock is paused. If the station
+	 * comes back anyway, it is disrupted again.
+	 */
+	protected void holdDestroyedStation(MarketAPI target) {
+		if (phase != Phase.STATION && phase != Phase.BOMBARD && phase != Phase.INVADE && phase != Phase.OCCUPY) {
+			return;
+		}
+		if (stationCanFight(target)) return;
+		Industry industry = Misc.getStationIndustry(target);
+		if (industry == null) return;
+		if (!industry.isDisrupted()) {
+			OrbitalStation.disrupt(industry);
+			if (!stationHoldLogged) {
+				AntebellumModPlugin.log.info("Antebellum: invasion kept the station at " + target.getName()
+						+ " from returning while the planet is held.");
+				stationHoldLogged = true;
+			}
+		}
+		float days = industry.getDisruptedDays();
+		if (days <= 0f) return;
+		if (pausedStationDays < 0f || days > pausedStationDays) {
+			pausedStationDays = days;
+			if (!stationHoldLogged) {
+				AntebellumModPlugin.log.info("Antebellum: invasion paused station repairs at " + target.getName()
+						+ " with " + (int) pausedStationDays + " days left.");
+				stationHoldLogged = true;
+			}
+		} else if (days + 0.05f < pausedStationDays) {
+			industry.setDisrupted(pausedStationDays);
 		}
 	}
 
@@ -1001,10 +1174,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		SDResolution.changeFaction(target, captureFactionId, null, 0);
 		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(captureFactionId);
 		if (Factions.PIRATES.equals(captureFactionId)) target.setFreePort(true);
-		if (fleetAlive(defender)) {
-			SAWFleetDespawn.into(defender, target.getPrimaryEntity());
-			defender = null;
-		}
+		landDefenders(target.getPrimaryEntity());
 		succeeded = true;
 		outcome = factionDisplayName(captureFactionId) + " took " + target.getName() + " from " + previous + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
@@ -1105,15 +1275,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 		outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		despawnAttackers();
-		despawnFleet(defender);
-		defender = null;
+		despawnDefenders();
 		done = true;
 		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
 	}
 
 	protected void maybeFinish() {
 		if (phase != Phase.DONE) return;
-		if (fleetAlive(defender)) return;
+		if (anyDefenderAlive()) return;
 		if (forcePresent()) return;
 		done = true;
 		if (!anyMissionRunning()) {
@@ -1187,6 +1356,25 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void despawnAttackers() {
 		for (int i = 0; i < attackers.size(); i++) despawnFleet(attackers.get(i));
 		attackers.clear();
+	}
+
+	protected void despawnDefenders() {
+		for (int i = 0; i < defenders.size(); i++) despawnFleet(defenders.get(i));
+		defenders.clear();
+	}
+
+	protected void landDefenders(SectorEntityToken planet) {
+		for (int i = 0; i < defenders.size(); i++) {
+			CampaignFleetAPI fleet = defenders.get(i);
+			if (fleetAlive(fleet)) SAWFleetDespawn.into(fleet, planet);
+		}
+	}
+
+	protected boolean anyDefenderAlive() {
+		for (int i = 0; i < defenders.size(); i++) {
+			if (fleetAlive(defenders.get(i))) return true;
+		}
+		return false;
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {

@@ -5,9 +5,8 @@ import org.lazywizard.console.Console;
 import antebellum.intel.saw.SAWInvasionMission;
 
 /**
- * AnteWarInvade: spawn the debug pirate invasion from Kanta's Den to Tibicena.
- * The debug force is three fleets totaling the old 450 combat fleet points.
- * Empty args spawn that mission. There is no cooldown.
+ * AnteWarInvade: spawn a debug invasion. Empty args or pirates spawn the pirate invasion.
+ * ragnar spawns the Tri-Tachyon invasion of Ragnar Complex. There is no cooldown.
  */
 public class AnteWarInvade extends AnteWarCommand {
 
@@ -18,16 +17,22 @@ public class AnteWarInvade extends AnteWarCommand {
 
 		String trimmed = args == null ? "" : args.trim();
 		if ("list".equalsIgnoreCase(trimmed) || "help".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarInvade. " + SAWInvasionMission.describeOptions());
+			Console.showMessage("AnteWarInvade [pirates|ragnar]. " + SAWInvasionMission.describeOptions());
 			return CommandResult.SUCCESS;
 		}
-		if (!trimmed.isEmpty() && !"pirates".equalsIgnoreCase(trimmed) && !"debug".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarInvade currently spawns the debug pirate invasion. "
+
+		String result;
+		if (trimmed.isEmpty() || "pirates".equalsIgnoreCase(trimmed) || "debug".equalsIgnoreCase(trimmed)) {
+			result = SAWInvasionMission.spawnDebug();
+		} else if ("ragnar".equalsIgnoreCase(trimmed) || "ragnar_complex".equalsIgnoreCase(trimmed)
+				|| "tt".equalsIgnoreCase(trimmed) || "tritachyon".equalsIgnoreCase(trimmed)) {
+			result = SAWInvasionMission.spawnRagnar();
+		} else {
+			Console.showMessage("AnteWarInvade accepts pirates or ragnar. "
 					+ SAWInvasionMission.describeOptions());
 			return CommandResult.BAD_SYNTAX;
 		}
 
-		String result = SAWInvasionMission.spawnDebug();
 		Console.showMessage(result);
 		if (result != null && (result.contains("failed at") || result.startsWith("Failed")
 				|| result.contains("The Second AI War") || result.contains("already active")
