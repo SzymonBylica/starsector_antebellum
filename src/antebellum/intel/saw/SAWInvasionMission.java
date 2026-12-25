@@ -360,7 +360,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Tri-Tachyon strike on the Hegemony capital. Meant for a later high-devastation,
 	 * Tri-Tachyon-winning trigger, which is not wired yet.
-	 * Three large fleets of 220, three medium fleets of 160, and two pickets of 110.
+	 * Five large fleets of 220, three medium fleets of 160, and two pickets of 110.
+	 * 1800 combat FP, plus 12 Valkyries.
 	 * Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide.
 	 * After a successful tactical bombardment the force destroys Chicomoztoc instead of invading.
 	 */
@@ -377,6 +378,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.successPoints = AZTLAN_SUCCESS_POINTS;
 		order.failPoints = SPECIAL_FAIL_POINTS;
 		order.fleets = new FleetSpec[] {
+				FleetSpec.large(220f),
+				FleetSpec.large(220f),
 				FleetSpec.large(220f),
 				FleetSpec.large(220f),
 				FleetSpec.large(220f),
@@ -397,8 +400,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	/**
 	 * Hegemony strike on the Tri-Tachyon military world. Debug only.
-	 * Same sequence and force as the enlarged Aztlan strike: three large fleets of 220,
+	 * Same sequence and force as the Aztlan strike: five large fleets of 220,
 	 * three medium fleets of 160, and two pickets of 110, mustering at Chicomoztoc.
+	 * 1800 combat FP, plus 12 Valkyries.
 	 * Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi.
 	 * After a successful tactical bombardment the force destroys Culann instead of invading.
 	 * Not scheduled from devastation or balance.
@@ -416,6 +420,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.successPoints = CULANN_SUCCESS_POINTS;
 		order.failPoints = SPECIAL_FAIL_POINTS;
 		order.fleets = new FleetSpec[] {
+				FleetSpec.large(220f),
+				FleetSpec.large(220f),
 				FleetSpec.large(220f),
 				FleetSpec.large(220f),
 				FleetSpec.large(220f),
@@ -545,7 +551,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "The force fights the station if one is present, bombards, then pacifies for "
 				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
 				+ "aztlan: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
-				+ "three large fleets of 220, three medium fleets of 160, and two pickets of 110. "
+				+ "five large fleets of 220, three medium fleets of 160, and two pickets of 110. "
 				+ "Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide and move to Chicomoztoc. "
 				+ "The force fights the station if one is present, bombards, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
 				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
