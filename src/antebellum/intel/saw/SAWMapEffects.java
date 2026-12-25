@@ -13,6 +13,7 @@ import com.fs.starfarer.api.util.Misc;
 /**
  * Applies Second AI War map changes at devastation thresholds.
  * Garnir at 100 and Hanan Pacha / Killa at 200 already change the map.
+ * Qaras at 250 gets unrest and a stability penalty, and stays under its current owner.
  * Later interest points stay presentation-only.
  */
 public class SAWMapEffects {
@@ -30,6 +31,19 @@ public class SAWMapEffects {
 		if (progressBefore < SAWDevastationThresholds.PLAYTEST_HANAN_PACHA_PLANETKILLER
 				&& progressAfter >= SAWDevastationThresholds.PLAYTEST_HANAN_PACHA_PLANETKILLER) {
 			SAWYmaWarEffects.applyPlaytestHananPachaPlanetKiller();
+		}
+		if (progressBefore < SAWDevastationThresholds.QARAS_UNREST
+				&& progressAfter >= SAWDevastationThresholds.QARAS_UNREST) {
+			SAWQarasUnrestScript.applyFromThreshold();
+		}
+	}
+
+	/** A save already past 250 still needs the Qaras unrest mark. */
+	public static void ensureQarasUnrest(int progress) {
+		if (progress >= SAWDevastationThresholds.QARAS_UNREST) {
+			SAWQarasUnrestScript.applyFromThreshold();
+		} else {
+			SAWQarasUnrestScript.ensure();
 		}
 	}
 

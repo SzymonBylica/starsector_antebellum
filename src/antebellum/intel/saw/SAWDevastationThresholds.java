@@ -24,11 +24,17 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int HANAN_PACHA_AND_KILLA = 200;
 
-	/** Qaras unrest. Presentation only in this pass. */
+	/**
+	 * Qaras unrest. Applies the recent-unrest icon and a -2 stability penalty.
+	 * Does not change who owns Qaras.
+	 */
 	public static final int QARAS_UNREST = 250;
 
 	/** War drags on; Artemisia Sun steps down. Presentation only in this pass. */
 	public static final int SUN_STEPS_DOWN = 300;
+
+	/** Kanni taken by mercenaries. Presentation only in this pass. */
+	public static final int KANNI_MERCENARIES = 350;
 
 	/**
 	 * Roughly where vanilla history is supposed to end in a white peace.

@@ -8,6 +8,7 @@ import com.fs.starfarer.api.campaign.SectorAPI;
 
 import antebellum.intel.saw.SAWBalanceIntel;
 import antebellum.intel.saw.SAWDevastationIntel;
+import antebellum.intel.saw.SAWMapEffects;
 import antebellum.intel.saw.SAWBattleScheduler;
 import antebellum.intel.saw.SAWCapitalFleets;
 import antebellum.intel.saw.SAWCommerceRaidScheduler;
@@ -57,6 +58,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			if (balance != null) balance.adoptCurrentScale();
 			SAWDevastationIntel devastation = SAWDevastationIntel.get();
 			if (devastation != null) devastation.adoptInterestStages();
+			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();

@@ -45,6 +45,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		LEVEL_2,
 		QARAS,
 		LEVEL_3,
+		KANNI,
 		LEVEL_4,
 		KANTA,
 		NACHIKETA,
@@ -82,6 +83,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		addStage(Stage.LEVEL_2, SAWDevastationThresholds.HANAN_PACHA_AND_KILLA, StageIconSize.MEDIUM);
 		addStage(Stage.QARAS, SAWDevastationThresholds.QARAS_UNREST, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_3, SAWDevastationThresholds.SUN_STEPS_DOWN, StageIconSize.LARGE);
+		addStage(Stage.KANNI, SAWDevastationThresholds.KANNI_MERCENARIES, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_4, SAWDevastationThresholds.DERINKUYU_REBELLION, StageIconSize.MEDIUM);
 		addStage(Stage.KANTA, SAWDevastationThresholds.KANTA_TIBICENA, StageIconSize.SMALL);
 		addStage(Stage.NACHIKETA, SAWDevastationThresholds.NACHIKETA_BOMBING, StageIconSize.SMALL);
@@ -104,6 +106,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 				&& getDataFor(Stage.EPIPHANY) != null
 				&& getDataFor(Stage.DONN) != null
 				&& getDataFor(Stage.QARAS) != null
+				&& getDataFor(Stage.KANNI) != null
 				&& getDataFor(Stage.KANTA) != null
 				&& getDataFor(Stage.NACHIKETA) != null
 				&& end != null
@@ -194,6 +197,9 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			info.addPara("Whole systems have been stripped of fleets and stations. Refugees crowd the spaceports of "
 					+ "neutral worlds, and once-loyal colonies quietly stop answering their masters' calls.", initPad);
 			addWhitePeaceNote(info);
+		} else if (stageId == Stage.KANNI) {
+			info.addPara("Hired guns on remote concessions have stopped waiting for orders. Where pay has failed, "
+					+ "the people with the guns are starting to decide who the world belongs to.", initPad);
 		} else if (stageId == Stage.LEVEL_4) {
 			info.addPara("Stations and mining habitats grow restless. Work crews speak of rebellion, and the fleets "
 					+ "that once held them in place are thinner every week.", initPad);
@@ -230,6 +236,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "Unrest is beginning to show on the outer colonies.";
 		} else if (stageId == Stage.LEVEL_3) {
 			return "Devastation is spreading across the core worlds.";
+		} else if (stageId == Stage.KANNI) {
+			return "Mercenaries on the frontier are starting to take worlds for themselves.";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "Stations and mining habitats are turning against their masters.";
 		} else if (stageId == Stage.KANTA) {
@@ -250,6 +258,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_2) return "Mounting Losses";
 		if (stageId == Stage.QARAS) return "Outer Unrest";
 		if (stageId == Stage.LEVEL_3) return "Widespread Destruction";
+		if (stageId == Stage.KANNI) return "Hired Guns";
 		if (stageId == Stage.LEVEL_4) return "Station Rebellion";
 		if (stageId == Stage.KANTA) return "Raider Fleets";
 		if (stageId == Stage.NACHIKETA) return "Spreading Bombardment";
@@ -271,6 +280,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "TEMPORARY DEBUG, remove later: Qaras unrest here!";
 		} else if (stageId == Stage.LEVEL_3) {
 			return "TEMPORARY DEBUG, remove later: The war drags on and Artemisia Sun steps down here!";
+		} else if (stageId == Stage.KANNI) {
+			return "TEMPORARY DEBUG, remove later: Kanni is taken by mercenaries here!";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "TEMPORARY DEBUG, remove later: Derinkuyu Mining Station unrest and rebellion here!";
 		} else if (stageId == Stage.KANTA) {
@@ -319,6 +330,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	protected static String stageIconKey(Stage stage) {
 		if (stage == Stage.EPIPHANY || stage == Stage.DONN) return Stage.LEVEL_1.name();
 		if (stage == Stage.QARAS) return Stage.LEVEL_2.name();
+		if (stage == Stage.KANNI) return Stage.LEVEL_3.name();
 		if (stage == Stage.KANTA || stage == Stage.NACHIKETA) return Stage.LEVEL_4.name();
 		return stage.name();
 	}
