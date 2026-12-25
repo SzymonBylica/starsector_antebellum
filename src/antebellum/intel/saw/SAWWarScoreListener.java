@@ -273,6 +273,32 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	}
 
 	/**
+	 * A successful special mission awards the attacking side. Hegemony gains move the bar up.
+	 * Tri-Tachyon gains move the bar down.
+	 */
+	public static void scoreSpecialMission(String factionId, int magnitude, String place, String desc, String tooltip) {
+		scoreSpecial(factionId, magnitude, true, place, desc, tooltip);
+	}
+
+	/** A failed special mission costs the attacking side. */
+	public static void scoreSpecialMissionFailure(String factionId, int magnitude, String place, String desc, String tooltip) {
+		scoreSpecial(factionId, magnitude, false, place, desc, tooltip);
+	}
+
+	protected static void scoreSpecial(String factionId, int magnitude, boolean success, String place, String desc, String tooltip) {
+		if (!SecondAIWar.isActive() || magnitude <= 0 || factionId == null) return;
+		SAWWarScoreListener listener = new SAWWarScoreListener();
+		if (!listener.isBelligerent(factionId)) return;
+		SAWBalanceIntel balance = SAWBalanceIntel.get();
+		if (balance == null) return;
+		boolean hegemony = Factions.HEGEMONY.equals(factionId);
+		int points = hegemony == success ? magnitude : -magnitude;
+		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
+		balance.checkThresholds(null);
+		AntebellumModPlugin.log.info("Antebellum: war score " + place + ", " + desc + " " + points + ".");
+	}
+
+	/**
 	 * A captured war market is scored against the faction that lost it.
 	 * Call this with the owner from before the capture.
 	 */

@@ -37,7 +37,9 @@ import antebellum.AntebellumModPlugin;
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
  * Call {@link #spawn(Order)} for a later invasion. The debug spawns are the pirate invasion of
- * Tibicena and the Tri-Tachyon invasion of Ragnar Complex.
+ * Tibicena, the Tri-Tachyon invasion of Ragnar Complex, and the Hegemony pacification of Eochu Bres.
+ * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
+ * and sends the attackers home.
  */
 public class SAWInvasionMission implements EveryFrameScript {
 
@@ -52,6 +54,17 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String RAGNAR_FACTION = Factions.TRITACHYON;
 	public static final String RAGNAR_SOURCE = "culann";
 	public static final String RAGNAR_TARGET = "ragnar_complex";
+
+	public static final String EOCHU_FACTION = Factions.HEGEMONY;
+	public static final String EOCHU_SOURCE = "chicomoztoc";
+	public static final String EOCHU_TARGET = "eochu_bres";
+
+	/** Hegemony gains this on a successful Eochu Bres pacification. */
+	public static final int EOCHU_SUCCESS_POINTS = 100;
+	/** Tri-Tachyon gains this extra on a successful Ragnar Complex invasion, on top of the location loss. */
+	public static final int RAGNAR_SUCCESS_POINTS = 50;
+	/** A failed special mission costs the attacking side this many war points. */
+	public static final int SPECIAL_FAIL_POINTS = 50;
 
 	/** Same total as the earlier single invasion fleet. Split across three fleets. */
 	public static final float INVASION_COMBAT_FP = 450f;
@@ -152,6 +165,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 		public FleetSpec[] fleets;
 		public DefenderSpec[] defenders;
 		public int transports = INVASION_TRANSPORTS;
+		/**
+		 * A pacification holds the planet, leaves ownership unchanged, and sends the attackers home.
+		 * Leave this false for a capture invasion.
+		 */
+		public boolean pacify;
+		/** Extra war points for the attacking side when this special mission succeeds. */
+		public int successPoints;
+		/** War points lost by the attacking side when this special mission fails. */
+		public int failPoints;
 	}
 
 	protected String sourceId;
@@ -163,6 +185,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected float prepDays = PREP_DAYS;
 	protected float invadeDays = INVADE_DAYS;
 	protected int transports = INVASION_TRANSPORTS;
+	protected boolean pacify;
+	protected int successPoints;
+	protected int failPoints;
+	protected boolean specialScoreApplied;
 	protected FleetSpec[] fleetSpecs;
 	protected float attackerCombatFP;
 	protected float attackerSpawnFP;
@@ -231,6 +257,41 @@ public class SAWInvasionMission implements EveryFrameScript {
 				new DefenderSpec("raesvelg", FleetSpec.picket(70f)),
 				new DefenderSpec("chicomoztoc", FleetSpec.picket(50f)),
 		};
+		order.successPoints = RAGNAR_SUCCESS_POINTS;
+		order.failPoints = SPECIAL_FAIL_POINTS;
+		return spawn(order);
+	}
+
+	/**
+	 * Pre-desperation Hegemony pacification of Eochu Bres from Chicomoztoc.
+	 * Same force as the Ragnar invasion: two large fleets of 200, two medium fleets of 150,
+	 * and two pickets of 100. Tri-Tachyon defenders muster at Eochu Bres and Culann.
+	 * Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home.
+	 */
+	public static String spawnEochu() {
+		Order order = new Order();
+		order.invaderFactionId = EOCHU_FACTION;
+		order.captureFactionId = EOCHU_FACTION;
+		order.sourceKey = EOCHU_SOURCE;
+		order.targetKey = EOCHU_TARGET;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.pacify = true;
+		order.successPoints = EOCHU_SUCCESS_POINTS;
+		order.failPoints = SPECIAL_FAIL_POINTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
+				FleetSpec.medium(150f),
+				FleetSpec.picket(100f),
+				FleetSpec.picket(100f),
+		};
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("eochu_bres", FleetSpec.large(160f)),
+				new DefenderSpec("culann", FleetSpec.medium(120f)),
+		};
 		return spawn(order);
 	}
 
@@ -283,7 +344,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return spawnFailure(target.getId(), factionId,
 					source.getName() + " is not owned by " + factionDisplayName(factionId) + ".");
 		}
-		if (captureId.equals(target.getFactionId())) {
+		if (order.pacify) {
+			if (factionId.equals(target.getFactionId())) {
+				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".");
+			}
+		} else if (captureId.equals(target.getFactionId())) {
 			return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by the capture faction.");
 		}
 		if (isTargetActive(target.getId())) {
@@ -328,7 +393,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "The force fights the station if one is present, bombards, then invades for "
 				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
 				+ "An uninterrupted invasion takes the planet, and the fleets stay there for "
-				+ (int) OCCUPY_DAYS + " days before despawning. There is no spawn cooldown.";
+				+ (int) OCCUPY_DAYS + " days before despawning. "
+				+ "eochu: a Hegemony pacification from Chicomoztoc [chicomoztoc] to Eochu Bres [eochu_bres], "
+				+ "the same force sizes as the Ragnar invasion. Tri-Tachyon defenders muster at Eochu Bres and Culann and move to Eochu Bres. "
+				+ "The force fights the station if one is present, bombards, then pacifies for "
+				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
+				+ "There is no spawn cooldown.";
 	}
 
 	protected String begin(Order order, String captureId, MarketAPI source, MarketAPI target) {
@@ -340,6 +410,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 		prepDays = order.prepDays;
 		invadeDays = order.invadeDays;
 		transports = Math.max(0, order.transports);
+		pacify = order.pacify;
+		successPoints = Math.max(0, order.successPoints);
+		failPoints = Math.max(0, order.failPoints);
+		specialScoreApplied = false;
 		fleetSpecs = order.fleets;
 
 		attackerCombatFP = 0f;
@@ -397,15 +471,20 @@ public class SAWInvasionMission implements EveryFrameScript {
 		MarketAPI target = market(targetId);
 		String sourceName = source != null ? source.getName() : sourceId;
 		String targetName = target != null ? target.getName() : targetId;
-		return attackerFactionName() + " invasion: " + sourceName + " -> " + targetName
+		String kind = pacify ? " pacification: " : " invasion: ";
+		String hold = pacify
+				? "then pacify for " + (int) invadeDays + " days. An uninterrupted pacification leaves "
+						+ targetName + " with its current owner, and the force returns home."
+				: "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
+						+ "and the force stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
+		return attackerFactionName() + kind + sourceName + " -> " + targetName
 				+ ". Invasion force " + attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
 				+ (int) attackerSpawnFP + " FP after transports ("
 				+ (int) attackerCombatFP + " combat FP + " + transports + " Valkyries). "
-				+ describeForce() + " Capture faction " + factionDisplayName(captureFactionId) + ". "
+				+ describeForce() + (pacify ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
 				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then station fight if a station is present, then bombard, "
-				+ "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
-				+ "and the force stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
+				+ hold;
 	}
 
 	protected String spawnDefenders(Order order, MarketAPI target) {
@@ -695,7 +774,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		SectorEntityToken destination = travelDestination(target);
 		if (destination == null || target == null) return;
 		ignoreInterdictionRetreat();
-		orderLead(FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to invade " + target.getName());
+		orderLead(FleetAssignment.GO_TO_LOCATION, destination, 1000f,
+				"traveling to " + (pacify ? "pacify " : "invade ") + target.getName());
 		orderEscorts();
 	}
 
@@ -974,19 +1054,20 @@ public class SAWInvasionMission implements EveryFrameScript {
 			break;
 		case INVADE:
 			if (!forceHoldingPlanet(target)) {
-				fail("The invasion of " + target.getName() + " was interrupted.");
+				fail("The " + (pacify ? "pacification" : "invasion") + " of " + target.getName() + " was interrupted.");
 				finishFleets(source);
 				return;
 			}
 			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
-				giveHold(target, invadeDays + 1f, "invading");
+				giveHold(target, invadeDays + 1f, holdAction());
 			} else {
 				orderEscorts();
 				clearForcePlanetOrbit();
 			}
 			playInvasionBombardment(target);
 			if (Global.getSector().getClock().getElapsedDaysSince(invadeStartTimestamp) >= invadeDays) {
-				capture(target);
+				if (pacify) finishPacify(target);
+				else capture(target);
 			}
 			break;
 		case OCCUPY:
@@ -1047,7 +1128,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (lead.getContainingLocation() != destination.getContainingLocation()) return;
 		if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, destination)) {
 			orderLead(FleetAssignment.ORBIT_PASSIVE, destination, 2f,
-					"waiting for the invasion force at " + target.getName());
+					"waiting for the " + (pacify ? "pacification" : "invasion") + " force at " + target.getName());
 		}
 		clearPlanetOrbit(lead);
 	}
@@ -1196,12 +1277,16 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginInvade(MarketAPI target) {
 		phase = Phase.INVADE;
 		invadeStartTimestamp = Global.getSector().getClock().getTimestamp();
-		giveHold(target, invadeDays + 1f, "invading");
+		giveHold(target, invadeDays + 1f, holdAction());
 		playInvasionBombardment(target);
-		String text = attackerFactionName() + " invasion force is invading " + target.getName()
+		String text = attackerFactionName() + " invasion force is " + holdAction() + " " + target.getName()
 				+ ". The hold lasts " + (int) invadeDays + " days.";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + text);
 		postMessage(text, false);
+	}
+
+	protected String holdAction() {
+		return pacify ? "pacifying" : "invading";
 	}
 
 	/**
@@ -1236,7 +1321,39 @@ public class SAWInvasionMission implements EveryFrameScript {
 		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
 		postMessage(outcome, false);
 		SAWWarScoreListener.scoreLocationLoss(target, previousId);
+		if (successPoints > 0) {
+			postMessage(attackerFactionName() + " gains " + successPoints
+					+ " extra war points for taking " + target.getName() + ".", false);
+		}
+		awardSpecialSuccess(target);
 		beginOccupy(target);
+	}
+
+	/**
+	 * Pacification uses the invasion hold, then leaves the market with its current owner.
+	 * The attackers return to the source instead of despawning at the planet.
+	 */
+	protected void finishPacify(MarketAPI target) {
+		if (target == null) return;
+		landDefenders(target.getPrimaryEntity());
+		succeeded = true;
+		outcome = attackerFactionName() + " pacified " + target.getName()
+				+ ". " + target.getName() + " stays with " + factionDisplayName(target.getFactionId()) + ".";
+		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
+		postMessage(outcome + " " + attackerFactionName() + " gains " + successPoints + " war points.", false);
+		awardSpecialSuccess(target);
+		phase = Phase.RETURN;
+		giveReturnAssignments(market(sourceId));
+	}
+
+	protected void awardSpecialSuccess(MarketAPI target) {
+		if (specialScoreApplied || successPoints <= 0 || target == null) return;
+		specialScoreApplied = true;
+		String place = target.getName() != null ? target.getName() : target.getId();
+		String verb = pacify ? "pacified" : "took";
+		SAWWarScoreListener.scoreSpecialMission(attackerFactionId, successPoints, place,
+				attackerFactionName() + " " + verb + " " + place + ".",
+				attackerFactionName() + " gained " + successPoints + " war points for the special mission at " + place + ".");
 	}
 
 	/**
@@ -1304,6 +1421,21 @@ public class SAWInvasionMission implements EveryFrameScript {
 		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		postMessage(outcome, true);
+		if (failPoints > 0 && !specialScoreApplied) {
+			postMessage(attackerFactionName() + " loses " + failPoints
+					+ " war points because the special mission at " + targetPlanetName() + " failed.", true);
+		}
+		awardSpecialFailure();
+	}
+
+	protected void awardSpecialFailure() {
+		if (specialScoreApplied || failPoints <= 0) return;
+		specialScoreApplied = true;
+		String place = targetPlanetName();
+		SAWWarScoreListener.scoreSpecialMissionFailure(attackerFactionId, failPoints, place,
+				attackerFactionName() + " failed the special mission at " + place + ".",
+				attackerFactionName() + " lost " + failPoints + " war points because the special mission at "
+						+ place + " failed.");
 	}
 
 	protected String targetPlanetName() {
