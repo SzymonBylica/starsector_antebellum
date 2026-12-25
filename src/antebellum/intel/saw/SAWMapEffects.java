@@ -15,13 +15,16 @@ import com.fs.starfarer.api.util.Misc;
  * Garnir at 100, Donn at 150, and Kanni at 350 become pirate free ports.
  * Hanan Pacha and Killa change at 200. Qaras at 250 gets unrest and a stability penalty,
  * and stays under its current owner. Devastation 300 shows a placeholder dialog that
- * Artemisia Sun is stepping down. Later interest points stay presentation-only.
+ * Artemisia Sun is stepping down. Devastation 500 launches the existing pirate invasion
+ * of Tibicena. Later interest points stay presentation-only.
  */
 public class SAWMapEffects {
 
 	public static final String MEM_GARNIR_PIRATES = "$ante_garnir_pirate_flip_done";
 	public static final String MEM_DONN_PIRATES = "$ante_donn_pirate_flip_done";
 	public static final String MEM_KANNI_PIRATES = "$ante_kanni_pirate_flip_done";
+	/** Set once devastation 500 has launched or skipped the Tibicena invasion. */
+	public static final String MEM_KANTA_TIBICENA = "$ante_kanta_tibicena_invasion_done";
 
 	/** Primary entity / market id for Garnir (Corvus III-A). */
 	public static final String MARKET_GARNIR = "corvus_IIIa";
@@ -53,6 +56,10 @@ public class SAWMapEffects {
 				&& progressAfter >= SAWDevastationThresholds.KANNI_MERCENARIES) {
 			applyKanniPirateFlip();
 		}
+		if (progressBefore < SAWDevastationThresholds.KANTA_TIBICENA
+				&& progressAfter >= SAWDevastationThresholds.KANTA_TIBICENA) {
+			applyKantaTibicenaInvasion();
+		}
 	}
 
 	/** A save already past 300 still needs the Sun placeholder dialog if it has not been shown. */
@@ -82,6 +89,52 @@ public class SAWMapEffects {
 		if (progress >= SAWDevastationThresholds.KANNI_MERCENARIES) {
 			applyKanniPirateFlip();
 		}
+	}
+
+	/** A save already past 500 still needs the Tibicena invasion if it has not been launched. */
+	public static void ensureKantaTibicenaInvasion(int progress) {
+		if (progress >= SAWDevastationThresholds.KANTA_TIBICENA) {
+			applyKantaTibicenaInvasion();
+		}
+	}
+
+	/**
+	 * Starts the existing pirate invasion of Tibicena. Does not spawn a second mission
+	 * if that invasion is already running or Tibicena is already pirate owned.
+	 */
+	public static void applyKantaTibicenaInvasion() {
+		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(MEM_KANTA_TIBICENA)) return;
+
+		MarketAPI tibicena = findMarket(SAWInvasionMission.DEBUG_TARGET);
+		if (tibicena != null && Factions.PIRATES.equals(tibicena.getFactionId())) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_KANTA_TIBICENA, true);
+			AntebellumModPlugin.log.info("Antebellum: devastation 500 skipped the Tibicena invasion; Tibicena is already pirate owned.");
+			return;
+		}
+		String targetId = tibicena != null ? tibicena.getId() : SAWInvasionMission.DEBUG_TARGET;
+		if (SAWInvasionMission.isTargetActive(targetId)
+				|| SAWInvasionMission.isTargetActive(SAWInvasionMission.DEBUG_TARGET)) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_KANTA_TIBICENA, true);
+			AntebellumModPlugin.log.info("Antebellum: devastation 500 skipped the Tibicena invasion; an invasion is already active.");
+			return;
+		}
+
+		String result = SAWInvasionMission.spawnDebug();
+		if (result != null && result.startsWith("Invasion failed")) {
+			AntebellumModPlugin.log.warn("Antebellum: devastation 500 could not launch the Tibicena invasion: " + result);
+			return;
+		}
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_KANTA_TIBICENA, true);
+		AntebellumModPlugin.log.info("Antebellum: devastation 500 launched the pirate invasion of Tibicena.");
+	}
+
+	protected static MarketAPI findMarket(String key) {
+		if (key == null || key.length() == 0) return null;
+		MarketAPI market = Global.getSector().getEconomy().getMarket(key);
+		if (market != null) return market;
+		SectorEntityToken entity = Global.getSector().getEntityById(key);
+		if (entity != null && entity.getMarket() != null) return entity.getMarket();
+		return null;
 	}
 
 	public static void applyPlaytestGarnirPirateFlip() {

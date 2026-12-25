@@ -51,7 +51,7 @@ public class SAWDevastationThresholds {
 	/** Derinkuyu Mining Station unrest and rebellion. Presentation only in this pass. */
 	public static final int DERINKUYU_REBELLION = 400;
 
-	/** Kanta invades Tibicena. Presentation only in this pass. */
+	/** Kanta invades Tibicena. Launches the existing pirate invasion mission. */
 	public static final int KANTA_TIBICENA = 500;
 
 	/** Nachiketa bombing. Presentation only in this pass. */

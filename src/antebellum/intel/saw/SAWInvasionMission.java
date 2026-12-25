@@ -36,8 +36,9 @@ import antebellum.AntebellumModPlugin;
  * fights the station if one is present, bombards, then holds the planet for the order's invasion length.
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
- * Call {@link #spawn(Order)} for a later invasion. The debug spawns are the pirate invasion of
- * Tibicena, the Tri-Tachyon invasion of Ragnar Complex, and the Hegemony pacification of Eochu Bres.
+ * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
+ * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The other
+ * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, and the Hegemony pacification of Eochu Bres.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
  * and sends the attackers home.
  */
