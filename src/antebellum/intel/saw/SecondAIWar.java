@@ -28,6 +28,8 @@ public class SecondAIWar {
 		mem.unset(SAWDevastationIntel.MEM_LEVEL);
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
+		SAWDevastationIntel devastation = SAWDevastationIntel.get();
+		if (devastation != null) devastation.adoptInterestStages();
 		new SAWBalanceIntel(text, true);
 		SAWWarRelations.apply();
 		SAWDisruptRaidScheduler.ensure();

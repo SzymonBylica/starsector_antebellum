@@ -57,7 +57,11 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWBalanceIntel balance = SAWBalanceIntel.get();
 			if (balance != null) balance.adoptCurrentScale();
 			SAWDevastationIntel devastation = SAWDevastationIntel.get();
-			if (devastation != null) devastation.adoptInterestStages();
+			if (devastation != null) {
+				devastation.adoptInterestStages();
+				AntebellumModPlugin.log.info("Antebellum: devastation bar " + devastation.getProgress()
+						+ "/" + devastation.getMaxProgress() + ", stages " + devastation.getStages().size());
+			}
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();

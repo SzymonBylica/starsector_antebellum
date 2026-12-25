@@ -173,6 +173,31 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		}
 	}
 
+	/**
+	 * The Askonia window only prints the current stage. The interest points have to be listed
+	 * here, or the devastation intel still reads as that same window.
+	 */
+	@Override
+	public void afterStageDescriptions(TooltipMakerAPI main) {
+		float pad = 10f;
+		main.addPara("Devastation runs from 0 to " + PROGRESS_MAX + ". Interest points:", pad);
+		main.setBulletedListMode(com.fs.starfarer.api.impl.campaign.intel.BaseIntelPlugin.BULLET);
+		for (EventStageData stage : stages) {
+			if (stage.progress <= 0) continue;
+			String name = stageInterest(stage.id);
+			if (name == null) continue;
+			String reached = stage.progress <= getProgress() ? "reached" : "not yet reached";
+			main.addPara(stage.progress + ": " + name + " (" + reached + ")", 3f);
+		}
+		main.setBulletedListMode(null);
+		main.addPara("Note: about " + SAWDevastationThresholds.VANILLA_WHITE_PEACE_NOTE
+				+ " devastation is roughly where vanilla is supposed to end with a white peace.",
+				Misc.getGrayColor(), pad);
+		for (EventStageData stage : stages) {
+			addDebugLine(main, stage.id, 3f);
+		}
+	}
+
 	public void addStageDesc(TooltipMakerAPI info, Object stageId, float initPad) {
 		if (stageId == Stage.START) {
 			info.addPara("The war is young. Its battles are fought far from most worlds, and its costs are counted "
@@ -250,6 +275,21 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		return null;
 	}
 
+	protected String stageInterest(Object stageId) {
+		if (stageId == Stage.EPIPHANY) return "Epiphany taken by the Pathers";
+		if (stageId == Stage.LEVEL_1) return "Garnir becomes pirate owned";
+		if (stageId == Stage.DONN) return "Donn becomes pirate owned";
+		if (stageId == Stage.LEVEL_2) return "Hanan Pacha and Killa destroyed";
+		if (stageId == Stage.QARAS) return "Qaras unrest";
+		if (stageId == Stage.LEVEL_3) return "War drags on; Artemisia Sun steps down";
+		if (stageId == Stage.KANNI) return "Kanni taken by mercenaries";
+		if (stageId == Stage.LEVEL_4) return "Derinkuyu Mining Station unrest and rebellion";
+		if (stageId == Stage.KANTA) return "Kanta invades Tibicena";
+		if (stageId == Stage.NACHIKETA) return "Nachiketa bombing";
+		if (stageId == Stage.FINAL) return "Eochu Bres attacked";
+		return null;
+	}
+
 	protected String stageTitle(Object stageId) {
 		if (stageId == Stage.START) return "Opening Moves";
 		if (stageId == Stage.EPIPHANY) return "Spreading Unrest";
@@ -313,6 +353,30 @@ public class SAWDevastationIntel extends BaseEventIntel {
 				esd.addProgressReq(tooltip, opad);
 			}
 		};
+	}
+
+	@Override
+	public TooltipCreator getBarTooltip() {
+		return new BaseFactorTooltip() {
+			@Override
+			public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
+				float opad = 10f;
+				tooltip.addPara("Event progress: %s out of %s points.", 0f, Misc.getHighlightColor(),
+						"" + getProgress(), "" + getMaxProgress());
+				int monthly = getMonthlyProgress();
+				String monthlyText = monthly > 0 ? "+" + monthly : "" + monthly;
+				tooltip.addPara("Projected monthly progress: %s points.", opad, getProgressColor(monthly), monthlyText);
+				tooltip.addPara("This devastation bar runs from 0 to " + PROGRESS_MAX
+						+ ". Interest points are listed under the current stage.", opad);
+			}
+		};
+	}
+
+	@Override
+	protected String getStageLabel(Object stageId) {
+		EventStageData stage = getDataFor(stageId);
+		if (stage == null || stage.progress <= 0) return null;
+		return "" + stage.progress;
 	}
 
 	@Override
