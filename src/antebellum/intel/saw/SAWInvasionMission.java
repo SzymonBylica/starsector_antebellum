@@ -31,20 +31,24 @@ import com.fs.starfarer.api.util.Misc;
 import antebellum.AntebellumModPlugin;
 
 /**
- * Special Second AI War invasion. Not on a spawn cooldown. A strong fleet travels to the target,
- * fights the station if one is present, bombards, then holds the planet for {@link #INVADE_DAYS}.
- * If that hold is uninterrupted, the market changes to the invading faction.
+ * Special Second AI War invasion. Not on a spawn cooldown. An invasion force travels to the target,
+ * fights the station if one is present, bombards, then holds the planet for the order's invasion length.
+ * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
- * The debug spawn is a pirate fleet from Kanta's Den to Tibicena. A later devastation rule can
- * call {@link #spawn(String, String, String)} for the same mission.
+ * Call {@link #spawn(Order)} for a later invasion. The debug spawn is three pirate fleets from
+ * Kanta's Den to Tibicena, totaling the old 450 combat fleet points.
  */
 public class SAWInvasionMission implements EveryFrameScript {
+
+	public static final String SIZE_LARGE = "large";
+	public static final String SIZE_MEDIUM = "medium";
+	public static final String SIZE_PICKET = "picket";
 
 	public static final String DEBUG_FACTION = Factions.PIRATES;
 	public static final String DEBUG_SOURCE = "kantas_den";
 	public static final String DEBUG_TARGET = "tibicena";
 
-	/** Stronger than a heavy tactical attack, which tops out at 320 combat fleet points. */
+	/** Same total as the earlier single invasion fleet. Split across three fleets. */
 	public static final float INVASION_COMBAT_FP = 450f;
 	public static final int INVASION_TRANSPORTS = 6;
 	public static final String TRANSPORT_VARIANT = SAWDisruptPlanetMission.TRANSPORT_VARIANT;
@@ -58,9 +62,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final float BOMBARD_DAYS = SAWDisruptPlanetMission.RAID_DAYS;
 	/** Placeholder length. The hold is meant to be lengthened after playtest. */
 	public static final float INVADE_DAYS = 7f;
-	/** After a successful capture, the invasion fleet stays at the planet before despawning there. */
+	/** After a successful capture, the invasion force stays at the planet before despawning there. */
 	public static final float OCCUPY_DAYS = 2f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+	public static final float ESCORT_RANGE = SAWBattleMission.ESCORT_RANGE;
 	public static final float DEFENDER_LIFETIME_DAYS = SAWDisruptPlanetMission.DEFENDER_LIFETIME_DAYS;
 	public static final float DEFENDER_PURSUE_RANGE = SAWDisruptPlanetMission.DEFENDER_PURSUE_RANGE;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
@@ -86,16 +91,60 @@ public class SAWInvasionMission implements EveryFrameScript {
 		PICKET,
 	}
 
+	/** One fleet in an invasion force. {@code size} is {@link #SIZE_LARGE}, {@link #SIZE_MEDIUM}, or {@link #SIZE_PICKET}. */
+	public static class FleetSpec {
+		public String size;
+		public float combatFP;
+
+		public FleetSpec(String size, float combatFP) {
+			this.size = size;
+			this.combatFP = combatFP;
+		}
+
+		public static FleetSpec large(float combatFP) {
+			return new FleetSpec(SIZE_LARGE, combatFP);
+		}
+
+		public static FleetSpec medium(float combatFP) {
+			return new FleetSpec(SIZE_MEDIUM, combatFP);
+		}
+
+		public static FleetSpec picket(float combatFP) {
+			return new FleetSpec(SIZE_PICKET, combatFP);
+		}
+	}
+
+	/**
+	 * One invasion. {@code captureFactionId} is who receives the market. Leave it null to give the
+	 * market to the invading faction. {@code fleets} is the invading force, for example two large
+	 * fleets, one medium fleet, and two pickets.
+	 */
+	public static class Order {
+		public String invaderFactionId;
+		public String captureFactionId;
+		public String sourceKey;
+		public String targetKey;
+		public float prepDays = PREP_DAYS;
+		public float invadeDays = INVADE_DAYS;
+		public FleetSpec[] fleets;
+		public int transports = INVASION_TRANSPORTS;
+	}
+
 	protected String sourceId;
 	protected String targetId;
 	protected String attackerFactionId;
+	protected String captureFactionId;
 	protected String defenderFactionId;
 	protected DefenderRoll defenderRoll;
+	protected float prepDays = PREP_DAYS;
+	protected float invadeDays = INVADE_DAYS;
+	protected int transports = INVASION_TRANSPORTS;
+	protected FleetSpec[] fleetSpecs;
 	protected float attackerCombatFP;
 	protected float attackerSpawnFP;
 	protected float defenderCombatFP;
 
-	protected CampaignFleetAPI attacker;
+	protected List<CampaignFleetAPI> attackers = new ArrayList<CampaignFleetAPI>();
 	protected CampaignFleetAPI defender;
 	protected Phase phase = Phase.PREP;
 	protected long startTimestamp;
@@ -111,23 +160,55 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected boolean done;
 
 	public static String spawnDebug() {
-		return spawn(DEBUG_FACTION, DEBUG_SOURCE, DEBUG_TARGET);
+		Order order = new Order();
+		order.invaderFactionId = DEBUG_FACTION;
+		order.captureFactionId = DEBUG_FACTION;
+		order.sourceKey = DEBUG_SOURCE;
+		order.targetKey = DEBUG_TARGET;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = INVASION_TRANSPORTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
+				FleetSpec.picket(100f),
+		};
+		return spawn(order);
 	}
 
 	/**
 	 * Starts one invasion. There is no cooldown. A target that already has an invasion is refused.
 	 */
-	public static String spawn(String factionId, String sourceKey, String targetKey) {
+	public static String spawn(Order order) {
+		if (order == null) return spawnFailure(null, null, "Invasion order is missing.");
+		String factionId = order.invaderFactionId;
+		String targetKey = order.targetKey;
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure(targetKey, factionId, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
 		if (factionId == null || Global.getSector().getFaction(factionId) == null) {
 			return spawnFailure(targetKey, factionId, "Invading faction is missing.");
 		}
-		MarketAPI source = findMarket(sourceKey);
+		String captureId = order.captureFactionId != null ? order.captureFactionId : factionId;
+		if (Global.getSector().getFaction(captureId) == null) {
+			return spawnFailure(targetKey, factionId, "Capture faction is missing.");
+		}
+		if (order.fleets == null || order.fleets.length == 0) {
+			return spawnFailure(targetKey, factionId, "Invasion force is missing.");
+		}
+		for (int i = 0; i < order.fleets.length; i++) {
+			FleetSpec spec = order.fleets[i];
+			if (spec == null || spec.combatFP <= 0f || !knownSize(spec.size)) {
+				return spawnFailure(targetKey, factionId, "Invasion fleet " + (i + 1) + " has no valid size.");
+			}
+		}
+		if (order.prepDays <= 0f || order.invadeDays <= 0f) {
+			return spawnFailure(targetKey, factionId, "Preparation and invasion lengths must be longer than zero.");
+		}
+		MarketAPI source = findMarket(order.sourceKey);
 		MarketAPI target = findMarket(targetKey);
 		if (source == null || source.getPrimaryEntity() == null) {
-			return spawnFailure(targetKey, factionId, "Source market " + sourceKey + " is missing.");
+			return spawnFailure(targetKey, factionId, "Source market " + order.sourceKey + " is missing.");
 		}
 		if (target == null || target.getPrimaryEntity() == null) {
 			return spawnFailure(targetKey, factionId, "Target market " + targetKey + " is missing.");
@@ -136,18 +217,22 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return spawnFailure(target.getId(), factionId,
 					source.getName() + " is not owned by " + factionDisplayName(factionId) + ".");
 		}
-		if (factionId.equals(target.getFactionId())) {
-			return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by the invader.");
+		if (captureId.equals(target.getFactionId())) {
+			return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by the capture faction.");
 		}
 		if (isTargetActive(target.getId())) {
 			return spawnFailure(target.getId(), factionId, "An invasion is already active for that target.");
 		}
 
 		SAWInvasionMission mission = new SAWInvasionMission();
-		String error = mission.begin(factionId, source, target);
+		String error = mission.begin(order, captureId, source, target);
 		if (error != null) return spawnFailure(target.getId(), factionId, error);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
+	}
+
+	protected static boolean knownSize(String size) {
+		return SIZE_LARGE.equals(size) || SIZE_MEDIUM.equals(size) || SIZE_PICKET.equals(size);
 	}
 
 	public static boolean isTargetActive(String targetId) {
@@ -169,24 +254,42 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Debug invasion: pirates from Kanta's Den [kantas_den] to Tibicena [tibicena]. "
-				+ "The fleet fights the station if one is present, bombards, then invades for "
-				+ (int) INVADE_DAYS + " days. An uninterrupted invasion gives the planet to the invader, "
-				+ "and the fleet stays there for " + (int) OCCUPY_DAYS + " days before despawning. "
+		return "Debug invasion: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
+				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
+				+ "The force fights the station if one is present, bombards, then invades for "
+				+ (int) INVADE_DAYS + " days. An uninterrupted invasion gives the planet to the pirates, "
+				+ "and the fleets stay there for " + (int) OCCUPY_DAYS + " days before despawning. "
 				+ "There is no spawn cooldown.";
 	}
 
-	protected String begin(String factionId, MarketAPI source, MarketAPI target) {
+	protected String begin(Order order, String captureId, MarketAPI source, MarketAPI target) {
 		sourceId = source.getId();
 		targetId = target.getId();
-		attackerFactionId = factionId;
+		attackerFactionId = order.invaderFactionId;
+		captureFactionId = captureId;
 		defenderFactionId = target.getFactionId();
+		prepDays = order.prepDays;
+		invadeDays = order.invadeDays;
+		transports = Math.max(0, order.transports);
+		fleetSpecs = order.fleets;
 
-		attackerCombatFP = INVASION_COMBAT_FP;
-		attacker = createWarFleet(source, attackerFactionId, attackerCombatFP, FleetTypes.TASK_FORCE, -1);
-		if (attacker == null) return "Failed to create the invasion fleet at " + source.getName() + ".";
-		addTransports(attacker);
-		attackerSpawnFP = Math.max(1f, attacker.getFleetPoints());
+		attackerCombatFP = 0f;
+		for (int i = 0; i < fleetSpecs.length; i++) {
+			attackerCombatFP += fleetSpecs[i].combatFP;
+		}
+
+		for (int i = 0; i < fleetSpecs.length; i++) {
+			FleetSpec spec = fleetSpecs[i];
+			CampaignFleetAPI fleet = createWarFleet(source, attackerFactionId, spec.combatFP,
+					fleetType(spec.size), maxShipSize(spec.size));
+			if (fleet == null) {
+				despawnAttackers();
+				return "Failed to create invasion fleet " + (i + 1) + " at " + source.getName() + ".";
+			}
+			attackers.add(fleet);
+		}
+		addTransports();
+		attackerSpawnFP = Math.max(1f, remainingFP());
 
 		defenderRoll = rollDefender();
 		if (defenderRoll == DefenderRoll.SAME) defenderCombatFP = BIGGEST_COMBAT_FP;
@@ -197,13 +300,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 		int maxShipSize = defenderRoll == DefenderRoll.PICKET ? 2 : -1;
 		defender = createWarFleet(target, defenderFactionId, defenderCombatFP, defenderType, maxShipSize);
 		if (defender == null) {
-			despawnFleet(attacker);
+			despawnAttackers();
 			return "Failed to create the defending fleet at " + target.getName() + ".";
 		}
 
-		placeAt(attacker, source.getPrimaryEntity(), 80f);
+		for (int i = 0; i < attackers.size(); i++) {
+			placeAt(attackers.get(i), source.getPrimaryEntity(), 80f + i * 40f);
+			configureAttacker(attackers.get(i), target, i);
+		}
 		placeAt(defender, target.getPrimaryEntity(), 120f);
-		configureAttacker(attacker, target);
 		configureDefender(defender, target);
 
 		startTimestamp = Global.getSector().getClock().getTimestamp();
@@ -214,8 +319,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
 		AntebellumModPlugin.log.info("Antebellum: invasion spawned " + source.getName() + " -> "
 				+ target.getName() + " faction=" + attackerFactionId
+				+ " capture=" + captureFactionId
+				+ " fleets=" + attackers.size()
 				+ " attackerCombatFP=" + (int) attackerCombatFP
 				+ " attackerFP=" + (int) attackerSpawnFP
+				+ " prepDays=" + (int) prepDays
+				+ " invadeDays=" + (int) invadeDays
 				+ " defenderRoll=" + defenderRoll + " defenderCombatFP=" + (int) defenderCombatFP);
 		postMessage(describeSpawn(), false);
 		return null;
@@ -227,12 +336,25 @@ public class SAWInvasionMission implements EveryFrameScript {
 		String sourceName = source != null ? source.getName() : sourceId;
 		String targetName = target != null ? target.getName() : targetId;
 		return attackerFactionName() + " invasion: " + sourceName + " -> " + targetName
-				+ ". Invasion fleet " + (int) attackerSpawnFP + " FP after transports ("
-				+ (int) attackerCombatFP + " combat FP + " + INVASION_TRANSPORTS + " Valkyries). Defender "
+				+ ". Invasion force " + attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
+				+ (int) attackerSpawnFP + " FP after transports ("
+				+ (int) attackerCombatFP + " combat FP + " + transports + " Valkyries). "
+				+ describeForce() + " Capture faction " + factionDisplayName(captureFactionId) + ". Defender "
 				+ defenderRoll.name().toLowerCase() + " (" + (int) defenderCombatFP + " combat FP). "
-				+ "Prep " + (int) PREP_DAYS + " days, then station fight if a station is present, then bombard, "
-				+ "then invade for " + (int) INVADE_DAYS + " days. An uninterrupted invasion takes the planet, "
-				+ "and the fleet stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
+				+ "Prep " + (int) prepDays + " days, then station fight if a station is present, then bombard, "
+				+ "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
+				+ "and the force stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
+	}
+
+	protected String describeForce() {
+		if (fleetSpecs == null || fleetSpecs.length == 0) return "";
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < fleetSpecs.length; i++) {
+			if (i > 0) sb.append(", ");
+			sb.append(fleetSpecs[i].size).append(" ").append((int) fleetSpecs[i].combatFP);
+		}
+		sb.append(". ");
+		return sb.toString();
 	}
 
 	protected DefenderRoll rollDefender() {
@@ -240,6 +362,26 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (r < 0.20f) return DefenderRoll.SAME;
 		if (r < 0.60f) return DefenderRoll.WEAKER;
 		return DefenderRoll.PICKET;
+	}
+
+	protected String fleetType(String size) {
+		if (SIZE_PICKET.equals(size)) return FleetTypes.PATROL_SMALL;
+		if (SIZE_MEDIUM.equals(size)) return FleetTypes.PATROL_MEDIUM;
+		return FleetTypes.TASK_FORCE;
+	}
+
+	protected int maxShipSize(String size) {
+		if (SIZE_PICKET.equals(size)) return 2;
+		if (SIZE_MEDIUM.equals(size)) return 3;
+		return -1;
+	}
+
+	protected String fleetName(String size, int index) {
+		String base = "Invasion Fleet";
+		if (SIZE_MEDIUM.equals(size)) base = "Invasion Detachment";
+		else if (SIZE_PICKET.equals(size)) base = "Invasion Picket";
+		if (fleetSpecs != null && fleetSpecs.length > 1) return base + " " + (index + 1);
+		return base;
 	}
 
 	protected CampaignFleetAPI createWarFleet(MarketAPI source, String factionId, float combatFP, String fleetType,
@@ -268,8 +410,19 @@ public class SAWInvasionMission implements EveryFrameScript {
 		return fleet;
 	}
 
-	protected void addTransports(CampaignFleetAPI fleet) {
-		for (int i = 0; i < INVASION_TRANSPORTS; i++) {
+	protected void addTransports() {
+		if (attackers.isEmpty() || transports <= 0) return;
+		int each = transports / attackers.size();
+		int extra = transports % attackers.size();
+		for (int i = 0; i < attackers.size(); i++) {
+			int count = each + (i < extra ? 1 : 0);
+			addTransports(attackers.get(i), count);
+		}
+	}
+
+	protected void addTransports(CampaignFleetAPI fleet, int count) {
+		if (fleet == null || count <= 0) return;
+		for (int i = 0; i < count; i++) {
 			FleetMemberAPI member = Global.getFactory().createFleetMember(
 					com.fs.starfarer.api.fleet.FleetMemberType.SHIP, TRANSPORT_VARIANT);
 			if (member != null) fleet.getFleetData().addFleetMember(member);
@@ -287,8 +440,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 		around.getContainingLocation().spawnFleet(around, offset, 0f, fleet);
 	}
 
-	protected void configureAttacker(CampaignFleetAPI fleet, MarketAPI target) {
-		fleet.setName("Invasion Fleet");
+	protected void configureAttacker(CampaignFleetAPI fleet, MarketAPI target, int index) {
+		String size = fleetSpecs != null && index < fleetSpecs.length ? fleetSpecs[index].size : SIZE_LARGE;
+		fleet.setName(fleetName(size, index));
 		fleet.getMemoryWithoutUpdate().set(MEM_ATTACKER, true);
 		makeHostileTo(fleet, target.getFactionId());
 		holdMissionCourse(fleet);
@@ -312,10 +466,13 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void ignoreInterdictionRetreat() {
-		if (!fleetAlive(attacker) || attacker.getAI() == null) return;
-		if (!(attacker.getAI() instanceof ModularFleetAIAPI)) return;
-		NavigationModulePlugin nav = ((ModularFleetAIAPI) attacker.getAI()).getNavModule();
-		if (nav != null) nav.clearAvoidList();
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.getAI() == null) continue;
+			if (!(fleet.getAI() instanceof ModularFleetAIAPI)) continue;
+			NavigationModulePlugin nav = ((ModularFleetAIAPI) fleet.getAI()).getNavModule();
+			if (nav != null) nav.clearAvoidList();
+		}
 	}
 
 	protected void giveDefenderOrbit(CampaignFleetAPI fleet, MarketAPI target) {
@@ -348,91 +505,162 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void refreshMissionHostility() {
 		MarketAPI target = market(targetId);
-		if (fleetAlive(attacker) && target != null) {
-			makeHostileTo(attacker, target.getFactionId());
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleetAlive(fleet) && target != null) makeHostileTo(fleet, target.getFactionId());
 		}
 		if (fleetAlive(defender) && attackerFactionId != null) {
 			makeHostileTo(defender, attackerFactionId);
 		}
 	}
 
-	protected void givePrepAssignments(MarketAPI source) {
-		if (attacker == null || source == null || source.getPrimaryEntity() == null) return;
-		float left = PREP_DAYS - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
-		if (left < 0.2f) left = 0.2f;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), left,
-				"preparing to invade " + nameOf(targetId));
+	protected CampaignFleetAPI lead() {
+		for (int i = 0; i < attackers.size(); i++) {
+			if (fleetAlive(attackers.get(i)) && !attackers.get(i).isEmpty()) return attackers.get(i);
+		}
+		return null;
 	}
 
-	protected void giveTravelAssignments(MarketAPI target) {
-		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		ignoreInterdictionRetreat();
+	protected boolean forceAlive() {
+		return lead() != null;
+	}
+
+	protected float remainingFP() {
+		float fp = 0f;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleetAlive(fleet) && !fleet.isEmpty()) fp += fleet.getFleetPoints();
+		}
+		return fp;
+	}
+
+	protected boolean forceInBattle() {
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleetAlive(fleet) && fleet.getBattle() != null) return true;
+		}
+		return false;
+	}
+
+	protected void givePrepAssignments(MarketAPI source) {
+		if (source == null || source.getPrimaryEntity() == null) return;
+		float left = prepDays - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
+		if (left < 0.2f) left = 0.2f;
+		orderLead(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), left,
+				"preparing to invade " + nameOf(targetId));
+		orderEscorts();
+	}
+
+	protected SectorEntityToken travelDestination(MarketAPI target) {
+		if (target == null) return null;
 		SectorEntityToken destination = target.getPrimaryEntity();
+		CampaignFleetAPI lead = lead();
 		if (stationCanFight(target)) {
 			CampaignFleetAPI station = Misc.getStationFleet(target);
 			if (station != null) destination = station;
-			else {
-				SectorEntityToken stationEntity = Misc.getStationEntity(target, attacker);
+			else if (lead != null) {
+				SectorEntityToken stationEntity = Misc.getStationEntity(target, lead);
 				if (stationEntity != null) destination = stationEntity;
 			}
 		}
-		attacker.addAssignment(FleetAssignment.GO_TO_LOCATION, destination, 1000f,
-				"traveling to invade " + target.getName());
+		return destination;
+	}
+
+	protected void giveTravelAssignments(MarketAPI target) {
+		SectorEntityToken destination = travelDestination(target);
+		if (destination == null || target == null) return;
+		ignoreInterdictionRetreat();
+		orderLead(FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to invade " + target.getName());
+		orderEscorts();
 	}
 
 	protected void giveStationAttack(MarketAPI target) {
-		if (attacker == null || target == null) return;
+		if (target == null) return;
+		CampaignFleetAPI lead = lead();
 		CampaignFleetAPI station = Misc.getStationFleet(target);
 		SectorEntityToken attackTarget = station;
-		if (attackTarget == null) attackTarget = Misc.getStationEntity(target, attacker);
+		if (attackTarget == null && lead != null) attackTarget = Misc.getStationEntity(target, lead);
 		if (attackTarget == null) attackTarget = target.getPrimaryEntity();
 		if (attackTarget == null) return;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ATTACK_LOCATION, attackTarget, 1000f,
-				"attacking the station at " + target.getName());
+		orderLead(FleetAssignment.ATTACK_LOCATION, attackTarget, 1000f, "attacking the station at " + target.getName());
+		orderEscorts();
 	}
 
-	protected void giveBombardHold(MarketAPI target) {
-		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), BOMBARD_DAYS + 1f,
-				"bombarding " + target.getName());
+	protected void giveHold(MarketAPI target, float days, String action) {
+		if (target == null || target.getPrimaryEntity() == null) return;
+		orderLead(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), days, action + " " + target.getName());
+		orderEscorts();
+		clearForcePlanetOrbit();
 	}
 
-	protected void giveInvadeHold(MarketAPI target) {
-		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), INVADE_DAYS + 1f,
-				"invading " + target.getName());
+	protected void clearForcePlanetOrbit() {
+		for (int i = 0; i < attackers.size(); i++) {
+			clearPlanetOrbit(attackers.get(i));
+		}
 	}
 
-	protected void giveOccupyHold(MarketAPI target) {
-		if (attacker == null || target == null || target.getPrimaryEntity() == null) return;
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		attacker.addAssignment(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity(), OCCUPY_DAYS + 1f,
-				"holding " + target.getName());
-	}
-
-	protected void giveReturnAssignments(MarketAPI source, boolean despawn) {
-		if (!fleetAlive(attacker) || source == null || source.getPrimaryEntity() == null) {
-			despawnFleet(attacker);
+	protected void giveReturnAssignments(MarketAPI source) {
+		if (source == null || source.getPrimaryEntity() == null) {
+			despawnAttackers();
 			return;
 		}
-		if (attacker.getOrbit() != null) attacker.setOrbit(null);
-		attacker.clearAssignments();
-		holdMissionCourse(attacker);
-		FleetAssignment assignment = despawn ? FleetAssignment.GO_TO_LOCATION_AND_DESPAWN : FleetAssignment.GO_TO_LOCATION;
-		attacker.addAssignment(assignment, source.getPrimaryEntity(), 1000f,
-				"returning to " + source.getName());
-		if (despawn) attacker.setNoAutoDespawn(Boolean.FALSE);
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty() || fleet.getBattle() != null) continue;
+			if (isResupplying(fleet)) continue;
+			if (assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) continue;
+			if (fleet.getOrbit() != null) fleet.setOrbit(null);
+			fleet.clearAssignments();
+			holdMissionCourse(fleet);
+			fleet.addAssignment(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity(), 1000f,
+					"returning to " + source.getName());
+			fleet.setNoAutoDespawn(Boolean.FALSE);
+		}
+	}
+
+	protected void orderLead(FleetAssignment assignment, SectorEntityToken target, float days, String text) {
+		orderFleet(lead(), assignment, target, days, text);
+	}
+
+	protected void orderFleet(CampaignFleetAPI fleet, FleetAssignment assignment, SectorEntityToken target,
+			float days, String text) {
+		if (!fleetAlive(fleet) || target == null || fleet.getBattle() != null) return;
+		holdMissionCourse(fleet);
+		if (isResupplying(fleet)) return;
+		if (assignmentIs(fleet, assignment, target)) return;
+		if (fleet.getOrbit() != null) fleet.setOrbit(null);
+		fleet.clearAssignments();
+		fleet.addAssignment(assignment, target, days, text);
+	}
+
+	/**
+	 * Escorts stay with the lead. A separated escort is sent to the lead. An escort that is with
+	 * the lead takes the same course as the lead.
+	 */
+	protected void orderEscorts() {
+		CampaignFleetAPI lead = lead();
+		if (lead == null) return;
+		FleetAssignmentDataAPI leadOrder = lead.getCurrentAssignment();
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (fleet == lead || !fleetAlive(fleet) || fleet.getBattle() != null) continue;
+			holdMissionCourse(fleet);
+			if (isResupplying(fleet)) continue;
+			if (!escortWithLead(fleet, lead) || lead.getBattle() != null) {
+				orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, lead, 1000f, "following the invasion force");
+				continue;
+			}
+			if (leadOrder != null && leadOrder.getTarget() != null) {
+				orderFleet(fleet, leadOrder.getAssignment(), leadOrder.getTarget(), 1000f, leadOrder.getActionText());
+			}
+		}
+	}
+
+	protected boolean escortWithLead(CampaignFleetAPI fleet, CampaignFleetAPI lead) {
+		if (!fleetAlive(fleet) || !fleetAlive(lead)) return false;
+		if (fleet.getContainingLocation() != lead.getContainingLocation()) return false;
+		float reach = ESCORT_RANGE + fleet.getRadius() + lead.getRadius();
+		return Misc.getDistance(fleet, lead) <= reach;
 	}
 
 	protected boolean isResupplying(CampaignFleetAPI fleet) {
@@ -447,11 +675,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 		return target == null || current.getTarget() == target;
 	}
 
-	protected boolean attackerNeedsOrder(FleetAssignment assignment, SectorEntityToken target) {
-		if (!fleetAlive(attacker) || attacker.getBattle() != null) return false;
-		holdMissionCourse(attacker);
-		if (isResupplying(attacker)) return false;
-		return !assignmentIs(attacker, assignment, target);
+	protected boolean leadNeedsOrder(FleetAssignment assignment, SectorEntityToken target) {
+		CampaignFleetAPI lead = lead();
+		if (!fleetAlive(lead) || lead.getBattle() != null) return false;
+		holdMissionCourse(lead);
+		if (isResupplying(lead)) return false;
+		return !assignmentIs(lead, assignment, target);
 	}
 
 	@Override
@@ -492,43 +721,50 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 
 		if (phase != Phase.DONE && phase != Phase.RETURN && phase != Phase.OCCUPY) {
-			if (!fleetAlive(attacker) || attacker.isEmpty()) {
-				fail("The invasion fleet was destroyed.");
+			if (!forceAlive()) {
+				fail("The invasion force was destroyed.");
 				finishFleets(source);
 				return;
 			}
-			if (attacker.getFleetPoints() <= attackerSpawnFP * MOSTLY_DESTROYED_FRACTION) {
-				fail("The invasion fleet was mostly destroyed.");
+			if (remainingFP() <= attackerSpawnFP * MOSTLY_DESTROYED_FRACTION) {
+				fail("The invasion force was mostly destroyed.");
 				phase = Phase.RETURN;
-				giveReturnAssignments(source, true);
+				giveReturnAssignments(source);
 				return;
 			}
 		}
 
-		if (fleetAlive(attacker) && attacker.getBattle() != null) {
+		if (forceInBattle()) {
+			orderEscorts();
 			return;
 		}
 
 		switch (phase) {
 		case PREP:
-			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
+			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= prepDays) {
 				phase = Phase.TRAVEL;
 				giveTravelAssignments(target);
-			} else if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity())) {
+			} else if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity())) {
 				givePrepAssignments(source);
+			} else {
+				orderEscorts();
 			}
 			break;
 		case TRAVEL:
-			holdMissionCourse(attacker);
-			if (inPlanetRange(attacker, target) || inStationRange(attacker, target)) {
+			if (forceNearTarget(target)) {
 				beginAtPlanet(target);
-			} else if (travelNeedsOrder(target)) {
+			} else if (leadNearTarget(target)) {
+				holdLeadForEscorts(target);
+				orderEscorts();
+			} else if (leadNeedsOrder(FleetAssignment.GO_TO_LOCATION, travelDestination(target))) {
 				giveTravelAssignments(target);
+			} else {
+				orderEscorts();
 			}
 			break;
 		case STATION:
-			if (!holdingPlanet(attacker, target)) {
-				fail("The invasion fleet was driven off " + target.getName() + ".");
+			if (!forceHoldingPlanet(target)) {
+				fail("The invasion force was driven off " + target.getName() + ".");
 				finishFleets(source);
 				return;
 			}
@@ -536,57 +772,67 @@ public class SAWInvasionMission implements EveryFrameScript {
 				beginBombardHold(target);
 			} else {
 				CampaignFleetAPI station = Misc.getStationFleet(target);
-				if (attackerNeedsOrder(FleetAssignment.ATTACK_LOCATION, station)) {
+				if (leadNeedsOrder(FleetAssignment.ATTACK_LOCATION, station)) {
 					giveStationAttack(target);
+				} else {
+					orderEscorts();
 				}
 			}
 			break;
 		case BOMBARD:
-			if (!holdingPlanet(attacker, target)) {
-				fail("The invasion fleet was driven off " + target.getName() + ".");
+			if (!forceHoldingPlanet(target)) {
+				fail("The invasion force was driven off " + target.getName() + ".");
 				finishFleets(source);
 				return;
 			}
-			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
-				giveBombardHold(target);
+			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+				giveHold(target, BOMBARD_DAYS + 1f, "bombarding");
+			} else {
+				orderEscorts();
+				clearForcePlanetOrbit();
 			}
 			if (Global.getSector().getClock().getElapsedDaysSince(bombardStartTimestamp) >= BOMBARD_DAYS) {
 				attemptBombard(target, source);
 			}
 			break;
 		case INVADE:
-			if (!holdingPlanet(attacker, target)) {
+			if (!forceHoldingPlanet(target)) {
 				fail("The invasion of " + target.getName() + " was interrupted.");
 				finishFleets(source);
 				return;
 			}
-			if (attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
-				giveInvadeHold(target);
+			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+				giveHold(target, invadeDays + 1f, "invading");
+			} else {
+				orderEscorts();
+				clearForcePlanetOrbit();
 			}
 			playInvasionBombardment(target);
-			if (Global.getSector().getClock().getElapsedDaysSince(invadeStartTimestamp) >= INVADE_DAYS) {
+			if (Global.getSector().getClock().getElapsedDaysSince(invadeStartTimestamp) >= invadeDays) {
 				capture(target);
 			}
 			break;
 		case OCCUPY:
-			if (SAWFleetDespawn.finished(attacker) || attacker.isEmpty()) {
+			if (!forcePresent()) {
 				completeReturn();
 				return;
 			}
-			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) < OCCUPY_DAYS
-					&& attackerNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
-				giveOccupyHold(target);
-			}
-			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) >= OCCUPY_DAYS
-					&& SAWFleetDespawn.needsLandingOrder(attacker, target.getPrimaryEntity())) {
-				SAWFleetDespawn.into(attacker, target.getPrimaryEntity());
+			if (Global.getSector().getClock().getElapsedDaysSince(occupyStartTimestamp) < OCCUPY_DAYS) {
+				if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+					giveHold(target, OCCUPY_DAYS + 1f, "holding");
+				} else {
+					orderEscorts();
+					clearForcePlanetOrbit();
+				}
+			} else {
+				landForce(target.getPrimaryEntity());
 			}
 			break;
 		case RETURN:
-			if (SAWFleetDespawn.finished(attacker)) {
+			if (!forcePresent()) {
 				completeReturn();
-			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
-				giveReturnAssignments(source, true);
+			} else {
+				giveReturnAssignments(source);
 			}
 			break;
 		case DONE:
@@ -595,6 +841,34 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 
 		maybeFinish();
+	}
+
+	protected boolean forcePresent() {
+		for (int i = 0; i < attackers.size(); i++) {
+			if (!SAWFleetDespawn.finished(attackers.get(i))) return true;
+		}
+		return false;
+	}
+
+	protected void landForce(SectorEntityToken planet) {
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (SAWFleetDespawn.needsLandingOrder(fleet, planet)) {
+				SAWFleetDespawn.into(fleet, planet);
+			}
+		}
+	}
+
+	protected void holdLeadForEscorts(MarketAPI target) {
+		CampaignFleetAPI lead = lead();
+		SectorEntityToken destination = target != null ? target.getPrimaryEntity() : null;
+		if (!fleetAlive(lead) || destination == null || lead.getBattle() != null) return;
+		if (lead.getContainingLocation() != destination.getContainingLocation()) return;
+		if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, destination)) {
+			orderLead(FleetAssignment.ORBIT_PASSIVE, destination, 2f,
+					"waiting for the invasion force at " + target.getName());
+		}
+		clearPlanetOrbit(lead);
 	}
 
 	protected void tickDefender(float days) {
@@ -657,7 +931,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginBombardHold(MarketAPI target) {
 		phase = Phase.BOMBARD;
 		bombardStartTimestamp = Global.getSector().getClock().getTimestamp();
-		giveBombardHold(target);
+		giveHold(target, BOMBARD_DAYS + 1f, "bombarding");
 	}
 
 	protected void attemptBombard(MarketAPI target, MarketAPI source) {
@@ -665,11 +939,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 		bombardAttempted = true;
 
 		if (!strongEnoughToBombard()) {
-			fail("The invasion fleet was below half its spawn strength ("
-					+ attacker.getFleetPoints() + " of " + (int) attackerSpawnFP
+			fail("The invasion force was below half its spawn strength ("
+					+ (int) remainingFP() + " of " + (int) attackerSpawnFP
 					+ " FP) and did not bombard " + target.getName() + ".");
 			phase = Phase.RETURN;
-			giveReturnAssignments(source, true);
+			giveReturnAssignments(source);
 			return;
 		}
 
@@ -677,7 +951,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (faction == null || target.getPrimaryEntity() == null) {
 			fail("Tactical bombardment of " + target.getName() + " could not start.");
 			phase = Phase.RETURN;
-			giveReturnAssignments(source, true);
+			giveReturnAssignments(source);
 			return;
 		}
 
@@ -685,7 +959,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		new MarketCMD(target.getPrimaryEntity()).doBombardment(faction, BombardType.TACTICAL);
 		SAWWarScoreListener.scoreTacticalBombardment(target);
 		String stationNote = stationFightStarted ? " after defeating the station" : " with no station fight";
-		String bombard = "Invasion fleet bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
+		String bombard = "Invasion force bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + bombard);
 		postMessage(bombard, false);
 		beginInvade(target);
@@ -694,10 +968,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginInvade(MarketAPI target) {
 		phase = Phase.INVADE;
 		invadeStartTimestamp = Global.getSector().getClock().getTimestamp();
-		giveInvadeHold(target);
+		giveHold(target, invadeDays + 1f, "invading");
 		playInvasionBombardment(target);
-		String text = attackerFactionName() + " invasion fleet is invading " + target.getName()
-				+ ". The hold lasts " + (int) INVADE_DAYS + " days.";
+		String text = attackerFactionName() + " invasion force is invading " + target.getName()
+				+ ". The hold lasts " + (int) invadeDays + " days.";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + text);
 		postMessage(text, false);
 	}
@@ -724,15 +998,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void capture(MarketAPI target) {
 		if (target == null) return;
 		String previous = factionDisplayName(target.getFactionId());
-		SDResolution.changeFaction(target, attackerFactionId, null, 0);
-		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(attackerFactionId);
-		if (Factions.PIRATES.equals(attackerFactionId)) target.setFreePort(true);
+		SDResolution.changeFaction(target, captureFactionId, null, 0);
+		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(captureFactionId);
+		if (Factions.PIRATES.equals(captureFactionId)) target.setFreePort(true);
 		if (fleetAlive(defender)) {
 			SAWFleetDespawn.into(defender, target.getPrimaryEntity());
 			defender = null;
 		}
 		succeeded = true;
-		outcome = attackerFactionName() + " took " + target.getName() + " from " + previous + ".";
+		outcome = factionDisplayName(captureFactionId) + " took " + target.getName() + " from " + previous + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
 		postMessage(outcome, false);
 		beginOccupy(target);
@@ -741,14 +1015,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginOccupy(MarketAPI target) {
 		phase = Phase.OCCUPY;
 		occupyStartTimestamp = Global.getSector().getClock().getTimestamp();
-		giveOccupyHold(target);
-		AntebellumModPlugin.log.info("Antebellum: invasion fleet holding " + target.getName()
+		giveHold(target, OCCUPY_DAYS + 1f, "holding");
+		AntebellumModPlugin.log.info("Antebellum: invasion force holding " + target.getName()
 				+ " for " + (int) OCCUPY_DAYS + " days before despawning there.");
 	}
 
 	protected boolean strongEnoughToBombard() {
-		if (!fleetAlive(attacker)) return false;
-		return attacker.getFleetPoints() >= attackerSpawnFP * BOMBARD_STRENGTH_FRACTION;
+		if (!forceAlive()) return false;
+		return remainingFP() >= attackerSpawnFP * BOMBARD_STRENGTH_FRACTION;
 	}
 
 	protected boolean stationCanFight(MarketAPI target) {
@@ -814,8 +1088,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void finishFleets(MarketAPI source) {
 		phase = Phase.RETURN;
-		if (fleetAlive(attacker) && !attacker.isEmpty()) {
-			giveReturnAssignments(source, true);
+		if (forceAlive()) {
+			giveReturnAssignments(source);
 		} else {
 			completeReturn();
 		}
@@ -830,9 +1104,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (done) return;
 		outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
-		despawnFleet(attacker);
+		despawnAttackers();
 		despawnFleet(defender);
-		attacker = null;
 		defender = null;
 		done = true;
 		Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
@@ -841,6 +1114,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void maybeFinish() {
 		if (phase != Phase.DONE) return;
 		if (fleetAlive(defender)) return;
+		if (forcePresent()) return;
 		done = true;
 		if (!anyMissionRunning()) {
 			Global.getSector().getMemoryWithoutUpdate().unset(MEM_ACTIVE);
@@ -854,17 +1128,32 @@ public class SAWInvasionMission implements EveryFrameScript {
 		return false;
 	}
 
-	protected boolean travelNeedsOrder(MarketAPI target) {
-		if (!fleetAlive(attacker) || attacker.getBattle() != null || target == null) return false;
-		holdMissionCourse(attacker);
-		ignoreInterdictionRetreat();
-		if (isResupplying(attacker)) return false;
-		SectorEntityToken destination = target.getPrimaryEntity();
-		if (stationCanFight(target)) {
-			CampaignFleetAPI station = Misc.getStationFleet(target);
-			if (station != null) destination = station;
+	protected boolean forceNearTarget(MarketAPI target) {
+		if (target == null) return false;
+		boolean any = false;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			any = true;
+			if (!inPlanetRange(fleet, target) && !inStationRange(fleet, target)) return false;
 		}
-		return !assignmentIs(attacker, FleetAssignment.GO_TO_LOCATION, destination);
+		return any;
+	}
+
+	protected boolean leadNearTarget(MarketAPI target) {
+		CampaignFleetAPI lead = lead();
+		return inPlanetRange(lead, target) || inStationRange(lead, target);
+	}
+
+	protected boolean forceHoldingPlanet(MarketAPI target) {
+		boolean any = false;
+		for (int i = 0; i < attackers.size(); i++) {
+			CampaignFleetAPI fleet = attackers.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			any = true;
+			if (!holdingPlanet(fleet, target)) return false;
+		}
+		return any;
 	}
 
 	protected boolean inStationRange(CampaignFleetAPI fleet, MarketAPI target) {
@@ -876,7 +1165,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected boolean inPlanetRange(CampaignFleetAPI fleet, MarketAPI target) {
-		if (!fleetAlive(fleet) || target.getPrimaryEntity() == null) return false;
+		if (!fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) return false;
 		SectorEntityToken planet = target.getPrimaryEntity();
 		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
 		float reach = planet.getRadius() + fleet.getRadius();
@@ -884,7 +1173,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected boolean holdingPlanet(CampaignFleetAPI fleet, MarketAPI target) {
-		if (!fleetAlive(fleet) || target.getPrimaryEntity() == null) return false;
+		if (!fleetAlive(fleet) || target == null || target.getPrimaryEntity() == null) return false;
 		SectorEntityToken planet = target.getPrimaryEntity();
 		if (fleet.getContainingLocation() != planet.getContainingLocation()) return false;
 		float hold = planet.getRadius() + fleet.getRadius() + HOLD_MARGIN;
@@ -893,6 +1182,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected boolean fleetAlive(CampaignFleetAPI fleet) {
 		return fleet != null && fleet.isAlive() && fleet.getContainingLocation() != null && !fleet.isDespawning();
+	}
+
+	protected void despawnAttackers() {
+		for (int i = 0; i < attackers.size(); i++) despawnFleet(attackers.get(i));
+		attackers.clear();
 	}
 
 	protected void despawnFleet(CampaignFleetAPI fleet) {

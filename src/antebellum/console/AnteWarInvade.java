@@ -6,6 +6,7 @@ import antebellum.intel.saw.SAWInvasionMission;
 
 /**
  * AnteWarInvade: spawn the debug pirate invasion from Kanta's Den to Tibicena.
+ * The debug force is three fleets totaling the old 450 combat fleet points.
  * Empty args spawn that mission. There is no cooldown.
  */
 public class AnteWarInvade extends AnteWarCommand {
