@@ -11,12 +11,12 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Keeps the devastation-250 unrest mark on Qaras. Vanilla recent unrest fades by one point
- * every three months; this mark stays at -2 stability and does not change who owns Qaras.
+ * every three months; this mark stays at -4 stability and does not change who owns Qaras.
  */
 public class SAWQarasUnrestScript implements EveryFrameScript {
 
 	public static final String MARKET_QARAS = "qaras";
-	public static final int STABILITY_PENALTY = 2;
+	public static final int STABILITY_PENALTY = 4;
 	public static final String REASON = "War unrest on Qaras";
 
 	public static final String MEM_DONE = "$ante_saw_qaras_unrest_done";

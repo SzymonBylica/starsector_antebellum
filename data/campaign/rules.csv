@@ -64,11 +64,13 @@ ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOption
 AnteNGCCMD isAntebellum score:1000","SetEnabled ante_ngcStartOriginal false
 SetTooltip ante_ngcStartOriginal ""Coming soon. This start date cannot be selected.""
 SetTooltip ante_ngcSkip ""Skip the tutorial and start in February, cycle 188. The Second AI War starts at the beginning of March, cycle 189.""
-AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcSkip:February, cycle 188 - Second AI war
+AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcSkip:Cycle 188 - Second AI war
 1:ante_ngcStartOriginal:Cycle 179 - Antebellum (Coming soon!)",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
 ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"ShowImageVisual illustrations bombard_saturation_result
-PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
+PlayCustomMusic music_encounter_tense","Hanan Pacha Destroyed
+
+Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
 ,,,,,,
 # Second AI War: devastation 300 placeholder. Sun is not removed and faction leadership is unchanged.
 ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:defaultLeave:Close,

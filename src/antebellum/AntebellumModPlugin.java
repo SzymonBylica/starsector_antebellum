@@ -56,6 +56,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
 			AnteStart188.setDate(Global.getSector());
 		}
+		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
+			AnteStart188.hideLionsGuard(Global.getSector());
+		}
 		SAWWarAutoStartScript.ensure();
 		if (SecondAIWar.isActive()) {
 			SAWBalanceIntel balance = SAWBalanceIntel.get();

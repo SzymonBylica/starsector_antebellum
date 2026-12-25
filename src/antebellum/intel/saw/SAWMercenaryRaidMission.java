@@ -38,7 +38,7 @@ import antebellum.AntebellumModPlugin;
 public class SAWMercenaryRaidMission implements EveryFrameScript {
 
 	/** Medium-to-high combat fleet points. One value is rolled at spawn. */
-	public static final float[] SIZE_FP = {150f, 190f, 230f, 270f};
+	public static final float[] SIZE_FP = {120f, 190f, 216f, 230f};
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	/** Two campaign months, matching the commerce-raid hunt. */
 	public static final float RAID_DAYS = SAWCommerceRaidMission.HUNT_DAYS;

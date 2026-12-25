@@ -25,7 +25,7 @@ public class SAWDevastationThresholds {
 	public static final int HANAN_PACHA_AND_KILLA = 200;
 
 	/**
-	 * Qaras unrest. Applies the recent-unrest icon and a -2 stability penalty.
+	 * Qaras unrest. Applies the recent-unrest icon and a -4 stability penalty.
 	 * Does not change who owns Qaras.
 	 */
 	public static final int QARAS_UNREST = 250;

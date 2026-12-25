@@ -12,7 +12,7 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
- * Sixteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
+ * Eighteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
  * Six days into that animation, Hanan Pacha switches to the vanilla ruined state.
  * Killa's bombardment, type change, and the rest of its sequence happen one day earlier than before.
  * Killa gets the same bombardment glow from one day before that switch, for two days.
@@ -21,7 +21,7 @@ import antebellum.AntebellumModPlugin;
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	public static final String MEM_START = "$ante_saw_hananSequenceStart";
-	public static final float BATTLE_WAIT_DAYS = 16f;
+	public static final float BATTLE_WAIT_DAYS = 18f;
 	public static final float BOMBARD_DAYS = 10f;
 	public static final float SWITCH_AFTER_BOMBARD_DAYS = 6f;
 	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 2f;
