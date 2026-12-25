@@ -54,7 +54,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 		if (!started) {
 			started = true;
-			if (!Global.getSector().getMemoryWithoutUpdate().contains(MEM_START)) {
+			if (startTimestamp() == null) {
 				Global.getSector().getMemoryWithoutUpdate().set(MEM_START,
 						Long.valueOf(Global.getSector().getClock().getTimestamp()));
 			}
@@ -120,9 +120,23 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	}
 
 	protected float daysSinceStart() {
+		Long start = startTimestamp();
+		if (start == null) return 0f;
+		return Global.getSector().getClock().getElapsedDaysSince(start.longValue());
+	}
+
+	protected Long startTimestamp() {
 		Object raw = Global.getSector().getMemoryWithoutUpdate().get(MEM_START);
-		if (!(raw instanceof Long)) return 0f;
-		return Global.getSector().getClock().getElapsedDaysSince(((Long) raw).longValue());
+		if (raw instanceof Long) return (Long) raw;
+		if (raw instanceof Number) return Long.valueOf(((Number) raw).longValue());
+		if (raw instanceof String) {
+			try {
+				return Long.valueOf((String) raw);
+			} catch (NumberFormatException ignored) {
+				return null;
+			}
+		}
+		return null;
 	}
 
 	/** Same glow the invasion plays, restarted so it lasts the full bombardment window. */

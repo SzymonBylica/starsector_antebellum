@@ -67,7 +67,7 @@ SetTooltip ante_ngcSkip ""Skip the tutorial and start in January, cycle 189. The
 AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcSkip:Cycle 188 - Second AI war
 1:ante_ngcStartOriginal:Cycle 179 - Antebellum (Coming soon!)",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
-ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"HideVisual
+ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"ShowImageVisual illustrations bombard_saturation_result
 PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:defaultLeave:Close,
 ,,,,,,
 ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates

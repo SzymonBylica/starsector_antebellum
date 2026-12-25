@@ -80,11 +80,11 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		addStage(Stage.EPIPHANY, SAWDevastationThresholds.EPIPHANY_PATHERS, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_1, SAWDevastationThresholds.GARNIR_PIRATES, StageIconSize.SMALL);
 		addStage(Stage.DONN, SAWDevastationThresholds.DONN_PIRATES, StageIconSize.SMALL);
-		addStage(Stage.LEVEL_2, SAWDevastationThresholds.HANAN_PACHA_AND_KILLA, StageIconSize.MEDIUM);
+		addStage(Stage.LEVEL_2, SAWDevastationThresholds.HANAN_PACHA_AND_KILLA, StageIconSize.LARGE);
 		addStage(Stage.QARAS, SAWDevastationThresholds.QARAS_UNREST, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_3, SAWDevastationThresholds.SUN_STEPS_DOWN, StageIconSize.LARGE);
 		addStage(Stage.KANNI, SAWDevastationThresholds.KANNI_MERCENARIES, StageIconSize.SMALL);
-		addStage(Stage.LEVEL_4, SAWDevastationThresholds.DERINKUYU_REBELLION, StageIconSize.MEDIUM);
+		addStage(Stage.LEVEL_4, SAWDevastationThresholds.DERINKUYU_REBELLION, StageIconSize.SMALL);
 		addStage(Stage.KANTA, SAWDevastationThresholds.KANTA_TIBICENA, StageIconSize.SMALL);
 		addStage(Stage.NACHIKETA, SAWDevastationThresholds.NACHIKETA_BOMBING, StageIconSize.SMALL);
 		addStage(Stage.FINAL, SAWDevastationThresholds.EOCHU_BRES_ATTACKED, StageIconSize.LARGE);
@@ -103,12 +103,18 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	public void adoptInterestStages() {
 		EventStageData end = getDataFor(Stage.FINAL);
 		EventStageData donn = getDataFor(Stage.DONN);
+		EventStageData hanan = getDataFor(Stage.LEVEL_2);
+		EventStageData derinkuyu = getDataFor(Stage.LEVEL_4);
 		if (getMaxProgress() == PROGRESS_MAX
 				&& getDataFor(Stage.EPIPHANY) != null
 				&& donn != null
 				&& donn.progress == SAWDevastationThresholds.DONN_PIRATES
 				&& getDataFor(Stage.QARAS) != null
+				&& hanan != null
+				&& hanan.iconSize == StageIconSize.LARGE
 				&& getDataFor(Stage.KANNI) != null
+				&& derinkuyu != null
+				&& derinkuyu.iconSize == StageIconSize.SMALL
 				&& getDataFor(Stage.KANTA) != null
 				&& getDataFor(Stage.NACHIKETA) != null
 				&& end != null

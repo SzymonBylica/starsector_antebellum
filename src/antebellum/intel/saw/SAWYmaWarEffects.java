@@ -31,15 +31,23 @@ public class SAWYmaWarEffects {
 	public static final String DESC_KILLA_RUINED = "planet_killa_vanilla_ruined";
 
 	public static void applyPlaytestHananPachaPlanetKiller() {
-		ensureHananSequence();
+		beginHananSequence(true);
 	}
 
 	/**
-	 * Starts the Hanan Pacha sequence once. A save that already shows the ruined world is left alone.
-	 * A save that crossed 200 before the sequence finished gets the script back.
+	 * A save that already shows the ruined world is left alone.
+	 * A save that crossed 200 before the sequence finished gets the script back,
+	 * keeping the start time so the two-week wait continues.
 	 */
 	public static void ensureHananSequence() {
-		if (sequenceRunning()) return;
+		beginHananSequence(false);
+	}
+
+	/**
+	 * A fresh crossing of 200 starts the wait now. An older start time left in memory
+	 * would otherwise make the destruction happen at once, which is the old sequence.
+	 */
+	protected static void beginHananSequence(boolean fresh) {
 		SectorEntityToken hananToken = Global.getSector().getEntityById(ENTITY_HANAN);
 		if (!(hananToken instanceof PlanetAPI)) {
 			AntebellumModPlugin.log.warn("Antebellum: " + ENTITY_HANAN + " not found for planet-killer event");
@@ -50,7 +58,24 @@ public class SAWYmaWarEffects {
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_HANAN_PK_DONE, true);
 			return;
 		}
+		if (fresh) {
+			stopHananSequence();
+			Global.getSector().getMemoryWithoutUpdate().unset(SAWHananPachaOutcomeScript.MEM_START);
+			Global.getSector().getMemoryWithoutUpdate().unset(MEM_HANAN_PK_DONE);
+		} else if (sequenceRunning()) {
+			return;
+		}
 		Global.getSector().addScript(new SAWHananPachaOutcomeScript(hanan));
+	}
+
+	protected static void stopHananSequence() {
+		java.util.List<com.fs.starfarer.api.EveryFrameScript> copy =
+				new java.util.ArrayList<com.fs.starfarer.api.EveryFrameScript>(Global.getSector().getScripts());
+		for (com.fs.starfarer.api.EveryFrameScript script : copy) {
+			if (script instanceof SAWHananPachaOutcomeScript) {
+				Global.getSector().removeScript(script);
+			}
+		}
 	}
 
 	public static boolean alreadyRuined(PlanetAPI hanan) {
