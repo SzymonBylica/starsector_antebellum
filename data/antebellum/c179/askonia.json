@@ -1,8 +1,8 @@
 {
 	"starSystem":"askonia",
-	# Original-start Askonia. Not loaded on the live February 188 start; vanilla askonia.json is used there.
-	# c178 placeholder: the Chartery of Opis owns every Askonia market. Otherwise vanilla, minus the
-	# Diktat-only Lion's Guard HQ. The real c178 Askonia (Opis Commerce, Volturn size 6, ...) comes later.
+	# Cycle 179 Antebellum Askonia. Not loaded on the live February 188 start; vanilla askonia.json is used there.
+	# Cycle 179 placeholder: the Chartery of Opis owns every Askonia market. Otherwise vanilla, minus the
+	# Diktat-only Lion's Guard HQ. The real Cycle 179 Askonia (Opis Commerce, Volturn size 6, ...) comes later.
 	"markets":[
 		{
 			"entities":["sindria", "diktat_cnc"],

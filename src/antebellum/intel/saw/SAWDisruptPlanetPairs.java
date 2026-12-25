@@ -10,7 +10,7 @@ import com.fs.starfarer.api.impl.campaign.ids.Factions;
 
 /**
  * Disrupt-planet pairs. Source world launches the raid; target world is raided.
- * Market / entity ids are the c178 Antebellum ids (vanilla generation ids, unchanged by the map pass).
+ * Market / entity ids are the Antebellum map ids (vanilla generation ids, unchanged by the map pass).
  * Yama is the Naraka world {@code yama}, not a Yma market.
  */
 public class SAWDisruptPlanetPairs {

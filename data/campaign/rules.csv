@@ -1,5 +1,5 @@
 id,trigger,conditions,script,text,options,notes
-# Killa (c178): a living mining city. Dock as a normal market instead of vanilla's killaOverride (score 100); the shrine is offered from the market menu.,,,,,,
+# Killa (Antebellum map): a living mining city. Dock as a normal market instead of vanilla's killaOverride (score 100); the shrine is offered from the market menu.,,,,,,
 ante_killaMarketOpen,OpenInteractionDialog,"$id == killa
 $hasMarket score:1000","ShowDefaultVisual
 PrintDescription 3
@@ -51,7 +51,7 @@ AnteDebugCMD enabled",,,90:ante_dbg_open:[Debug] Antebellum Second AI War tools,
 ante_debugMenuSelected,DialogOptionSelected,AnteDebugCMD isDebugOption,AnteDebugCMD select,Antebellum debug tools.,,Handles every ante_dbg_* option except Back. Option text must not contain a colon; the rules loader keeps only the text before a second colon.
 ante_debugMenuBack,DialogOptionSelected,$option == ante_dbg_back score:100,AnteDebugCMD select,You close the Antebellum debug tools.,,
 ,,,,,,
-# New game: Galatia tutorial does not fit Antebellum's c178 Sector. Intercepts replace vanilla FireAll so option orders stay 0..n without gaps.,,,,,,
+# New game: Galatia tutorial does not fit the Antebellum map. Intercepts replace vanilla FireAll so option orders stay 0..n without gaps.,,,,,,
 ante_ngcOccupations,FireAllIntercept,"$fireAllTrigger == AddNewGameChoices
 AnteNGCCMD isAntebellum
 !$extendedMode
@@ -81,8 +81,8 @@ ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense","PLAC
 ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates
 FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
 ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
-$ante_sawStart189 = true
-AnteNGCCMD mark189
+$ante_sawStart188 = true
+AnteNGCCMD mark188
 NGCAddCharacterPoints 1
 NGCSetStartingLocation Corvus -2500 3000
 NGCAddStandardStartingScript

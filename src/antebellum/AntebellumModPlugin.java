@@ -23,8 +23,8 @@ import antebellum.intel.saw.SAWWarEventDialogScript;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
-import antebellum.world.AnteStart189;
-import antebellum.world.C178Sector;
+import antebellum.world.AnteSector;
+import antebellum.world.AnteStart188;
 
 public class AntebellumModPlugin extends BaseModPlugin {
 
@@ -33,29 +33,28 @@ public class AntebellumModPlugin extends BaseModPlugin {
 	@Override
 	public void onNewGame() {
 		SectorAPI sector = Global.getSector();
-		C178Sector.apply(sector);
+		AnteSector.apply(sector);
 		sector.getMemoryWithoutUpdate().set(AnteIds.MEM_C178_START, true);
 		log.info("Antebellum: applied the c" + AnteIds.START_CYCLE + " sector changes");
 		if (AnteNGCCMD.isPendingSawStart()) {
-			AnteStart189.prepareVanillaAskonia(sector);
-			AnteStart189.setDate(sector);
+			AnteStart188.apply(sector);
 		}
 	}
 
 	@Override
 	public void onNewGameAfterTimePass() {
 		if (AnteNGCCMD.isPendingSawStart()) {
-			AnteStart189.setDate(Global.getSector());
+			AnteStart188.setDate(Global.getSector());
 		}
 	}
 
 	@Override
 	public void onGameLoad(boolean newGame) {
 		if (!newGame && !Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
-			log.warn("Antebellum: this save was not started with Antebellum enabled; the c178 map changes only apply to new games");
+			log.warn("Antebellum: this save was not started with Antebellum enabled; the Antebellum map changes only apply to new games");
 		}
 		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
-			AnteStart189.setDate(Global.getSector());
+			AnteStart188.setDate(Global.getSector());
 		}
 		SAWWarAutoStartScript.ensure();
 		if (SecondAIWar.isActive()) {

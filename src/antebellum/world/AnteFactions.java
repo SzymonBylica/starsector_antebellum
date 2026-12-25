@@ -8,7 +8,7 @@ import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import antebellum.AnteIds;
 
 /**
- * Placeholder Chartery of Opis for the original start date. The Sindrian Diktat does not exist yet in that
+ * Placeholder Chartery of Opis for the Cycle 179 Antebellum start. The Sindrian Diktat does not exist yet in that
  * scenario, so it and the Lion's Guard are hidden from the intel tab. The live February 188 start does not call this.
  */
 public class AnteFactions {

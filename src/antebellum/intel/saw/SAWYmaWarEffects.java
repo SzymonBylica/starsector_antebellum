@@ -26,7 +26,7 @@ public class SAWYmaWarEffects {
 	public static final String MEM_HANAN_PK_DONE = "$ante_saw_hananPachaPk_done";
 	public static final String ENTITY_HANAN = "hanan_pacha";
 	public static final String MARKET_KILLA = "killa";
-	/** Vanilla c206 short/long text; separate ids because Antebellum overrides {@code planet_hanan_pacha} / {@code planet_killa} for c178. */
+	/** Vanilla c206 short/long text; separate ids because Antebellum overrides {@code planet_hanan_pacha} / {@code planet_killa} for the Antebellum map. */
 	public static final String DESC_HANAN_RUINED = "planet_hanan_pacha_vanilla_ruined";
 	public static final String DESC_KILLA_RUINED = "planet_killa_vanilla_ruined";
 

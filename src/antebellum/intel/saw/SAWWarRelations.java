@@ -50,7 +50,7 @@ public class SAWWarRelations {
 	private SAWWarRelations() {
 	}
 
-	/** Diktat is managed only when it owns at least one market (not true on Antebellum c178). */
+	/** Diktat is managed only when it owns at least one market (not true on the Cycle 179 Antebellum start). */
 	public static boolean isDiktatInPlay() {
 		FactionAPI diktat = Global.getSector().getFaction(Factions.DIKTAT);
 		if (diktat == null) return false;

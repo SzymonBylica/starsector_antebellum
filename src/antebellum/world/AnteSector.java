@@ -18,12 +18,17 @@ import com.fs.starfarer.api.impl.campaign.procgen.StarSystemGenerator;
 import antebellum.AntebellumModPlugin;
 
 /**
- * Turns the vanilla c206 sector into its c178 state. Runs from onNewGame(), after vanilla sector generation and
- * before the economy loads, so the replaced econ JSON files and the markets added here are stepped together.
+ * Shared Antebellum map for both starts. Turns the vanilla c206 sector into its pre-war state.
+ * Runs from onNewGame(), after vanilla sector generation and before the economy loads, so the
+ * replaced econ JSON files and the markets added here are stepped together.
  * Qaras, Epiphany, and Kanni come from the replaced data/campaign/econ files.
- * Askonia stays vanilla on the live February 188 start. The Chartery Askonia changes live on AnteStartOriginal.
+ * Used by the live February 188 start and by the coming-soon Cycle 179 Antebellum start.
+ * Askonia stays vanilla on the live February 188 start. The Chartery Askonia changes live on AnteStart179.
  */
-public class C178Sector {
+public class AnteSector {
+
+	private AnteSector() {
+	}
 
 	public static void apply(SectorAPI sector) {
 		reviveYma(sector);

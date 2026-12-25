@@ -18,7 +18,7 @@ import antebellum.AnteIds;
 public class AnteNGCCMD extends BaseCommandPlugin {
 
 	public static final String OPT_ORIGINAL = "ante_ngcStartOriginal";
-	public static final String OPT_189 = "ante_ngcSkip";
+	public static final String OPT_188 = "ante_ngcSkip";
 
 	/** Survives new-game creation in this process if the NGC memory flag does not. */
 	protected static boolean pendingSawStart;
@@ -36,7 +36,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		if ("startDateOptions".equals(command)) {
 			return applyStartDateOptions(dialog);
 		}
-		if ("mark189".equals(command)) {
+		if ("mark188".equals(command)) {
 			pendingSawStart = true;
 			return true;
 		}
@@ -51,7 +51,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 	public static boolean isPendingSawStart() {
 		if (pendingSawStart) return true;
 		return Global.getSector() != null
-				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_189);
+				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_START_SAW_188);
 	}
 
 	/** Called once the new campaign exists. The live startup script runs only when that start was chosen. */
@@ -86,7 +86,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		OptionPanelAPI options = dialog.getOptionPanel();
 		options.setEnabled(OPT_ORIGINAL, false);
 		options.setTooltip(OPT_ORIGINAL, "Coming soon. This start date cannot be selected.");
-		options.setTooltip(OPT_189, "Skip the tutorial and start in February, cycle 188. The Second AI War starts at the beginning of March, cycle 189.");
+		options.setTooltip(OPT_188, "Skip the tutorial and start in February, cycle 188. The Second AI War starts at the beginning of March, cycle 189.");
 		return true;
 	}
 }

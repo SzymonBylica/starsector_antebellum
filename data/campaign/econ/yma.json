@@ -1,7 +1,7 @@
 {
 	"starSystem":"yma",
-	# c178: Qaras is a Hegemony patrol station watching Hanan Pacha.
-	# Hanan Pacha and Killa are inhabited; their markets are created in code (antebellum.world.C178Sector)
+	# Antebellum map: Qaras is a Hegemony patrol station watching Hanan Pacha.
+	# Hanan Pacha and Killa are inhabited; their markets are created in code (antebellum.world.AnteSector)
 	# because vanilla gives those planets condition-only markets during sector generation.
 	"markets":[
 		{
