@@ -21,7 +21,7 @@ import antebellum.AntebellumModPlugin;
  * Turns the vanilla c206 sector into its c178 state. Runs from onNewGame(), after vanilla sector generation and
  * before the economy loads, so the replaced econ JSON files and the markets added here are stepped together.
  * Qaras, Epiphany, and Kanni come from the replaced data/campaign/econ files.
- * Askonia stays vanilla on the live 189 start. The Chartery Askonia changes live on AnteStartOriginal.
+ * Askonia stays vanilla on the live February 188 start. The Chartery Askonia changes live on AnteStartOriginal.
  */
 public class C178Sector {
 

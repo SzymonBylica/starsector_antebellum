@@ -3,7 +3,7 @@
 	"name":"Starsector: Antebellum",
 	"author":"Szymon Bylica",
 	"version":"0.1.0",
-	"description":"A prequel start in cycle 178, before the Askonia Crisis and the Second AI War. Proof of concept: living Yma worlds, a civilian Epiphany, a corporate Kanni, the Chartery of Opis in Askonia, and Second AI War event meters with debug tools. Requires a new game.",
+	"description":"A live start in February, cycle 188, before the Second AI War. Proof of concept: living Yma worlds, a civilian Epiphany, a corporate Kanni, vanilla Askonia on the live start, and Second AI War event meters. Requires a new game.",
 	"gameVersion":"0.98.5a-RC10",
 	"jars":["jars/antebellum.jar"],
 	"modPlugin":"antebellum.AntebellumModPlugin",

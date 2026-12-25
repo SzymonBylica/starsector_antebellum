@@ -9,7 +9,7 @@ import antebellum.AnteIds;
 
 /**
  * Placeholder Chartery of Opis for the original start date. The Sindrian Diktat does not exist yet in that
- * scenario, so it and the Lion's Guard are hidden from the intel tab. The live 189 start does not call this.
+ * scenario, so it and the Lion's Guard are hidden from the intel tab. The live February 188 start does not call this.
  */
 public class AnteFactions {
 

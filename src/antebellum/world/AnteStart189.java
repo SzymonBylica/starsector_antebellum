@@ -10,7 +10,7 @@ import antebellum.intel.saw.SecondAIWar;
 
 /**
  * Startup script for the live new-game choice.
- * Sets the visible campaign date to March, cycle 189. The Second AI War does not start in this script.
+ * Sets the visible campaign date to February 1, cycle 188. The Second AI War does not start in this script.
  * The war starts on its own at the beginning of March, cycle 189. Debug can still start it earlier.
  * Askonia stays vanilla: Sindrian Diktat, Lion's Guard, and vanilla markets.
  * Does not run AnteStartOriginal or the Chartery of Opis setup.

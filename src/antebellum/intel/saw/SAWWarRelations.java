@@ -75,14 +75,12 @@ public class SAWWarRelations {
 		mem.set(MEM_MANAGED_PAIRS, pairKeys);
 
 		rememberExclusionBackup();
-		endAllHostilityIntels();
+		endUnwantedHostilityIntels();
 		applyWartimeRelations();
 		keepCharteryNotHostileToTriTachyon();
-
-		FactionAPI heg = sector.getFaction(Factions.HEGEMONY);
-		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
-		if (heg != null && tt != null) {
-			FactionHostilityManager.getInstance().startHostilities(heg, tt);
+		keepWarHostilities();
+		if (Global.getSector().getFaction(Factions.HEGEMONY) != null
+				&& Global.getSector().getFaction(Factions.TRITACHYON) != null) {
 			mem.set(MEM_USING_HOSTILITY_INTEL, true);
 		}
 
@@ -114,12 +112,14 @@ public class SAWWarRelations {
 
 		restoreFromBackup();
 
-		FactionAPI heg = sector.getFaction(Factions.HEGEMONY);
-		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
 		FactionHostilityManager manager = FactionHostilityManager.getInstance();
-		if (manager != null && heg != null && tt != null) {
-			FactionHostilityIntel intel = manager.getHostilties(heg, tt);
-			if (intel != null && !intel.isEnded()) {
+		if (manager != null) {
+			List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(manager.getActive());
+			for (int i = 0; i < copy.size(); i++) {
+				EveryFrameScript script = copy.get(i);
+				if (!(script instanceof FactionHostilityIntel)) continue;
+				FactionHostilityIntel intel = (FactionHostilityIntel) script;
+				if (!isWarHostility(intel) || intel.isEnded()) continue;
 				intel.endImmediately();
 			}
 		}
@@ -153,7 +153,9 @@ public class SAWWarRelations {
 	/**
 	 * Keep the wartime hostility policy without rewriting every managed pair every day.
 	 * New random wars cannot start while the engaging factions stay excluded. A leftover
-	 * or ending intel is closed, then the wartime relation for that pair is written back.
+	 * intel that is not the Hegemony and Tri-Tachyon war is closed immediately, then the
+	 * wartime relation for that pair is written back. Hostilities for that war are started
+	 * only when no intel for the pair is still listed, including one that is ending.
 	 */
 	protected static void suppressHostilityEvents() {
 		applyHostilitySuppression();
@@ -175,24 +177,39 @@ public class SAWWarRelations {
 		FactionAPI heg = sector.getFaction(Factions.HEGEMONY);
 		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
 		FactionHostilityManager manager = FactionHostilityManager.getInstance();
-		if (manager != null && heg != null && tt != null && !manager.areHostilitiesOngoing(heg, tt)) {
-			manager.startHostilities(heg, tt);
+		if (manager != null && heg != null && tt != null) {
+			collapseDuplicateWarHostilities(manager);
+			// getHostilties returns the first intel with this conflict id, including one that
+			// is ending. areHostilitiesOngoing is then false, but startHostilities still adds
+			// another intel. Starting only when getHostilties is null stops that loop.
+			if (manager.getHostilties(heg, tt) == null) {
+				manager.startHostilities(heg, tt);
+			}
 		}
 		if (heg != null && tt != null && !heg.isHostileTo(tt)) {
 			heg.setRelationship(tt.getId(), RepLevel.HOSTILE);
 		}
 	}
 
-	protected static void endAllHostilityIntels() {
-		FactionHostilityManager manager = FactionHostilityManager.getInstance();
-		if (manager == null) return;
+	/**
+	 * A loaded save from the old restart loop can hold several Hegemony and Tri-Tachyon
+	 * hostility intels. Keep one that is still ongoing and close the extras without posting
+	 * another start or end notice.
+	 */
+	protected static void collapseDuplicateWarHostilities(FactionHostilityManager manager) {
 		List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(manager.getActive());
+		FactionHostilityIntel keep = null;
 		for (int i = 0; i < copy.size(); i++) {
 			EveryFrameScript script = copy.get(i);
 			if (!(script instanceof FactionHostilityIntel)) continue;
 			FactionHostilityIntel intel = (FactionHostilityIntel) script;
+			if (!isWarHostility(intel)) continue;
 			if (intel.isEnded() || intel.isEnding()) continue;
-			intel.endHostilties();
+			if (keep == null) {
+				keep = intel;
+			} else {
+				intel.endImmediately();
+			}
 		}
 	}
 
@@ -204,9 +221,12 @@ public class SAWWarRelations {
 			EveryFrameScript script = copy.get(i);
 			if (!(script instanceof FactionHostilityIntel)) continue;
 			FactionHostilityIntel intel = (FactionHostilityIntel) script;
-			if (intel.isEnded() || intel.isEnding()) continue;
 			if (isWarHostility(intel)) continue;
-			intel.endHostilties();
+			if (!intel.isEnded() && !intel.isEnding()) {
+				// endImmediately closes the intel without the Hostilities Ended notice.
+				// endHostilties would post that notice and leave the intel listed for three days.
+				intel.endImmediately();
+			}
 			restoreWartimePair(intel.getOne(), intel.getTwo());
 		}
 	}
@@ -321,7 +341,7 @@ public class SAWWarRelations {
 		if (manager != null) {
 			FactionHostilityIntel intel = manager.getHostilties(chartery, tt);
 			if (intel != null && !intel.isEnded() && !intel.isEnding()) {
-				intel.endHostilties();
+				intel.endImmediately();
 			}
 		}
 		if (chartery.isHostileTo(tt)) {
