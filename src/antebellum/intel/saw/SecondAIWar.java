@@ -30,6 +30,7 @@ public class SecondAIWar {
 		mem.unset(SAWDevastationIntel.MEM_LEVEL);
 		mem.unset(SAWYmaWarEffects.MEM_HANAN_PK_DONE);
 		mem.unset(SAWHananPachaOutcomeScript.MEM_START);
+		mem.unset(SAWSunStepsDownScript.MEM_DONE);
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();

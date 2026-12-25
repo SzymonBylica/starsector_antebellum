@@ -17,9 +17,9 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
- * Tri-Tachyon victory and 500 a Hegemony victory, with a close-to-victory mark near each end and a last-ditch
- * threshold further out. The last-ditch thresholds set global memory flags and do not draw markers. Reaching
- * either end finishes the war event.
+ * Tri-Tachyon victory and 500 a Hegemony victory, starting at 250, the middle of the bar. Close-to-victory marks
+ * sit near each end, and last-ditch thresholds sit further out. The last-ditch thresholds set global memory flags
+ * and do not draw markers. Reaching either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
@@ -31,7 +31,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static final int TRITACHYON_DESPERATE = 320;
 	public static final int HEGEMONY_CLOSE = 400;
 	public static final int HEGEMONY_VICTORY = 500;
-	public static final int START = 200;
+	public static final int START = 250;
 	/** Previous bar, kept so a save from the 0-400 war can be stretched onto the new scale. */
 	public static final int PREVIOUS_HEGEMONY_VICTORY = 400;
 	/** Older bar, before victory conditions were doubled from 200 to 400. */

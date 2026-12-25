@@ -65,6 +65,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 						+ "/" + devastation.getMaxProgress() + ", stages " + devastation.getStages().size());
 			}
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
+			if (devastation != null) SAWMapEffects.ensureSunStepsDown(devastation.getProgress());
 			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {
 				SAWYmaWarEffects.ensureHananSequence();
 			}

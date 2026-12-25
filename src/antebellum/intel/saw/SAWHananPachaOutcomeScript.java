@@ -13,8 +13,8 @@ import antebellum.AntebellumModPlugin;
 /**
  * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
  * Sixteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
- * Five days into that animation, Hanan Pacha switches to the vanilla ruined state.
- * Killa's bombardment, type change, and the rest of its sequence happen two days earlier.
+ * Six days into that animation, Hanan Pacha switches to the vanilla ruined state.
+ * Killa's bombardment, type change, and the rest of its sequence happen one day earlier than before.
  * Killa gets the same bombardment glow from one day before that switch, for two days.
  * The battle stays open and keeps fighting through the Hanan animation.
  */
@@ -23,8 +23,8 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	public static final String MEM_START = "$ante_saw_hananSequenceStart";
 	public static final float BATTLE_WAIT_DAYS = 16f;
 	public static final float BOMBARD_DAYS = 10f;
-	public static final float SWITCH_AFTER_BOMBARD_DAYS = 5f;
-	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 3f;
+	public static final float SWITCH_AFTER_BOMBARD_DAYS = 6f;
+	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 2f;
 	public static final float KILLA_ANIM_BEFORE_SWITCH_DAYS = 1f;
 	public static final float KILLA_ANIM_DAYS = 2f;
 
@@ -156,16 +156,19 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	}
 
 	/**
-	 * Animation days 1-3 normal, day 4 twice, day 5 five times, day 6 ten times,
-	 * day 7 five times, day 8 twice, days 9-10 normal.
+	 * Animation days 1-2 normal, day 3 twice, day 4 four times, day 5 ten times,
+	 * day 6 twenty times, day 7 ten times, day 8 four times, days 9-10 normal.
+	 * The first two days and the last two days keep the old intensity. The middle
+	 * days are twice the previous curve (1 1 1 2 5 10 5 2 1 1).
 	 */
 	protected int intensityFor(float bombardDays) {
-		if (bombardDays < 3f) return 1;
-		if (bombardDays < 4f) return 2;
-		if (bombardDays < 5f) return 5;
-		if (bombardDays < 6f) return 10;
-		if (bombardDays < 7f) return 5;
-		if (bombardDays < 8f) return 2;
+		if (bombardDays < 2f) return 1;
+		if (bombardDays < 3f) return 2;
+		if (bombardDays < 4f) return 4;
+		if (bombardDays < 5f) return 10;
+		if (bombardDays < 6f) return 20;
+		if (bombardDays < 7f) return 10;
+		if (bombardDays < 8f) return 4;
 		return 1;
 	}
 

@@ -14,6 +14,7 @@ import com.fs.starfarer.api.util.Misc;
  * Applies Second AI War map changes at devastation thresholds.
  * Garnir at 100 and Hanan Pacha / Killa at 200 already change the map.
  * Qaras at 250 gets unrest and a stability penalty, and stays under its current owner.
+ * Devastation 300 shows a placeholder dialog that Artemisia Sun is stepping down.
  * Later interest points stay presentation-only.
  */
 public class SAWMapEffects {
@@ -35,6 +36,17 @@ public class SAWMapEffects {
 		if (progressBefore < SAWDevastationThresholds.QARAS_UNREST
 				&& progressAfter >= SAWDevastationThresholds.QARAS_UNREST) {
 			SAWQarasUnrestScript.applyFromThreshold();
+		}
+		if (progressBefore < SAWDevastationThresholds.SUN_STEPS_DOWN
+				&& progressAfter >= SAWDevastationThresholds.SUN_STEPS_DOWN) {
+			SAWSunStepsDownScript.applyFromThreshold();
+		}
+	}
+
+	/** A save already past 300 still needs the Sun placeholder dialog if it has not been shown. */
+	public static void ensureSunStepsDown(int progress) {
+		if (progress >= SAWDevastationThresholds.SUN_STEPS_DOWN) {
+			SAWSunStepsDownScript.applyFromThreshold();
 		}
 	}
 

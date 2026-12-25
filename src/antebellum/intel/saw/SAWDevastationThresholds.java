@@ -30,7 +30,10 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int QARAS_UNREST = 250;
 
-	/** War drags on; Artemisia Sun steps down. Presentation only in this pass. */
+	/**
+	 * War drags on; Artemisia Sun steps down.
+	 * Shows a placeholder outcome dialog. Does not remove Sun or change faction leadership.
+	 */
 	public static final int SUN_STEPS_DOWN = 300;
 
 	/** Kanni taken by mercenaries. Presentation only in this pass. */
