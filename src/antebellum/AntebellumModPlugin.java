@@ -73,6 +73,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		}
 		if (SecondAIWar.isActive()) {
 			SAWDevastationIntel devastation = SAWDevastationIntel.get();
+			if (devastation != null) SAWMapEffects.ensurePirateFlips(devastation.getProgress());
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
 			if (devastation != null) SAWMapEffects.ensureSunStepsDown(devastation.getProgress());
 			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {

@@ -271,7 +271,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		} else if (stageId == Stage.LEVEL_3) {
 			return "Devastation is spreading across the core worlds.";
 		} else if (stageId == Stage.KANNI) {
-			return "Mercenaries on the frontier are starting to take worlds for themselves.";
+			return "Frontier worlds are starting to fall to whoever can hold them.";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "Stations and mining habitats are turning against their masters.";
 		} else if (stageId == Stage.KANTA) {
@@ -291,7 +291,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_2) return "Hanan Pacha and Killa destroyed";
 		if (stageId == Stage.QARAS) return "Qaras unrest";
 		if (stageId == Stage.LEVEL_3) return "War drags on; Artemisia Sun steps down";
-		if (stageId == Stage.KANNI) return "Kanni taken by mercenaries";
+		if (stageId == Stage.KANNI) return "Kanni becomes pirate owned";
 		if (stageId == Stage.LEVEL_4) return "Derinkuyu Mining Station unrest and rebellion";
 		if (stageId == Stage.KANTA) return "Kanta invades Tibicena";
 		if (stageId == Stage.NACHIKETA) return "Nachiketa bombing";
@@ -330,7 +330,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		} else if (stageId == Stage.LEVEL_3) {
 			return "TEMPORARY DEBUG, remove later: The war drags on and Artemisia Sun steps down here!";
 		} else if (stageId == Stage.KANNI) {
-			return "TEMPORARY DEBUG, remove later: Kanni is taken by mercenaries here!";
+			return "TEMPORARY DEBUG, remove later: Kanni becomes pirate owned here!";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "TEMPORARY DEBUG, remove later: Derinkuyu Mining Station unrest and rebellion here!";
 		} else if (stageId == Stage.KANTA) {

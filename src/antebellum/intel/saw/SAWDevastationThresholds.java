@@ -15,7 +15,7 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int GARNIR_PIRATES = 100;
 
-	/** Donn goes to the pirates. Presentation only in this pass. */
+	/** Donn becomes pirate owned. */
 	public static final int DONN_PIRATES = 150;
 
 	/**
@@ -36,7 +36,10 @@ public class SAWDevastationThresholds {
 	 */
 	public static final int SUN_STEPS_DOWN = 300;
 
-	/** Kanni taken by mercenaries. Presentation only in this pass. */
+	/**
+	 * Kanni becomes pirate owned.
+	 * The interest-point name is still the earlier mercenary mark.
+	 */
 	public static final int KANNI_MERCENARIES = 350;
 
 	/**

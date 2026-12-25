@@ -81,6 +81,7 @@ public class SecondAIWar {
 		SAWInvasionMission.abortAll();
 		SAWBattleMission.abortAll();
 		SAWCommerceRaidMission.abortAll();
+		SAWMercenaryRaidMission.abortAll();
 		SAWSupplyFleetMission.abortAll();
 		SAWDisruptRaidScheduler.clear();
 		SAWTacticalAttackScheduler.clear();
