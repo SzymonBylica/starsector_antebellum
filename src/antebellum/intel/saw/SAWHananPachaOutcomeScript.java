@@ -13,7 +13,8 @@ import antebellum.AntebellumModPlugin;
 /**
  * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
  * Sixteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
- * Five days into that animation, Hanan Pacha and Killa switch to the vanilla ruined state.
+ * Five days into that animation, Hanan Pacha switches to the vanilla ruined state.
+ * Killa's bombardment, type change, and the rest of its sequence happen two days earlier.
  * Killa gets the same bombardment glow from one day before that switch, for two days.
  * The battle stays open and keeps fighting through the Hanan animation.
  */
@@ -23,6 +24,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	public static final float BATTLE_WAIT_DAYS = 16f;
 	public static final float BOMBARD_DAYS = 10f;
 	public static final float SWITCH_AFTER_BOMBARD_DAYS = 5f;
+	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 3f;
 	public static final float KILLA_ANIM_BEFORE_SWITCH_DAYS = 1f;
 	public static final float KILLA_ANIM_DAYS = 2f;
 
@@ -30,6 +32,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected boolean started;
 	protected boolean battleSpawned;
 	protected boolean switched;
+	protected boolean killaSwitched;
 	protected float dialogDelayDays = 1f;
 	protected Boolean dialogDone;
 
@@ -78,22 +81,23 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		}
 		keepKillaVisual(bombardDays);
 
-		if (!switched && bombardDays >= SWITCH_AFTER_BOMBARD_DAYS) {
-			SAWYmaWarEffects.removeHananColonyIfPresent();
-			SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
+		if (!killaSwitched && bombardDays >= KILLA_SWITCH_AFTER_BOMBARD_DAYS) {
 			SAWYmaWarEffects.applyVanillaKillaState();
-			switched = true;
-			AntebellumModPlugin.log.info("Antebellum: Hanan Pacha and Killa switched to the ruined state.");
+			killaSwitched = true;
+			AntebellumModPlugin.log.info("Antebellum: Killa switched to the ruined state.");
+		}
+
+		if (!switched && bombardDays >= SWITCH_AFTER_BOMBARD_DAYS) {
+			switchHanan();
 		}
 
 		if (bombardDays < BOMBARD_DAYS) return;
 
-		if (!switched) {
-			SAWYmaWarEffects.removeHananColonyIfPresent();
-			SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
+		if (!killaSwitched) {
 			SAWYmaWarEffects.applyVanillaKillaState();
-			switched = true;
+			killaSwitched = true;
 		}
+		if (!switched) switchHanan();
 
 		float days = Global.getSector().getClock().convertToDays(amount);
 		dialogDelayDays -= days;
@@ -143,19 +147,30 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		return null;
 	}
 
+	protected void switchHanan() {
+		SAWYmaWarEffects.removeHananColonyIfPresent();
+		SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
+		switched = true;
+		SAWYmaWarEffects.postHananDecivilizedMessage();
+		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha switched to the ruined state.");
+	}
+
 	/**
-	 * Animation days 1-3 normal, day 4 twice, days 5-7 five times, day 8 twice, days 9-10 normal.
+	 * Animation days 1-3 normal, day 4 twice, day 5 five times, day 6 ten times,
+	 * day 7 five times, day 8 twice, days 9-10 normal.
 	 */
 	protected int intensityFor(float bombardDays) {
 		if (bombardDays < 3f) return 1;
 		if (bombardDays < 4f) return 2;
+		if (bombardDays < 5f) return 5;
+		if (bombardDays < 6f) return 10;
 		if (bombardDays < 7f) return 5;
 		if (bombardDays < 8f) return 2;
 		return 1;
 	}
 
 	protected void keepKillaVisual(float bombardDays) {
-		float start = SWITCH_AFTER_BOMBARD_DAYS - KILLA_ANIM_BEFORE_SWITCH_DAYS;
+		float start = KILLA_SWITCH_AFTER_BOMBARD_DAYS - KILLA_ANIM_BEFORE_SWITCH_DAYS;
 		if (bombardDays < start || bombardDays >= start + KILLA_ANIM_DAYS) return;
 		SectorEntityToken killa = Global.getSector().getEntityById(SAWYmaWarEffects.MARKET_KILLA);
 		keepBombardmentVisual(killa, 1);

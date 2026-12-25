@@ -163,6 +163,17 @@ public class SAWYmaWarEffects {
 		}
 	}
 
+	/**
+	 * Campaign message only. Unlike Killa's decivilize intel, this does not add an intel entry.
+	 */
+	public static void postHananDecivilizedMessage() {
+		com.fs.starfarer.api.impl.campaign.intel.MessageIntel intel =
+				new com.fs.starfarer.api.impl.campaign.intel.MessageIntel(
+						"Hanan Pacha - Decivilized", Misc.getNegativeHighlightColor());
+		intel.setIcon(Global.getSettings().getSpriteName("intel", "deciv"));
+		Global.getSector().getIntelManager().addIntel(intel);
+	}
+
 	public static void removeHananColonyIfPresent() {
 		MarketAPI colony = Global.getSector().getEconomy().getMarket(ENTITY_HANAN);
 		if (colony == null) {
