@@ -9,13 +9,17 @@ public class AnteIds {
 	public static final int START_CYCLE = 178;
 
 	/**
-	 * Visible campaign date for the live start: January, cycle 189.
+	 * Visible campaign date for the live start: March, cycle 189.
 	 * CampaignClock.set passes the month straight to GregorianCalendar, whose months are 0-based,
-	 * so calendar month 0 is January.
+	 * so calendar month 2 is March. CampaignClock.getMonth is 1-based, so March reads as 3.
 	 */
 	public static final int LIVE_START_CYCLE = 189;
-	public static final int LIVE_START_CALENDAR_MONTH = 0;
+	public static final int LIVE_START_CALENDAR_MONTH = 2;
 	public static final int LIVE_START_DAY = 1;
+
+	/** The Second AI War starts on its own at the beginning of March, cycle 189. Debug can start it earlier. */
+	public static final int WAR_AUTO_START_CYCLE = 189;
+	public static final int WAR_AUTO_START_MONTH = 3;
 
 	public static final String SETTING_DEBUG_MENU = "antebellum_debugMenu";
 

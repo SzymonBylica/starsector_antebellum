@@ -86,7 +86,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		OptionPanelAPI options = dialog.getOptionPanel();
 		options.setEnabled(OPT_ORIGINAL, false);
 		options.setTooltip(OPT_ORIGINAL, "Coming soon. This start date cannot be selected.");
-		options.setTooltip(OPT_189, "Skip the tutorial and start in January, cycle 189. The Second AI War does not start on its own.");
+		options.setTooltip(OPT_189, "Skip the tutorial and start in March, cycle 189. The Second AI War starts at the beginning of March, cycle 189.");
 		return true;
 	}
 }

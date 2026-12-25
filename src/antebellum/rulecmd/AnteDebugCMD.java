@@ -81,7 +81,11 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 		}
 
 		if (START.equals(option)) {
-			SecondAIWar.start(text);
+			if (SecondAIWar.hasEnded()) {
+				text.addPara("The Second AI War has already ended and cannot be started again.");
+			} else {
+				SecondAIWar.start(text);
+			}
 		} else if (END.equals(option)) {
 			SecondAIWar.end();
 			text.addPara("The Second AI War event has been ended without a winner.");
@@ -122,7 +126,9 @@ public class AnteDebugCMD extends BaseCommandPlugin {
 
 		OptionPanelAPI options = dialog.getOptionPanel();
 		options.clearOptions();
-		if (!SecondAIWar.isActive()) {
+		if (SecondAIWar.hasEnded()) {
+			text.addPara("[Antebellum debug] The Second AI War has ended and cannot be started again.", Misc.getGrayColor());
+		} else if (!SecondAIWar.isActive()) {
 			options.addOption("Start the Second AI War event", START);
 		} else {
 			for (int step : BALANCE_STEPS) {

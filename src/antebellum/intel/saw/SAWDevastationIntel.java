@@ -140,6 +140,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		int before = getProgress();
 		super.setProgress(progress);
 		SAWMapEffects.applyThresholds(before, getProgress());
+		if (getProgress() >= PROGRESS_MAX) SecondAIWar.endFromDevastation();
 	}
 
 	@Override

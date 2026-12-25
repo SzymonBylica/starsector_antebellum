@@ -18,6 +18,8 @@ import antebellum.intel.saw.SAWSupplyFleetScheduler;
 import antebellum.intel.saw.SAWDisruptRaidScheduler;
 import antebellum.intel.saw.SAWWarScoreListener;
 import antebellum.intel.saw.SAWTacticalAttackScheduler;
+import antebellum.intel.saw.SAWWarAutoStartScript;
+import antebellum.intel.saw.SAWWarEventDialogScript;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
@@ -55,6 +57,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
 			AnteStart189.setDate(Global.getSector());
 		}
+		SAWWarAutoStartScript.ensure();
 		if (SecondAIWar.isActive()) {
 			SAWBalanceIntel balance = SAWBalanceIntel.get();
 			if (balance != null) balance.adoptCurrentScale();
@@ -64,6 +67,12 @@ public class AntebellumModPlugin extends BaseModPlugin {
 				AntebellumModPlugin.log.info("Antebellum: devastation bar " + devastation.getProgress()
 						+ "/" + devastation.getMaxProgress() + ", stages " + devastation.getStages().size());
 			}
+			if (devastation != null && devastation.getProgress() >= SAWDevastationIntel.PROGRESS_MAX) {
+				SecondAIWar.endFromDevastation();
+			}
+		}
+		if (SecondAIWar.isActive()) {
+			SAWDevastationIntel devastation = SAWDevastationIntel.get();
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
 			if (devastation != null) SAWMapEffects.ensureSunStepsDown(devastation.getProgress());
 			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {
@@ -81,5 +90,6 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWCapitalFleets.restore();
 			SAWWarScoreListener.clear();
 		}
+		SAWWarEventDialogScript.ensurePending();
 	}
 }

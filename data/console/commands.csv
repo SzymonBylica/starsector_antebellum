@@ -1,5 +1,5 @@
 command,class,tags,syntax,help
-AnteWarStart,antebellum.console.AnteWarStart,"antebellum,campaign",antewarstart,"Starts the Antebellum Second AI War event (balance and devastation intel)."
+AnteWarStart,antebellum.console.AnteWarStart,"antebellum,campaign",antewarstart,"Starts the Antebellum Second AI War event (balance and devastation intel). Cannot start the war again after it has ended."
 AnteWarEnd,antebellum.console.AnteWarEnd,"antebellum,campaign",antewarend,"Ends the Second AI War event without a winner."
 AnteWarStatus,antebellum.console.AnteWarStatus,"antebellum,campaign",antewarstatus,"Shows the Second AI War balance and devastation meters."
 AnteWarBalance,antebellum.console.AnteWarBalance,"antebellum,campaign",antewarbalance <points>,"Moves the Second AI War balance meter. Positive points favor the Hegemony, negative favor Tri-Tachyon. 0 = Tri-Tachyon victory, 400 = Hegemony victory, starts at 250."

@@ -63,7 +63,7 @@ AnteNGCCMD isAntebellum
 ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOptions
 AnteNGCCMD isAntebellum score:1000","SetEnabled ante_ngcStartOriginal false
 SetTooltip ante_ngcStartOriginal ""Coming soon. This start date cannot be selected.""
-SetTooltip ante_ngcSkip ""Skip the tutorial and start in January, cycle 189. The Second AI War does not start on its own.""
+SetTooltip ante_ngcSkip ""Skip the tutorial and start in March, cycle 189. The Second AI War starts at the beginning of March, cycle 189.""
 AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial is not used.","0:ante_ngcSkip:Cycle 188 - Second AI war
 1:ante_ngcStartOriginal:Cycle 179 - Antebellum (Coming soon!)",
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
@@ -72,6 +72,11 @@ PlayCustomMusic music_encounter_tense","Reports confirm what every spy-sat and s
 ,,,,,,
 # Second AI War: devastation 300 placeholder. Sun is not removed and faction leadership is unchanged.
 ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:defaultLeave:Close,
+,,,,,,
+# Second AI War: start and ending. Short generic text; the rest will be written later.
+ante_sawWarStarted,ante_sawWarStarted,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: The Second AI War has begun. The rest of this event text will be written later.",0:defaultLeave:Close,
+,,,,,,
+ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense","PLACEHOLDER: The Second AI War has ended. The rest of this event text will be written later.",0:defaultLeave:Close,
 ,,,,,,
 ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates
 FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
@@ -83,11 +88,12 @@ NGCSetStartingLocation Corvus -2500 3000
 NGCAddStandardStartingScript
 NGCDone",,,
 ,,,,,,
-# Quest gate: main-quest starts stay closed until $ante_saw_ended is set by SecondAIWar.finish or SecondAIWar.end.
+# Quest gate: Galatia stays closed before the war and while it is running.
+# Galatia can start only after $ante_saw_ended is set by the war ending.
 # goToTheGABarEventOption is replaced by id so the bar offer keeps its vanilla row and only gains the flag.
 # goToGA_barEvent and gaRequestMeeting are DialogOptionSelected starts; a higher-score rule swallows them while the flag is off.
 # The academy meeting option is added by gaAddOptionMeetProvost, so it is removed until the flag is on.
-# Usurpers starts sdBarRaidStart and sdtuStart are left ungated.
+# Usurpers starts sdBarRaidStart and sdtuStart are left ungated. The second Askonia crisis keeps the same flag.
 goToTheGABarEventOption,AddBarEvents,"!$market.isHidden
 !$global.isInTutorial
 !$player.metBaird
