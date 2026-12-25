@@ -14,6 +14,8 @@ public class SecondAIWar {
 	/** "hegemony" or "tritachyon" once a side wins; unset while the war runs or after it is ended manually. */
 	public static final String MEM_WINNER = "$ante_saw_winner";
 	public static final String MEM_ACTIVE = "$ante_saw_active";
+	/** Turns on when the Second AI War ends. Quest starts stay blocked until this is set. */
+	public static final String MEM_ENDED = "$ante_saw_ended";
 
 	public static boolean isActive() {
 		return SAWBalanceIntel.get() != null || SAWDevastationIntel.get() != null;
@@ -61,6 +63,7 @@ public class SecondAIWar {
 		SAWCapitalFleets.restore();
 		SAWWarScoreListener.clear();
 		endIntels();
+		markEnded();
 		return true;
 	}
 
@@ -81,6 +84,11 @@ public class SecondAIWar {
 		SAWCapitalFleets.restore();
 		SAWWarScoreListener.clear();
 		endIntels();
+		markEnded();
+	}
+
+	protected static void markEnded() {
+		Global.getSector().getMemoryWithoutUpdate().set(MEM_ENDED, true);
 	}
 
 	protected static void endIntels() {

@@ -34,6 +34,9 @@ public class Validate {
 	/** Option id prefixes handled in Java (AnteDebugCMD isDebugOption) rather than by `$option == id` conditions. */
 	static final String[] CODE_HANDLED_OPTION_PREFIXES = {"ante_dbg_"};
 
+	/** Vanilla rule ids this mod replaces on purpose. The replacement must keep the original row and add the war-end gate. */
+	static final String[] VANILLA_RULE_OVERRIDES = {"goToTheGABarEventOption"};
+
 	static Path mod;
 	static Path core;
 	static int errors = 0;
@@ -458,7 +461,7 @@ public class Validate {
 			String id = r.get("id").trim();
 			if (id.isEmpty()) { error("rules.csv row with empty id (trigger " + r.get("trigger") + ")"); continue; }
 			if (!ids.add(id)) error("duplicate rule id " + id);
-			if (coreIds.contains(id)) error("rule id clashes with a vanilla rule: " + id);
+			if (coreIds.contains(id) && !isVanillaOverride(id)) error("rule id clashes with a vanilla rule: " + id);
 			if (r.get("trigger").trim().isEmpty()) error("rule " + id + " has no trigger");
 			for (String col : new String[] {"conditions", "script"}) {
 				for (String line : r.get(col).split("\n")) {
@@ -491,6 +494,11 @@ public class Validate {
 			}
 		}
 		info("rules.csv (" + modRules.size() + " rules)");
+	}
+
+	static boolean isVanillaOverride(String id) {
+		for (String allowed : VANILLA_RULE_OVERRIDES) if (allowed.equals(id)) return true;
+		return false;
 	}
 
 	/**

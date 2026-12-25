@@ -1,0 +1,16 @@
+id,trigger,conditions,script,text,options,notes
+# Second Askonia crisis bar start. Vanilla row plus the war-end flag. Usurpers starts are not in this file and stay ungated.
+SDSEbarIntroStart,DialogOptionSelected,"$option == marketVisitBar
+!$global.sdse_didBarIntro
+$global.sd7s_missionCompleted
+#$faction.id != sindrian_diktat
+$faction.id != luddic_path
+$faction.id != luddic_church
+$locationId != askonia
+!$market.sd7s_dontStartSDSEhere
+RollProbability 0.3 score:10
+$global.daysSinceStart > 400
+$global.ante_saw_ended","FireBest BarShuttleDownPrintDesc
+FireBest BarPrintDesc
+$option = sdse_barIntro1 0
+FireBest DialogOptionSelected",,,Vanilla row plus the war-end flag.

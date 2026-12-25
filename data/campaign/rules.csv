@@ -79,3 +79,24 @@ NGCAddCharacterPoints 1
 NGCSetStartingLocation Corvus -2500 3000
 NGCAddStandardStartingScript
 NGCDone",,,
+,,,,,,
+# Quest gate: main-quest starts stay closed until $ante_saw_ended is set by SecondAIWar.finish or SecondAIWar.end.
+# goToTheGABarEventOption is replaced by id so the bar offer keeps its vanilla row and only gains the flag.
+# goToGA_barEvent and gaRequestMeeting are DialogOptionSelected starts; a higher-score rule swallows them while the flag is off.
+# The academy meeting option is added by gaAddOptionMeetProvost, so it is removed until the flag is on.
+# Usurpers starts sdBarRaidStart and sdtuStart are left ungated.
+goToTheGABarEventOption,AddBarEvents,"!$market.isHidden
+!$global.isInTutorial
+!$player.metBaird
+!$global.interactedWithGABarEvent
+$global.daysSinceStart > 150
+RollProbability 0.2
+$global.ante_saw_ended","AddBarEvent goToGA_barEvent ""Talk to the distinguished academician"" ""A distinguished, uniformed academician seems to be holding court with a handful of successful-looking ship officers."" highlight",,,Vanilla row plus the war-end flag.
+ante_gateGoToGABarEvent,DialogOptionSelected,"$option == goToGA_barEvent
+!$global.ante_saw_ended score:1000",BarCMD showOptions,,,Blocks the academy bar conversation until the Second AI War ends.
+ante_hideGaRequestMeeting,PopulateOptions,"$id == station_galatia_academy
+!$player.metBaird
+!$global.ante_saw_ended",RemoveOption gaRequestMeeting,,,Hides the academy meeting option until the Second AI War ends.
+ante_gateGaRequestMeeting,DialogOptionSelected,"$option == gaRequestMeeting
+!$global.ante_saw_ended score:1000","$menuState = main 0
+FireAll PopulateOptions",,,Blocks the academy meeting start until the Second AI War ends.
