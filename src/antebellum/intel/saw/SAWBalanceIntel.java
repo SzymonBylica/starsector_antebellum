@@ -24,7 +24,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 
 	public static final int TRITACHYON_VICTORY = 0;
 	public static final int HEGEMONY_DESPERATE = 80;
+	public static final int TRITACHYON_CLOSE = 100;
+	public static final int TRITACHYON_ADVANTAGE = 200;
+	public static final int HEGEMONY_ADVANTAGE = 300;
 	public static final int TRITACHYON_DESPERATE = 320;
+	public static final int HEGEMONY_CLOSE = 400;
 	public static final int HEGEMONY_VICTORY = 500;
 	public static final int START = 200;
 	/** Previous bar, kept so a save from the 0-400 war can be stretched onto the new scale. */
@@ -40,7 +44,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static enum Stage {
 		TRITACHYON_VICTORY,
 		HEGEMONY_DESPERATE,
+		TRITACHYON_CLOSE,
+		TRITACHYON_ADVANTAGE,
+		HEGEMONY_ADVANTAGE,
 		TRITACHYON_DESPERATE,
+		HEGEMONY_CLOSE,
 		HEGEMONY_VICTORY,
 	}
 
@@ -68,7 +76,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 
 		addStage(Stage.TRITACHYON_VICTORY, TRITACHYON_VICTORY, StageIconSize.LARGE);
 		addStage(Stage.HEGEMONY_DESPERATE, HEGEMONY_DESPERATE, StageIconSize.MEDIUM);
+		addStage(Stage.TRITACHYON_CLOSE, TRITACHYON_CLOSE, StageIconSize.SMALL);
+		addStage(Stage.TRITACHYON_ADVANTAGE, TRITACHYON_ADVANTAGE, StageIconSize.SMALL);
+		addStage(Stage.HEGEMONY_ADVANTAGE, HEGEMONY_ADVANTAGE, StageIconSize.SMALL);
 		addStage(Stage.TRITACHYON_DESPERATE, TRITACHYON_DESPERATE, StageIconSize.MEDIUM);
+		addStage(Stage.HEGEMONY_CLOSE, HEGEMONY_CLOSE, StageIconSize.SMALL);
 		addStage(Stage.HEGEMONY_VICTORY, HEGEMONY_VICTORY, StageIconSize.LARGE);
 
 		getDataFor(Stage.TRITACHYON_VICTORY).showIconIfFirstStage = true;
@@ -101,17 +113,32 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	 * later numbers first. The 0-400 bar keeps the same score and only the Hegemony end moves to 500.
 	 */
 	public void adoptCurrentScale() {
-		if (getMaxProgress() == HEGEMONY_VICTORY) return;
+		if (getMaxProgress() == HEGEMONY_VICTORY && hasAdvantageMarkers()) return;
 		int saved = getProgress();
+		boolean sameScale = getMaxProgress() == HEGEMONY_VICTORY;
 		if (getMaxProgress() == ORIGINAL_HEGEMONY_VICTORY) {
 			saved = saved * 2;
-		} else if (getMaxProgress() != PREVIOUS_HEGEMONY_VICTORY) {
+		} else if (!sameScale && getMaxProgress() != PREVIOUS_HEGEMONY_VICTORY) {
 			return;
 		}
+		boolean wasHegemonyDesperate = hegemonyDesperate;
+		boolean wasTritachyonDesperate = tritachyonDesperate;
 		setup();
-		hegemonyDesperate = false;
-		tritachyonDesperate = false;
+		if (sameScale) {
+			hegemonyDesperate = wasHegemonyDesperate;
+			tritachyonDesperate = wasTritachyonDesperate;
+		} else {
+			hegemonyDesperate = false;
+			tritachyonDesperate = false;
+		}
 		setProgress(saved);
+	}
+
+	protected boolean hasAdvantageMarkers() {
+		return getDataFor(Stage.TRITACHYON_CLOSE) != null
+				&& getDataFor(Stage.TRITACHYON_ADVANTAGE) != null
+				&& getDataFor(Stage.HEGEMONY_ADVANTAGE) != null
+				&& getDataFor(Stage.HEGEMONY_CLOSE) != null;
 	}
 
 	@Override
@@ -211,6 +238,14 @@ public class SAWBalanceIntel extends BaseEventIntel {
 					tooltip.addTitle("Tri-Tachyon Desperation");
 					tooltip.addPara("With the war all but lost, Tri-Tachyon will gamble on a last-ditch offensive "
 							+ "against the Hegemony.", opad);
+				} else if (esd.id == Stage.TRITACHYON_CLOSE) {
+					tooltip.addTitle("Tri-Tachyon is close to victory");
+				} else if (esd.id == Stage.TRITACHYON_ADVANTAGE) {
+					tooltip.addTitle("Tri-Tachyon gains an advantage");
+				} else if (esd.id == Stage.HEGEMONY_ADVANTAGE) {
+					tooltip.addTitle("Hegemony gains an advantage");
+				} else if (esd.id == Stage.HEGEMONY_CLOSE) {
+					tooltip.addTitle("Hegemony is close to victory");
 				}
 				esd.addProgressReq(tooltip, opad);
 			}

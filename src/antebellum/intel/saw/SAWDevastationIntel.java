@@ -102,9 +102,11 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	 */
 	public void adoptInterestStages() {
 		EventStageData end = getDataFor(Stage.FINAL);
+		EventStageData donn = getDataFor(Stage.DONN);
 		if (getMaxProgress() == PROGRESS_MAX
 				&& getDataFor(Stage.EPIPHANY) != null
-				&& getDataFor(Stage.DONN) != null
+				&& donn != null
+				&& donn.progress == SAWDevastationThresholds.DONN_PIRATES
 				&& getDataFor(Stage.QARAS) != null
 				&& getDataFor(Stage.KANNI) != null
 				&& getDataFor(Stage.KANTA) != null
