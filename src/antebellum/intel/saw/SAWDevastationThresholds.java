@@ -16,7 +16,7 @@ public class SAWDevastationThresholds {
 	public static final int GARNIR_PIRATES = 100;
 
 	/** Donn goes to the pirates. Presentation only in this pass. */
-	public static final int DONN_PIRATES = 125;
+	public static final int DONN_PIRATES = 150;
 
 	/**
 	 * Hanan Pacha and Killa destroyed.
