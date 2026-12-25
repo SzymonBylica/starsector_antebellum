@@ -18,6 +18,7 @@ import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.intel.FactionHostilityIntel;
 import com.fs.starfarer.api.impl.campaign.intel.FactionHostilityManager;
+import com.fs.starfarer.api.util.IntervalUtil;
 import com.fs.starfarer.api.util.Misc;
 
 import antebellum.AnteIds;
@@ -29,6 +30,8 @@ import antebellum.AntebellumModPlugin;
  * (when it owns a market) stay out of new random wars and stay neutral with each other and with
  * both belligerents. Pre-war relations and hostility-manager exclusions are saved and restored
  * when the crisis ends, so vanilla random hostilities can start again.
+ * The wartime relations and hostility suppression are applied once when the war starts,
+ * and again about once a day as a sanity check.
  */
 public class SAWWarRelations {
 
@@ -41,6 +44,8 @@ public class SAWWarRelations {
 	public static final String MEM_EXCLUDE_BACKUP = "$ante_saw_hostilityExcludeBackup";
 	/** Faction-pair relations after the wartime lock, used if a leftover hostility intel ends. */
 	public static final String MEM_WARTIME_REL = "$ante_saw_wartimeRel";
+	/** Sanity-check interval while the war runs. Relations stay put, so this is not a per-frame lock. */
+	public static final float ENFORCE_INTERVAL_DAYS = 1f;
 
 	private SAWWarRelations() {
 	}
@@ -75,10 +80,7 @@ public class SAWWarRelations {
 		mem.set(MEM_MANAGED_PAIRS, pairKeys);
 
 		rememberExclusionBackup();
-		endUnwantedHostilityIntels();
-		applyWartimeRelations();
-		keepCharteryNotHostileToTriTachyon();
-		keepWarHostilities();
+		applyWartimePolicy();
 		if (Global.getSector().getFaction(Factions.HEGEMONY) != null
 				&& Global.getSector().getFaction(Factions.TRITACHYON) != null) {
 			mem.set(MEM_USING_HOSTILITY_INTEL, true);
@@ -86,7 +88,6 @@ public class SAWWarRelations {
 
 		applyWartimeRelations();
 		rememberWartimeRelations();
-		applyHostilitySuppression();
 
 		if (mem.get(MEM_ENFORCER) == null) {
 			SAWWarRelationsEnforcer enforcer = new SAWWarRelationsEnforcer();
@@ -151,17 +152,19 @@ public class SAWWarRelations {
 	}
 
 	/**
-	 * Keep the wartime hostility policy without rewriting every managed pair every day.
-	 * New random wars cannot start while the engaging factions stay excluded. A leftover
-	 * intel that is not the Hegemony and Tri-Tachyon war is closed immediately, then the
-	 * wartime relation for that pair is written back. Hostilities for that war are started
-	 * only when no intel for the pair is still listed, including one that is ending.
+	 * Reapply the wartime relation lock and hostility suppression. Used once at war start
+	 * and about once a day while the war runs. New random wars cannot start while the
+	 * engaging factions stay excluded. A leftover intel that is not the Hegemony and
+	 * Tri-Tachyon war is closed immediately, then the wartime relation for that pair is
+	 * written back. Hostilities for that war are started only when no intel for the pair
+	 * is still listed, including one that is ending.
 	 */
-	protected static void suppressHostilityEvents() {
+	protected static void applyWartimePolicy() {
 		applyHostilitySuppression();
 		endUnwantedHostilityIntels();
-		keepWarHostilities();
+		applyWartimeRelations();
 		keepCharteryNotHostileToTriTachyon();
+		keepWarHostilities();
 	}
 
 	protected static void applyHostilitySuppression() {
@@ -318,7 +321,7 @@ public class SAWWarRelations {
 			keepWarHostilities();
 			rememberWartimeRelations();
 		}
-		suppressHostilityEvents();
+		applyWartimePolicy();
 		if (mem.get(MEM_ENFORCER) == null) {
 			SAWWarRelationsEnforcer enforcer = new SAWWarRelationsEnforcer();
 			sector.addScript(enforcer);
@@ -511,6 +514,8 @@ public class SAWWarRelations {
 
 	public static class SAWWarRelationsEnforcer implements EveryFrameScript {
 
+		protected IntervalUtil interval = new IntervalUtil(ENFORCE_INTERVAL_DAYS, ENFORCE_INTERVAL_DAYS);
+
 		@Override
 		public boolean isDone() {
 			return !SecondAIWar.isActive();
@@ -526,7 +531,13 @@ public class SAWWarRelations {
 			if (!SecondAIWar.isActive()) {
 				return;
 			}
-			suppressHostilityEvents();
+			if (interval == null) {
+				interval = new IntervalUtil(ENFORCE_INTERVAL_DAYS, ENFORCE_INTERVAL_DAYS);
+			}
+			float days = Global.getSector().getClock().convertToDays(amount);
+			interval.advance(days);
+			if (!interval.intervalElapsed()) return;
+			applyWartimePolicy();
 		}
 	}
 }
