@@ -1171,16 +1171,36 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void capture(MarketAPI target) {
 		if (target == null) return;
-		String previous = factionDisplayName(target.getFactionId());
+		String previousId = target.getFactionId();
+		String previous = factionDisplayName(previousId);
 		SDResolution.changeFaction(target, captureFactionId, null, 0);
 		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(captureFactionId);
-		if (Factions.PIRATES.equals(captureFactionId)) target.setFreePort(true);
+		settlePirateCapture(target);
 		landDefenders(target.getPrimaryEntity());
 		succeeded = true;
 		outcome = factionDisplayName(captureFactionId) + " took " + target.getName() + " from " + previous + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
 		postMessage(outcome, false);
+		SAWWarScoreListener.scoreLocationLoss(target, previousId);
 		beginOccupy(target);
+	}
+
+	/**
+	 * Pirate Tibicena is not a free port and does not keep the commerce industry.
+	 * Both hurt stability enough that the captured world is likely to decivilize.
+	 */
+	protected void settlePirateCapture(MarketAPI target) {
+		if (target == null || !Factions.PIRATES.equals(captureFactionId)) return;
+		if ("tibicena".equals(target.getId())) {
+			target.setFreePort(false);
+			if (target.hasIndustry("commerce")) {
+				target.removeIndustry("commerce", MarketAPI.MarketInteractionMode.REMOTE, false);
+			}
+			target.reapplyIndustries();
+			AntebellumModPlugin.log.info("Antebellum: pirate Tibicena is no longer a free port and has no commerce industry.");
+			return;
+		}
+		target.setFreePort(true);
 	}
 
 	protected void beginOccupy(MarketAPI target) {

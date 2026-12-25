@@ -18,7 +18,6 @@ import antebellum.AnteIds;
 public class AnteNGCCMD extends BaseCommandPlugin {
 
 	public static final String OPT_ORIGINAL = "ante_ngcStartOriginal";
-	public static final String OPT_ASKONIA = "ante_ngcStartAskonia";
 	public static final String OPT_189 = "ante_ngcSkip";
 
 	/** Survives new-game creation in this process if the NGC memory flag does not. */
@@ -86,10 +85,8 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		if (dialog == null) return false;
 		OptionPanelAPI options = dialog.getOptionPanel();
 		options.setEnabled(OPT_ORIGINAL, false);
-		options.setEnabled(OPT_ASKONIA, false);
 		options.setTooltip(OPT_ORIGINAL, "Coming soon. This start date cannot be selected.");
-		options.setTooltip(OPT_ASKONIA, "Coming soon. This start date cannot be selected.");
-		options.setTooltip(OPT_189, "Skip the tutorial and start in June, cycle 198. The Second AI War does not start on its own.");
+		options.setTooltip(OPT_189, "Skip the tutorial and start in January, cycle 189. The Second AI War does not start on its own.");
 		return true;
 	}
 }

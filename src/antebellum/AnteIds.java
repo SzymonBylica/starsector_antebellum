@@ -9,12 +9,12 @@ public class AnteIds {
 	public static final int START_CYCLE = 178;
 
 	/**
-	 * Visible campaign date for the live start: June, cycle 198.
+	 * Visible campaign date for the live start: January, cycle 189.
 	 * CampaignClock.set passes the month straight to GregorianCalendar, whose months are 0-based,
-	 * so calendar month 5 is June.
+	 * so calendar month 0 is January.
 	 */
-	public static final int LIVE_START_CYCLE = 198;
-	public static final int LIVE_START_CALENDAR_MONTH = 5;
+	public static final int LIVE_START_CYCLE = 189;
+	public static final int LIVE_START_CALENDAR_MONTH = 0;
 	public static final int LIVE_START_DAY = 1;
 
 	public static final String SETTING_DEBUG_MENU = "antebellum_debugMenu";
