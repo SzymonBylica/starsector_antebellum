@@ -111,14 +111,45 @@ public class SAWBattleMission implements EveryFrameScript {
 	protected boolean eventClosed;
 	protected String outcome;
 	protected boolean done;
+	protected float holdDays;
+	protected long holdStarted;
 
 	public static String spawn(String args) {
+		return spawn(args, false);
+	}
+
+	/**
+	 * The Hanan Pacha destruction battle starts even when that world already has a battle.
+	 * The new battle stays open through the later bombardment animation.
+	 */
+	public static SAWBattleMission spawnDespiteExisting(String args, float holdDays) {
+		if (!SecondAIWar.isActive()) {
+			spawnFailure("unknown place", "The Second AI War event is not running. Use AnteWarStart first.");
+			return null;
+		}
+		ResolveResult resolved = resolve(args);
+		if (!resolved.ok) {
+			spawnFailure(resolved.placeName, resolved.error);
+			return null;
+		}
+		SAWBattleMission mission = new SAWBattleMission();
+		String error = mission.begin(resolved);
+		if (error != null) {
+			spawnFailure(resolved.placeName, error);
+			return null;
+		}
+		mission.holdFightingFor(holdDays);
+		Global.getSector().addScript(mission);
+		return mission;
+	}
+
+	protected static String spawn(String args, boolean allowBusy) {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("unknown place", "The Second AI War event is not running. Use AnteWarStart first.");
 		}
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.placeName, resolved.error);
-		if (isDestinationBusy(resolved.placeId)) {
+		if (!allowBusy && isDestinationBusy(resolved.placeId)) {
 			return spawnFailure(resolved.placeName, placeName(resolved.placeId) + " already has a battle.");
 		}
 
@@ -127,6 +158,16 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (error != null) return spawnFailure(resolved.placeName, error);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
+	}
+
+	public void holdFightingFor(float days) {
+		holdDays = days;
+		holdStarted = Global.getSector().getClock().getTimestamp();
+	}
+
+	protected boolean holdingFight() {
+		if (holdStarted == 0L || holdDays <= 0f) return false;
+		return Global.getSector().getClock().getElapsedDaysSince(holdStarted) < holdDays;
 	}
 
 	public static boolean isActive() {
@@ -817,7 +858,8 @@ public class SAWBattleMission implements EveryFrameScript {
 			}
 			break;
 		case WINNER_STAY:
-			if (Global.getSector().getClock().getElapsedDaysSince(force.stayTimestamp) >= WINNER_STAY_DAYS) {
+			if (!holdingFight()
+					&& Global.getSector().getClock().getElapsedDaysSince(force.stayTimestamp) >= WINNER_STAY_DAYS) {
 				giveRetreat(force);
 			} else {
 				CampaignFleetAPI hostile = findHostile(force);
@@ -895,6 +937,7 @@ public class SAWBattleMission implements EveryFrameScript {
 				&& forceDefeated(triTachyon);
 		boolean hegLost = hegemony != null && !hegemony.defeated && !leavingAfterMission(hegemony)
 				&& forceDefeated(hegemony);
+		if (holdingFight()) return;
 		if (!ttLost && !hegLost) return;
 
 		if (ttLost) markDefeated(triTachyon);
@@ -1147,6 +1190,7 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected void maybeFinish() {
+		if (holdingFight()) return;
 		if (forceStillOut(triTachyon) || forceStillOut(hegemony)) return;
 		done = true;
 		refreshActiveFlag();

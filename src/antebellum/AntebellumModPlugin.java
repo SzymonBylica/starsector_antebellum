@@ -8,6 +8,8 @@ import com.fs.starfarer.api.campaign.SectorAPI;
 
 import antebellum.intel.saw.SAWBalanceIntel;
 import antebellum.intel.saw.SAWDevastationIntel;
+import antebellum.intel.saw.SAWDevastationThresholds;
+import antebellum.intel.saw.SAWYmaWarEffects;
 import antebellum.intel.saw.SAWMapEffects;
 import antebellum.intel.saw.SAWBattleScheduler;
 import antebellum.intel.saw.SAWCapitalFleets;
@@ -63,6 +65,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 						+ "/" + devastation.getMaxProgress() + ", stages " + devastation.getStages().size());
 			}
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
+			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {
+				SAWYmaWarEffects.ensureHananSequence();
+			}
 			SAWWarRelations.ensureForActiveWar();
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();

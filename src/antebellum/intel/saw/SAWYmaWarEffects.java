@@ -13,7 +13,6 @@ import com.fs.starfarer.api.impl.campaign.ids.Planets;
 import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.intel.deciv.DecivTracker;
 import com.fs.starfarer.api.impl.campaign.procgen.StarSystemGenerator;
-import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
 import com.fs.starfarer.api.util.Misc;
 
 import antebellum.AntebellumModPlugin;
@@ -32,16 +31,40 @@ public class SAWYmaWarEffects {
 	public static final String DESC_KILLA_RUINED = "planet_killa_vanilla_ruined";
 
 	public static void applyPlaytestHananPachaPlanetKiller() {
-		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(MEM_HANAN_PK_DONE)) return;
+		ensureHananSequence();
+	}
 
+	/**
+	 * Starts the Hanan Pacha sequence once. A save that already shows the ruined world is left alone.
+	 * A save that crossed 200 before the sequence finished gets the script back.
+	 */
+	public static void ensureHananSequence() {
+		if (sequenceRunning()) return;
 		SectorEntityToken hananToken = Global.getSector().getEntityById(ENTITY_HANAN);
 		if (!(hananToken instanceof PlanetAPI)) {
 			AntebellumModPlugin.log.warn("Antebellum: " + ENTITY_HANAN + " not found for planet-killer event");
 			return;
 		}
+		PlanetAPI hanan = (PlanetAPI) hananToken;
+		if (alreadyRuined(hanan)) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_HANAN_PK_DONE, true);
+			return;
+		}
+		Global.getSector().addScript(new SAWHananPachaOutcomeScript(hanan));
+	}
 
-		Global.getSector().getMemoryWithoutUpdate().set(MEM_HANAN_PK_DONE, true);
-		Global.getSector().addScript(new SAWHananPachaOutcomeScript((PlanetAPI) hananToken));
+	public static boolean alreadyRuined(PlanetAPI hanan) {
+		if (hanan == null) return false;
+		if (DESC_HANAN_RUINED.equals(hanan.getCustomDescriptionId())) return true;
+		MarketAPI market = hanan.getMarket();
+		return market != null && market.isPlanetConditionMarketOnly() && market.hasCondition(Conditions.IRRADIATED);
+	}
+
+	protected static boolean sequenceRunning() {
+		for (com.fs.starfarer.api.EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWHananPachaOutcomeScript && !script.isDone()) return true;
+		}
+		return false;
 	}
 
 	public static void applyVanillaKillaState() {
@@ -113,17 +136,6 @@ public class SAWYmaWarEffects {
 				market.removeSpecificCondition(mc.getIdForPluginModifications());
 			}
 		}
-	}
-
-	/** Same hit-glow bursts as {@link MarketCMD#addBombardVisual}; runs even off-screen for timing. */
-	public static MarketCMD.BombardmentAnimation startSaturationBombardmentVisual(SectorEntityToken target) {
-		int num = (int) (target.getRadius() * target.getRadius() / 300f);
-		num *= 2;
-		if (num > 150) num = 150;
-		if (num < 10) num = 10;
-		MarketCMD.BombardmentAnimation anim = new MarketCMD.BombardmentAnimation(num, target);
-		target.addScript(anim);
-		return anim;
 	}
 
 	public static void removeHananColonyIfPresent() {

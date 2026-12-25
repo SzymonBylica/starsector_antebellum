@@ -4,21 +4,29 @@ import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignUIAPI;
 import com.fs.starfarer.api.campaign.PlanetAPI;
-import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
 import com.fs.starfarer.api.util.Misc;
 
+import antebellum.AntebellumModPlugin;
+
 /**
- * Playtest sequence: decivilize Killa, saturation-bombardment visuals on Hanan Pacha
- * (vanilla {@link MarketCMD.BombardmentAnimation}), then vanilla ruined Hanan state and outcome dialog.
+ * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
+ * Two weeks later the destruction bombardment runs for 10 days, using the same glow as an invasion.
+ * Five days into that animation, Hanan Pacha and Killa switch to the vanilla ruined state.
+ * The battle stays open and keeps fighting through the animation.
  */
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
+	public static final String MEM_START = "$ante_saw_hananSequenceStart";
+	public static final float BATTLE_WAIT_DAYS = 14f;
+	public static final float BOMBARD_DAYS = 10f;
+	public static final float SWITCH_AFTER_BOMBARD_DAYS = 5f;
+
 	protected PlanetAPI hanan;
-	protected MarketCMD.BombardmentAnimation bombardment;
 	protected boolean started;
-	protected boolean hananRestored;
-	protected boolean skipBombardment;
+	protected boolean battleSpawned;
+	protected boolean switched;
 	protected float dialogDelayDays = 1f;
 	protected Boolean dialogDone;
 
@@ -39,50 +47,95 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	@Override
 	public void advance(float amount) {
 		if (isDone()) return;
+		if (hanan == null) {
+			dialogDone = true;
+			return;
+		}
 
 		if (!started) {
 			started = true;
-			SAWYmaWarEffects.applyVanillaKillaState();
-			MarketAPI colony = Global.getSector().getEconomy().getMarket(SAWYmaWarEffects.ENTITY_HANAN);
-			if (colony == null) {
-				colony = hanan.getMarket();
+			if (!Global.getSector().getMemoryWithoutUpdate().contains(MEM_START)) {
+				Global.getSector().getMemoryWithoutUpdate().set(MEM_START,
+						Long.valueOf(Global.getSector().getClock().getTimestamp()));
 			}
-			if (colony != null && !colony.isPlanetConditionMarketOnly()) {
-				bombardment = SAWYmaWarEffects.startSaturationBombardmentVisual(hanan);
-			} else {
-				skipBombardment = true;
-				SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
-				hananRestored = true;
-			}
+			spawnBattle();
+			AntebellumModPlugin.log.info("Antebellum: Hanan Pacha battle started. Destruction begins in "
+					+ (int) BATTLE_WAIT_DAYS + " days.");
 			return;
 		}
 
-		if (!skipBombardment && bombardment != null && !bombardment.isDone()) {
-			return;
+		if (!battleSpawned) spawnBattle();
+
+		float sinceStart = daysSinceStart();
+		if (sinceStart < BATTLE_WAIT_DAYS) return;
+
+		float bombardDays = sinceStart - BATTLE_WAIT_DAYS;
+		if (bombardDays < BOMBARD_DAYS) {
+			keepBombardmentVisual();
 		}
 
-		if (!hananRestored) {
+		if (!switched && bombardDays >= SWITCH_AFTER_BOMBARD_DAYS) {
 			SAWYmaWarEffects.removeHananColonyIfPresent();
 			SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
-			hananRestored = true;
+			SAWYmaWarEffects.applyVanillaKillaState();
+			switched = true;
+			AntebellumModPlugin.log.info("Antebellum: Hanan Pacha and Killa switched to the ruined state.");
+		}
+
+		if (bombardDays < BOMBARD_DAYS) return;
+
+		if (!switched) {
+			SAWYmaWarEffects.removeHananColonyIfPresent();
+			SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
+			SAWYmaWarEffects.applyVanillaKillaState();
+			switched = true;
 		}
 
 		float days = Global.getSector().getClock().convertToDays(amount);
 		dialogDelayDays -= days;
-		if (dialogDelayDays > 0f) {
-			return;
-		}
+		if (dialogDelayDays > 0f) return;
 
 		CampaignUIAPI ui = Global.getSector().getCampaignUI();
-		if (ui.isShowingDialog()) {
-			return;
-		}
+		if (ui.isShowingDialog()) return;
 
 		boolean shown = Misc.showRuleDialog(Global.getSector().getPlayerFleet(), "ante_sawHananPKOutcome");
 		if (shown) {
+			Global.getSector().getMemoryWithoutUpdate().set(SAWYmaWarEffects.MEM_HANAN_PK_DONE, true);
 			dialogDone = true;
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();
 		}
+	}
+
+	protected void spawnBattle() {
+		if (battleSpawned) return;
+		battleSpawned = true;
+		float hold = BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart();
+		if (hold < BOMBARD_DAYS) hold = BOMBARD_DAYS;
+		SAWBattleMission mission = SAWBattleMission.spawnDespiteExisting(
+				SAWBattleMission.PLACE_HANAN_PACHA, hold);
+		if (mission == null) {
+			AntebellumModPlugin.log.warn("Antebellum: Hanan Pacha destruction battle did not spawn.");
+		}
+	}
+
+	protected float daysSinceStart() {
+		Object raw = Global.getSector().getMemoryWithoutUpdate().get(MEM_START);
+		if (!(raw instanceof Long)) return 0f;
+		return Global.getSector().getClock().getElapsedDaysSince(((Long) raw).longValue());
+	}
+
+	/** Same glow the invasion plays, restarted so it lasts the full bombardment window. */
+	protected void keepBombardmentVisual() {
+		if (bombardmentVisualRunning(hanan)) return;
+		MarketCMD.addBombardVisual(hanan);
+	}
+
+	protected boolean bombardmentVisualRunning(SectorEntityToken planet) {
+		if (planet == null || planet.getScripts() == null) return false;
+		for (EveryFrameScript script : planet.getScripts()) {
+			if (script instanceof MarketCMD.BombardmentAnimation && !script.isDone()) return true;
+		}
+		return false;
 	}
 }
