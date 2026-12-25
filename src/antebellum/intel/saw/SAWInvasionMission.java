@@ -9,6 +9,7 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
 import com.fs.starfarer.api.campaign.ai.ModularFleetAIAPI;
@@ -40,7 +41,8 @@ import antebellum.AntebellumModPlugin;
  * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The other
  * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, and the Hegemony pacification of Eochu Bres.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
- * and sends the attackers home.
+ * and sends the attackers home. A nuke strike uses the same station fight and tactical bombardment,
+ * then destroys the planet with the vanilla Sindria explosion instead of invading.
  */
 public class SAWInvasionMission implements EveryFrameScript {
 
@@ -60,8 +62,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String EOCHU_SOURCE = "chicomoztoc";
 	public static final String EOCHU_TARGET = "eochu_bres";
 
+	public static final String AZTLAN_FACTION = Factions.TRITACHYON;
+	public static final String AZTLAN_SOURCE = "culann";
+	public static final String AZTLAN_TARGET = "chicomoztoc";
+
 	/** Hegemony gains this on a successful Eochu Bres pacification. */
 	public static final int EOCHU_SUCCESS_POINTS = 100;
+	/** Tri-Tachyon gains this extra on a successful Chicomoztoc strike, on top of the location loss. */
+	public static final int AZTLAN_SUCCESS_POINTS = 100;
 	/** Tri-Tachyon gains this extra on a successful Ragnar Complex invasion, on top of the location loss. */
 	public static final int RAGNAR_SUCCESS_POINTS = 50;
 	/** A failed special mission costs the attacking side this many war points. */
@@ -102,6 +110,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		STATION,
 		BOMBARD,
 		INVADE,
+		NUKE,
 		OCCUPY,
 		RETURN,
 		DONE,
@@ -171,6 +180,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 		 * Leave this false for a capture invasion.
 		 */
 		public boolean pacify;
+		/**
+		 * After a successful tactical bombardment, destroy the planet with the vanilla Sindria
+		 * explosion instead of invading. Leave this false for a capture or a pacification.
+		 */
+		public boolean nuke;
 		/** Extra war points for the attacking side when this special mission succeeds. */
 		public int successPoints;
 		/** War points lost by the attacking side when this special mission fails. */
@@ -187,6 +201,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected float invadeDays = INVADE_DAYS;
 	protected int transports = INVASION_TRANSPORTS;
 	protected boolean pacify;
+	protected boolean nuke;
+	protected boolean nukeStarted;
 	protected int successPoints;
 	protected int failPoints;
 	protected boolean specialScoreApplied;
@@ -297,6 +313,42 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	/**
+	 * Tri-Tachyon strike on the Hegemony capital. Meant for a later high-devastation,
+	 * Tri-Tachyon-winning trigger, which is not wired yet.
+	 * Slightly larger than the Eochu Bres force: two large fleets of 220, two medium fleets of 160,
+	 * and two pickets of 110. Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide.
+	 * After a successful tactical bombardment the force destroys Chicomoztoc instead of invading.
+	 */
+	public static String spawnAztlan() {
+		Order order = new Order();
+		order.invaderFactionId = AZTLAN_FACTION;
+		order.captureFactionId = AZTLAN_FACTION;
+		order.sourceKey = AZTLAN_SOURCE;
+		order.targetKey = AZTLAN_TARGET;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.nuke = true;
+		order.successPoints = AZTLAN_SUCCESS_POINTS;
+		order.failPoints = SPECIAL_FAIL_POINTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(220f),
+				FleetSpec.large(220f),
+				FleetSpec.medium(160f),
+				FleetSpec.medium(160f),
+				FleetSpec.picket(110f),
+				FleetSpec.picket(110f),
+		};
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("chicomoztoc", FleetSpec.large(180f)),
+				new DefenderSpec("coatl", FleetSpec.medium(140f)),
+				new DefenderSpec("jangala", FleetSpec.medium(120f)),
+				new DefenderSpec("eventide", FleetSpec.picket(80f)),
+		};
+		return spawn(order);
+	}
+
+	/**
 	 * Starts one invasion. There is no cooldown. A target that already has an invasion is refused.
 	 */
 	public static String spawn(Order order) {
@@ -345,7 +397,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return spawnFailure(target.getId(), factionId,
 					source.getName() + " is not owned by " + factionDisplayName(factionId) + ".");
 		}
-		if (order.pacify) {
+		if (order.nuke) {
+			if (factionId.equals(target.getFactionId())) {
+				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".");
+			}
+			if (target.isPlanetConditionMarketOnly() || SAWAztlanNukeEffects.alreadyDestroyed()) {
+				return spawnFailure(target.getId(), factionId, target.getName() + " is already destroyed.");
+			}
+		} else if (order.pacify) {
 			if (factionId.equals(target.getFactionId())) {
 				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".");
 			}
@@ -399,6 +458,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "the same force sizes as the Ragnar invasion. Tri-Tachyon defenders muster at Eochu Bres and Culann and move to Eochu Bres. "
 				+ "The force fights the station if one is present, bombards, then pacifies for "
 				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
+				+ "aztlan: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
+				+ "two large fleets of 220, two medium fleets of 160, and two pickets of 110. "
+				+ "Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide and move to Chicomoztoc. "
+				+ "The force fights the station if one is present, bombards, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
 				+ "There is no spawn cooldown.";
 	}
 
@@ -412,6 +475,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		invadeDays = order.invadeDays;
 		transports = Math.max(0, order.transports);
 		pacify = order.pacify;
+		nuke = order.nuke;
+		nukeStarted = false;
 		successPoints = Math.max(0, order.successPoints);
 		failPoints = Math.max(0, order.failPoints);
 		specialScoreApplied = false;
@@ -472,8 +537,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 		MarketAPI target = market(targetId);
 		String sourceName = source != null ? source.getName() : sourceId;
 		String targetName = target != null ? target.getName() : targetId;
-		String kind = pacify ? " pacification: " : " invasion: ";
-		String hold = pacify
+		String kind = nuke ? " strike: " : pacify ? " pacification: " : " invasion: ";
+		String hold = nuke
+				? "then destroy the planet with the vanilla Sindria explosion. The force returns home."
+				: pacify
 				? "then pacify for " + (int) invadeDays + " days. An uninterrupted pacification leaves "
 						+ targetName + " with its current owner, and the force returns home."
 				: "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
@@ -482,7 +549,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ ". Invasion force " + attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
 				+ (int) attackerSpawnFP + " FP after transports ("
 				+ (int) attackerCombatFP + " combat FP + " + transports + " Valkyries). "
-				+ describeForce() + (pacify ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
+				+ describeForce() + (pacify || nuke ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
 				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then station fight if a station is present, then bombard, "
 				+ hold;
@@ -776,7 +843,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (destination == null || target == null) return;
 		ignoreInterdictionRetreat();
 		orderLead(FleetAssignment.GO_TO_LOCATION, destination, 1000f,
-				"traveling to " + (pacify ? "pacify " : "invade ") + target.getName());
+				"traveling to " + travelVerb() + " " + target.getName());
 		orderEscorts();
 	}
 
@@ -960,8 +1027,13 @@ public class SAWInvasionMission implements EveryFrameScript {
 		ignoreInterdictionRetreat();
 		tickDefenders(days);
 
-		MarketAPI source = market(sourceId);
-		MarketAPI target = market(targetId);
+		MarketAPI source = findMarket(sourceId);
+		MarketAPI target = findMarket(targetId);
+		if (nukeStarted) {
+			tickNuke(source, target);
+			maybeFinish();
+			return;
+		}
 		if (source == null || target == null || source.getPrimaryEntity() == null || target.getPrimaryEntity() == null) {
 			fail("Target or source market disappeared.");
 			finishFleets(source);
@@ -1053,6 +1125,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 				attemptBombard(target, source);
 			}
 			break;
+		case NUKE:
+			tickNuke(source, target);
+			break;
 		case INVADE:
 			if (!forceHoldingPlanet(target)) {
 				fail("The " + (pacify ? "pacification" : "invasion") + " of " + target.getName() + " was interrupted.");
@@ -1129,7 +1204,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (lead.getContainingLocation() != destination.getContainingLocation()) return;
 		if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, destination)) {
 			orderLead(FleetAssignment.ORBIT_PASSIVE, destination, 2f,
-					"waiting for the " + (pacify ? "pacification" : "invasion") + " force at " + target.getName());
+					"waiting for the " + forceNoun() + " force at " + target.getName());
 		}
 		clearPlanetOrbit(lead);
 	}
@@ -1196,7 +1271,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 * comes back anyway, it is disrupted again.
 	 */
 	protected void holdDestroyedStation(MarketAPI target) {
-		if (phase != Phase.STATION && phase != Phase.BOMBARD && phase != Phase.INVADE && phase != Phase.OCCUPY) {
+		if (phase != Phase.STATION && phase != Phase.BOMBARD && phase != Phase.INVADE
+				&& phase != Phase.NUKE && phase != Phase.OCCUPY) {
 			return;
 		}
 		if (stationCanFight(target)) return;
@@ -1272,7 +1348,73 @@ public class SAWInvasionMission implements EveryFrameScript {
 		String bombard = "Invasion force bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
 		AntebellumModPlugin.log.info("Antebellum: invasion " + bombard);
 		postMessage(bombard, false);
-		beginInvade(target);
+		if (nuke) beginNuke(target, source);
+		else beginInvade(target);
+	}
+
+	protected void beginNuke(MarketAPI target, MarketAPI source) {
+		if (target == null || !(target.getPrimaryEntity() instanceof PlanetAPI)) {
+			fail("The strike on " + targetPlanetName() + " could not destroy the planet.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source);
+			return;
+		}
+		PlanetAPI planet = (PlanetAPI) target.getPrimaryEntity();
+		if (planet.getMarket() == null || target.isPlanetConditionMarketOnly()) {
+			fail("The strike on " + target.getName() + " found no colony to destroy.");
+			phase = Phase.RETURN;
+			giveReturnAssignments(source);
+			return;
+		}
+		String previousId = target.getFactionId();
+		SAWWarScoreListener.scoreLocationLoss(target, previousId);
+		String error = SAWAztlanNukeEffects.startNuke(planet);
+		if (error != null) {
+			fail(error);
+			phase = Phase.RETURN;
+			giveReturnAssignments(source);
+			return;
+		}
+		nukeStarted = true;
+		succeeded = true;
+		failed = false;
+		phase = Phase.NUKE;
+		outcome = attackerFactionName() + " destroyed " + target.getName() + ".";
+		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
+		postMessage(outcome, false);
+		if (successPoints > 0) {
+			postMessage(attackerFactionName() + " gains " + successPoints
+					+ " extra war points for destroying " + target.getName() + ".", false);
+		}
+		awardSpecialSuccess(target);
+		giveHold(target, 2f, "striking");
+	}
+
+	protected void tickNuke(MarketAPI source, MarketAPI target) {
+		PlanetAPI planet = null;
+		if (target != null && target.getPrimaryEntity() instanceof PlanetAPI) {
+			planet = (PlanetAPI) target.getPrimaryEntity();
+		} else {
+			SectorEntityToken token = Global.getSector().getEntityById(targetId);
+			if (token instanceof PlanetAPI) planet = (PlanetAPI) token;
+		}
+		if (planet != null) SAWAztlanNukeEffects.replaceSindriaDescription(planet);
+		if (SAWAztlanNukeEffects.explosionRunning()) {
+			if (target != null && forceAlive() && !forceInBattle()) {
+				if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+					giveHold(target, 2f, "striking");
+				} else {
+					orderEscorts();
+					clearForcePlanetOrbit();
+				}
+			}
+			return;
+		}
+		SAWAztlanNukeEffects.applyAftermath();
+		if (planet != null) landDefenders(planet);
+		phase = Phase.RETURN;
+		if (forceAlive()) giveReturnAssignments(source);
+		else completeReturn();
 	}
 
 	protected void beginInvade(MarketAPI target) {
@@ -1288,6 +1430,18 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected String holdAction() {
 		return pacify ? "pacifying" : "invading";
+	}
+
+	protected String travelVerb() {
+		if (nuke) return "strike";
+		if (pacify) return "pacify";
+		return "invade";
+	}
+
+	protected String forceNoun() {
+		if (nuke) return "strike";
+		if (pacify) return "pacification";
+		return "invasion";
 	}
 
 	/**
@@ -1351,7 +1505,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (specialScoreApplied || successPoints <= 0 || target == null) return;
 		specialScoreApplied = true;
 		String place = target.getName() != null ? target.getName() : target.getId();
-		String verb = pacify ? "pacified" : "took";
+		String verb = nuke ? "destroyed" : pacify ? "pacified" : "took";
 		SAWWarScoreListener.scoreSpecialMission(attackerFactionId, successPoints, place,
 				attackerFactionName() + " " + verb + " " + place + ".",
 				attackerFactionName() + " gained " + successPoints + " war points for the special mission at " + place + ".");
@@ -1480,8 +1634,15 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
-		outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
-		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		if (nukeStarted) {
+			outcome = attackerFactionName() + " destroyed " + targetPlanetName() + ".";
+			AntebellumModPlugin.log.info("Antebellum: war ended after the strike on " + targetPlanetName()
+					+ "; the destroyed capital is left as it is.");
+			SAWAztlanNukeAftermathScript.ensure();
+		} else {
+			outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
+			AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		}
 		despawnAttackers();
 		despawnDefenders();
 		done = true;
