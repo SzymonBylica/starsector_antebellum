@@ -17,6 +17,10 @@ public class SAWPlanetExplosionScript extends PlanetExplosionScript {
 		this.descIdAfter = descIdAfter;
 	}
 
+	public PlanetAPI getPlanet() {
+		return planet;
+	}
+
 	@Override
 	protected Object readResolve() {
 		super.readResolve();

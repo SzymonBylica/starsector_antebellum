@@ -43,7 +43,8 @@ import antebellum.AntebellumModPlugin;
  *
  * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
  * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The other
- * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, and the Hegemony pacification of Eochu Bres.
+ * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, the Hegemony pacification of Eochu Bres,
+ * the Tri-Tachyon Aztlan strike, and the Hegemony Culann strike.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
  * and sends the attackers home. A nuke strike uses the same station fight and tactical bombardment,
  * then destroys the planet with the vanilla Sindria explosion instead of invading.
@@ -70,17 +71,23 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String AZTLAN_SOURCE = "culann";
 	public static final String AZTLAN_TARGET = "chicomoztoc";
 
+	public static final String CULANN_FACTION = Factions.HEGEMONY;
+	public static final String CULANN_SOURCE = "chicomoztoc";
+	public static final String CULANN_TARGET = "culann";
+
 	/** Hegemony gains this on a successful Eochu Bres pacification. */
 	public static final int EOCHU_SUCCESS_POINTS = 100;
 	/** Tri-Tachyon gains this extra on a successful Chicomoztoc strike, on top of the location loss. */
 	public static final int AZTLAN_SUCCESS_POINTS = 100;
+	/** Hegemony gains this extra on a successful Culann strike, on top of the location loss. */
+	public static final int CULANN_SUCCESS_POINTS = 100;
 	/** Tri-Tachyon gains this extra on a successful Ragnar Complex invasion, on top of the location loss. */
 	public static final int RAGNAR_SUCCESS_POINTS = 50;
 	/** A failed special mission costs the attacking side this many war points. */
 	public static final int SPECIAL_FAIL_POINTS = 50;
 
-	/** Same total as the earlier single invasion fleet. Split across three fleets. */
-	public static final float INVASION_COMBAT_FP = 450f;
+	/** Earlier pirate total was 450. The force is now five fleets. */
+	public static final float INVASION_COMBAT_FP = 800f;
 	public static final int INVASION_TRANSPORTS = 6;
 	public static final int RAGNAR_TRANSPORTS = 12;
 	public static final String TRANSPORT_VARIANT = SAWDisruptPlanetMission.TRANSPORT_VARIANT;
@@ -263,6 +270,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.transports = INVASION_TRANSPORTS;
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
 		};
@@ -271,7 +280,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	/**
 	 * Close-to-victory Tri-Tachyon invasion of Ragnar Complex from Culann.
-	 * Two large fleets of 200, two medium fleets of 150, and two pickets of 100.
+	 * Three large fleets of 200, three medium fleets of 150, and two pickets of 100.
 	 * Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc, and their
 	 * combined strength is below the invading force.
 	 */
@@ -287,6 +296,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
 				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
@@ -305,7 +316,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	/**
 	 * Pre-desperation Hegemony pacification of Eochu Bres from Chicomoztoc.
-	 * Same force as the Ragnar invasion: two large fleets of 200, two medium fleets of 150,
+	 * Same force as the Ragnar invasion: three large fleets of 200, three medium fleets of 150,
 	 * and two pickets of 100. Tri-Tachyon defenders muster at Eochu Bres and Culann.
 	 * Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home.
 	 */
@@ -324,6 +335,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(200f),
 				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.medium(150f),
 				FleetSpec.picket(100f),
@@ -339,7 +352,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Tri-Tachyon strike on the Hegemony capital. Meant for a later high-devastation,
 	 * Tri-Tachyon-winning trigger, which is not wired yet.
-	 * Slightly larger than the Eochu Bres force: two large fleets of 220, two medium fleets of 160,
+	 * Slightly larger than the Eochu Bres force: three large fleets of 220, three medium fleets of 160,
 	 * and two pickets of 110. Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide.
 	 * After a successful tactical bombardment the force destroys Chicomoztoc instead of invading.
 	 */
@@ -358,6 +371,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		order.fleets = new FleetSpec[] {
 				FleetSpec.large(220f),
 				FleetSpec.large(220f),
+				FleetSpec.large(220f),
+				FleetSpec.medium(160f),
 				FleetSpec.medium(160f),
 				FleetSpec.medium(160f),
 				FleetSpec.picket(110f),
@@ -368,6 +383,45 @@ public class SAWInvasionMission implements EveryFrameScript {
 				new DefenderSpec("coatl", FleetSpec.medium(140f)),
 				new DefenderSpec("jangala", FleetSpec.medium(120f)),
 				new DefenderSpec("eventide", FleetSpec.picket(80f)),
+		};
+		return spawn(order);
+	}
+
+	/**
+	 * Hegemony strike on the Tri-Tachyon military world. Debug only.
+	 * Same sequence and force as the enlarged Aztlan strike: three large fleets of 220,
+	 * three medium fleets of 160, and two pickets of 110, mustering at Chicomoztoc.
+	 * Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi.
+	 * After a successful tactical bombardment the force destroys Culann instead of invading.
+	 * Not scheduled from devastation or balance.
+	 */
+	public static String spawnCulann() {
+		Order order = new Order();
+		order.invaderFactionId = CULANN_FACTION;
+		order.captureFactionId = CULANN_FACTION;
+		order.sourceKey = CULANN_SOURCE;
+		order.targetKey = CULANN_TARGET;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.nuke = true;
+		order.successPoints = CULANN_SUCCESS_POINTS;
+		order.failPoints = SPECIAL_FAIL_POINTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(220f),
+				FleetSpec.large(220f),
+				FleetSpec.large(220f),
+				FleetSpec.medium(160f),
+				FleetSpec.medium(160f),
+				FleetSpec.medium(160f),
+				FleetSpec.picket(110f),
+				FleetSpec.picket(110f),
+		};
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("culann", FleetSpec.large(180f)),
+				new DefenderSpec("eochu_bres", FleetSpec.medium(140f)),
+				new DefenderSpec("tibicena", FleetSpec.medium(120f)),
+				new DefenderSpec("skathi", FleetSpec.picket(80f)),
 		};
 		return spawn(order);
 	}
@@ -425,7 +479,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			if (factionId.equals(target.getFactionId())) {
 				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".");
 			}
-			if (target.isPlanetConditionMarketOnly() || SAWAztlanNukeEffects.alreadyDestroyed()) {
+			if (target.isPlanetConditionMarketOnly() || SAWAztlanNukeEffects.alreadyDestroyed(target.getId())) {
 				return spawnFailure(target.getId(), factionId, target.getName() + " is already destroyed.");
 			}
 		} else if (order.pacify) {
@@ -469,10 +523,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Debug invasions. pirates: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
-				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
+		return "Debug invasions. pirates: five pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
+				+ "two large fleets of 200, two medium fleets of 150, and a picket of 100 combat fleet points. "
 				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
-				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
+				+ "three large fleets of 200, three medium fleets of 150, and two pickets of 100. "
 				+ "Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc and move to Ragnar Complex. "
 				+ "The force fights the station if one is present, bombards, then invades for "
 				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
@@ -483,9 +537,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "The force fights the station if one is present, bombards, then pacifies for "
 				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
 				+ "aztlan: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
-				+ "two large fleets of 220, two medium fleets of 160, and two pickets of 110. "
+				+ "three large fleets of 220, three medium fleets of 160, and two pickets of 110. "
 				+ "Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide and move to Chicomoztoc. "
 				+ "The force fights the station if one is present, bombards, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
+				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
+				+ "the same force sizes as the Aztlan strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
+				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
 				+ "Every invasion gathers in hyperspace near the target before entering the system. "
 				+ "There is no spawn cooldown.";
 	}
@@ -1083,11 +1140,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 * an in-system fringe jump.
 	 */
 	protected SectorEntityToken pickGatherPoint(MarketAPI target) {
-		StarSystemAPI system = targetSystem(target);
-		SectorEntityToken hyper = closestHyperJump(system, target);
-		if (hyper != null) return hyper;
-		if (system != null && system.getHyperspaceAnchor() != null) return system.getHyperspaceAnchor();
-		return closestInSystemJump(system, target);
+		return SAWHyperspaceGather.pick(target);
 	}
 
 	protected StarSystemAPI targetSystem(MarketAPI target) {
@@ -1724,7 +1777,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 		String previousId = target.getFactionId();
 		SAWWarScoreListener.scoreLocationLoss(target, previousId);
-		String error = SAWAztlanNukeEffects.startNuke(planet);
+		String error = SAWAztlanNukeEffects.startNuke(planet, target.getId());
 		if (error != null) {
 			fail(error);
 			phase = Phase.RETURN;
@@ -1755,7 +1808,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			if (token instanceof PlanetAPI) planet = (PlanetAPI) token;
 		}
 		if (planet != null) SAWAztlanNukeEffects.replaceSindriaDescription(planet);
-		if (SAWAztlanNukeEffects.explosionRunning()) {
+		if (SAWAztlanNukeEffects.explosionRunning(planet)) {
 			if (target != null && forceAlive() && !forceInBattle()) {
 				if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 					giveHold(target, 2f, "striking");
@@ -1766,7 +1819,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			}
 			return;
 		}
-		SAWAztlanNukeEffects.applyAftermath();
+		SAWAztlanNukeEffects.applyAftermath(targetId);
 		if (planet != null) landDefenders(planet);
 		phase = Phase.RETURN;
 		if (forceAlive()) giveReturnAssignments(source);
@@ -1994,7 +2047,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			outcome = attackerFactionName() + " destroyed " + targetPlanetName() + ".";
 			AntebellumModPlugin.log.info("Antebellum: war ended after the strike on " + targetPlanetName()
 					+ "; the destroyed capital is left as it is.");
-			SAWAztlanNukeAftermathScript.ensure();
+			SAWAztlanNukeAftermathScript.ensure(targetId);
 		} else {
 			outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
 			AntebellumModPlugin.log.info("Antebellum: " + outcome);

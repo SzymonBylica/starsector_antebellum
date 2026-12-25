@@ -70,6 +70,8 @@ public class SAWBattleMission implements EveryFrameScript {
 	public static final float LEASH_DAYS = 7f;
 	public static final float WINNER_STAY_DAYS = 30f;
 	public static final float HOLD_MARGIN = SAWDisruptPlanetMission.RAID_HOLD_MARGIN;
+	public static final float GATHER_WAIT_DAYS = SAWHyperspaceGather.WAIT_DAYS;
+	public static final float GATHER_TIME_LIMIT_DAYS = SAWHyperspaceGather.TIME_LIMIT_DAYS;
 	public static final float ESCORT_RANGE = 500f;
 	public static final float HUNT_RANGE = 2500f;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
@@ -81,6 +83,8 @@ public class SAWBattleMission implements EveryFrameScript {
 	protected enum Phase {
 		PREP,
 		TRAVEL,
+		GATHER,
+		APPROACH,
 		LEASH,
 		HUNT,
 		WINNER_STAY,
@@ -101,6 +105,14 @@ public class SAWBattleMission implements EveryFrameScript {
 		boolean defeated;
 		boolean fightLogged;
 		boolean retreated;
+		/** True when this force spawned with more than one fleet and gathers before entering. */
+		boolean gatherTrip;
+		boolean gatherTimedOut;
+		SectorEntityToken gatherPoint;
+		long gatherStartTimestamp;
+		long gatherReadyTimestamp;
+		List<CampaignFleetAPI> gatherCommitted = new ArrayList<CampaignFleetAPI>();
+		List<CampaignFleetAPI> joinedPlace = new ArrayList<CampaignFleetAPI>();
 	}
 
 	protected String placeId;
@@ -525,7 +537,8 @@ public class SAWBattleMission implements EveryFrameScript {
 				+ factionName(Factions.HEGEMONY) + " from " + sourceName(hegemony.sourceId)
 				+ " (" + describeForce(hegemony) + "). "
 				+ "Escorts follow the lead fleet. Prep " + (int) PREP_DAYS
-				+ " days, then travel, then a " + (int) LEASH_DAYS + "-day leash.";
+				+ " days. A force of several fleets gathers in hyperspace near the destination for up to "
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then travels, then a " + (int) LEASH_DAYS + "-day leash.";
 	}
 
 	protected String describeForce(Force force) {
@@ -551,6 +564,258 @@ public class SAWBattleMission implements EveryFrameScript {
 		orderLead(lead, FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to " + placeName(placeId));
 		ignoreInterdictionRetreat(force);
 		orderEscorts(force);
+	}
+
+	protected int livingFleetCount(Force force) {
+		if (force == null) return 0;
+		int count = 0;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleetAlive(fleet) && !fleet.isEmpty()) count++;
+		}
+		return count;
+	}
+
+	protected void beginTravel(Force force) {
+		if (force == null) return;
+		if (livingFleetCount(force) > 1 && ensureGatherPoint(force) != null) {
+			force.gatherTrip = true;
+			force.phase = Phase.TRAVEL;
+			giveGatherTravel(force);
+			AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
+					+ " traveling to gather at " + SAWHyperspaceGather.name(force.gatherPoint)
+					+ " near " + placeName(placeId) + ".");
+			return;
+		}
+		force.gatherTrip = false;
+		force.phase = Phase.TRAVEL;
+		giveTravel(force);
+	}
+
+	protected SectorEntityToken ensureGatherPoint(Force force) {
+		if (force == null) return null;
+		if (force.gatherPoint != null && force.gatherPoint.getContainingLocation() != null) return force.gatherPoint;
+		force.gatherPoint = SAWHyperspaceGather.pick(place());
+		return force.gatherPoint;
+	}
+
+	protected void giveGatherTravel(Force force) {
+		SectorEntityToken gather = ensureGatherPoint(force);
+		if (gather == null) {
+			beginApproach(force, false);
+			return;
+		}
+		String text = "traveling to gather for the battle at " + placeName(placeId);
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty() || fleet.getBattle() != null) continue;
+			if (isResupplying(fleet)) continue;
+			keepGatherFleet(fleet, true);
+			if (SAWHyperspaceGather.fleetAtGather(fleet, gather, HOLD_MARGIN)) {
+				orderFleet(fleet, FleetAssignment.ORBIT_PASSIVE, gather, GATHER_TIME_LIMIT_DAYS + 1f,
+						"waiting to gather for the battle at " + placeName(placeId));
+			} else {
+				orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, gather, 1000f, text);
+			}
+		}
+	}
+
+	protected void giveGatherWait(Force force) {
+		giveGatherTravel(force);
+	}
+
+	protected void beginGather(Force force) {
+		force.phase = Phase.GATHER;
+		if (force.gatherStartTimestamp == 0L) {
+			force.gatherStartTimestamp = Global.getSector().getClock().getTimestamp();
+		}
+		giveGatherWait(force);
+		AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
+				+ " gathering at " + SAWHyperspaceGather.name(force.gatherPoint)
+				+ " near " + placeName(placeId)
+				+ ". Form-up wait " + (int) GATHER_WAIT_DAYS + " day, time limit "
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days.");
+	}
+
+	protected void beginApproach(Force force, boolean timedOut) {
+		force.gatherTimedOut = timedOut;
+		force.gatherCommitted.clear();
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (!timedOut || SAWHyperspaceGather.fleetAtGather(fleet, force.gatherPoint, HOLD_MARGIN)
+					|| fightingAtGather(fleet, force.gatherPoint)) {
+				force.gatherCommitted.add(fleet);
+			}
+		}
+		if (force.gatherCommitted.isEmpty() && lead(force) != null) force.gatherCommitted.add(lead(force));
+		force.gatherTrip = false;
+		force.phase = Phase.APPROACH;
+		int missing = missingGatherCount(force);
+		if (timedOut) {
+			AntebellumModPlugin.log.info("Antebellum: battle gather time limit expired at "
+					+ SAWHyperspaceGather.name(force.gatherPoint)
+					+ " with " + missing + " missing fleet" + (missing == 1 ? "" : "s")
+					+ ". The arrived force is entering " + placeName(placeId)
+					+ ". Missing fleets stay assigned and keep traveling to catch up.");
+		} else {
+			AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
+					+ " gathered at " + SAWHyperspaceGather.name(force.gatherPoint)
+					+ "; entering " + placeName(placeId) + ".");
+		}
+		giveApproach(force);
+	}
+
+	protected void giveApproach(Force force) {
+		SectorEntityToken destination = place();
+		if (destination == null) return;
+		keepGatherAssigned(force, false);
+		CampaignFleetAPI lead = leadForApproach(force);
+		orderLead(lead, FleetAssignment.GO_TO_LOCATION, destination, 1000f, "traveling to " + placeName(placeId));
+		ignoreInterdictionRetreat(force);
+		orderEscorts(force);
+		orderCatchUp(force);
+	}
+
+	protected CampaignFleetAPI leadForApproach(Force force) {
+		if (force != null && force.gatherTimedOut && !force.gatherCommitted.isEmpty()) {
+			for (int i = 0; i < force.gatherCommitted.size(); i++) {
+				CampaignFleetAPI fleet = force.gatherCommitted.get(i);
+				if (fleetAlive(fleet) && !fleet.isEmpty()) return fleet;
+			}
+		}
+		return lead(force);
+	}
+
+	protected void orderCatchUp(Force force) {
+		if (force == null || !force.gatherTimedOut) return;
+		SectorEntityToken destination = place();
+		if (destination == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!catchingUp(force, fleet) || fleet.getBattle() != null) continue;
+			keepGatherFleet(fleet, false);
+			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, destination, 1000f,
+					"catching up with the battle force at " + placeName(placeId));
+		}
+	}
+
+	protected boolean catchingUp(Force force, CampaignFleetAPI fleet) {
+		if (force == null || !force.gatherTimedOut || !fleetAlive(fleet) || fleet.isEmpty()) return false;
+		if (force.joinedPlace.contains(fleet) || force.gatherCommitted.contains(fleet)) return false;
+		return true;
+	}
+
+	protected void markJoined(Force force) {
+		SectorEntityToken destination = place();
+		if (force == null || destination == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (fleetNearPlace(fleet, destination) && !force.joinedPlace.contains(fleet)) {
+				force.joinedPlace.add(fleet);
+			}
+		}
+	}
+
+	protected boolean forceNearPlaceForArrival(Force force) {
+		SectorEntityToken destination = place();
+		if (destination == null || force == null) return false;
+		boolean any = false;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (catchingUp(force, fleet)) continue;
+			any = true;
+			if (!fleetNearPlace(fleet, destination)) return false;
+		}
+		return any;
+	}
+
+	protected boolean fleetNearPlace(CampaignFleetAPI fleet, SectorEntityToken destination) {
+		if (!fleetAlive(fleet) || destination == null) return false;
+		if (fleet.getContainingLocation() != destination.getContainingLocation()) return false;
+		float reach = destination.getRadius() + fleet.getRadius() + HOLD_MARGIN;
+		return Misc.getDistance(fleet, destination) <= reach;
+	}
+
+	protected boolean gatherFinished(Force force) {
+		if (force == null || force.gatherStartTimestamp == 0L) return false;
+		float waited = Global.getSector().getClock().getElapsedDaysSince(force.gatherStartTimestamp);
+		if (waited >= GATHER_TIME_LIMIT_DAYS) return true;
+		if (!forceGathered(force)) {
+			force.gatherReadyTimestamp = 0L;
+			return false;
+		}
+		if (force.gatherReadyTimestamp == 0L) {
+			force.gatherReadyTimestamp = Global.getSector().getClock().getTimestamp();
+		}
+		return Global.getSector().getClock().getElapsedDaysSince(force.gatherReadyTimestamp) >= GATHER_WAIT_DAYS;
+	}
+
+	protected boolean forceGathered(Force force) {
+		boolean any = false;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			any = true;
+			if (!SAWHyperspaceGather.fleetAtGather(fleet, force.gatherPoint, HOLD_MARGIN)) return false;
+		}
+		return any;
+	}
+
+	protected boolean anyFleetAtGather(Force force) {
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (fleetAlive(fleet) && !fleet.isEmpty()
+					&& SAWHyperspaceGather.fleetAtGather(fleet, force.gatherPoint, HOLD_MARGIN)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	protected boolean fightingAtGather(CampaignFleetAPI fleet, SectorEntityToken gather) {
+		if (!fleetAlive(fleet) || fleet.getBattle() == null || gather == null) return false;
+		return fleet.getContainingLocation() == gather.getContainingLocation();
+	}
+
+	protected int missingGatherCount(Force force) {
+		int missing = 0;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			CampaignFleetAPI fleet = force.fleets.get(i);
+			if (!fleetAlive(fleet) || fleet.isEmpty()) continue;
+			if (!force.gatherCommitted.contains(fleet)) missing++;
+		}
+		return missing;
+	}
+
+	protected void keepGatherAssigned(Force force, boolean traveling) {
+		if (force == null) return;
+		for (int i = 0; i < force.fleets.size(); i++) {
+			keepGatherFleet(force.fleets.get(i), traveling);
+		}
+	}
+
+	protected void keepGatherFleet(CampaignFleetAPI fleet, boolean traveling) {
+		if (!fleetAlive(fleet)) return;
+		holdMissionCourse(fleet);
+		if (traveling) {
+			fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_IGNORES_OTHER_FLEETS, true);
+		} else {
+			fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_IGNORES_OTHER_FLEETS);
+		}
+	}
+
+	protected void orderFleet(CampaignFleetAPI fleet, FleetAssignment assignment, SectorEntityToken target,
+			float days, String text) {
+		if (!fleetAlive(fleet) || assignment == null || target == null) return;
+		boolean planetOrbit = hasPlanetOrbit(fleet);
+		clearPlanetOrbit(fleet);
+		if (!planetOrbit && assignmentIs(fleet, assignment, target)) return;
+		fleet.clearAssignments();
+		holdMissionCourse(fleet);
+		fleet.addAssignment(assignment, target, days, text);
 	}
 
 	protected void giveLeash(Force force) {
@@ -648,6 +913,7 @@ public class SAWBattleMission implements EveryFrameScript {
 			break;
 		}
 		case TRAVEL:
+		case APPROACH:
 			orderEscort(fleet, FleetAssignment.GO_TO_LOCATION, place(), 1000f,
 					"traveling to " + placeName(placeId));
 			break;
@@ -794,7 +1060,14 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (lead(force) == null) return;
 		if (forceInBattle(force)) {
 			logFight(force, enemy);
-			orderEscorts(force);
+			if (force.phase == Phase.GATHER || (force.phase == Phase.TRAVEL && force.gatherTrip)) {
+				giveGatherTravel(force);
+			} else if (force.phase == Phase.APPROACH) {
+				orderCatchUp(force);
+				orderEscorts(force);
+			} else {
+				orderEscorts(force);
+			}
 			return;
 		}
 
@@ -802,8 +1075,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		switch (force.phase) {
 		case PREP:
 			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
-				force.phase = Phase.TRAVEL;
-				giveTravel(force);
+				beginTravel(force);
 			} else if (needsLeadOrder(force, FleetAssignment.ORBIT_PASSIVE, sourceEntity(force))) {
 				givePrep(force);
 			} else {
@@ -812,6 +1084,17 @@ public class SAWBattleMission implements EveryFrameScript {
 			break;
 		case TRAVEL:
 			ignoreInterdictionRetreat(force);
+			if (force.gatherTrip) {
+				keepGatherAssigned(force, true);
+				if (ensureGatherPoint(force) == null) {
+					beginApproach(force, false);
+				} else if (anyFleetAtGather(force)) {
+					beginGather(force);
+				} else {
+					giveGatherTravel(force);
+				}
+				break;
+			}
 			if (forceNearPlace(force)) {
 				arrive(force);
 			} else if (leadNearPlace(force)) {
@@ -822,6 +1105,35 @@ public class SAWBattleMission implements EveryFrameScript {
 				orderEscorts(force);
 			} else if (needsLeadOrder(force, FleetAssignment.GO_TO_LOCATION, destination)) {
 				giveTravel(force);
+			} else {
+				orderEscorts(force);
+			}
+			break;
+		case GATHER:
+			ignoreInterdictionRetreat(force);
+			keepGatherAssigned(force, true);
+			if (ensureGatherPoint(force) == null) {
+				beginApproach(force, false);
+			} else if (gatherFinished(force)) {
+				boolean timedOut = !forceGathered(force)
+						&& Global.getSector().getClock().getElapsedDaysSince(force.gatherStartTimestamp) >= GATHER_TIME_LIMIT_DAYS;
+				beginApproach(force, timedOut);
+			} else {
+				giveGatherWait(force);
+			}
+			break;
+		case APPROACH:
+			ignoreInterdictionRetreat(force);
+			keepGatherAssigned(force, false);
+			markJoined(force);
+			orderCatchUp(force);
+			if (forceNearPlaceForArrival(force)) {
+				arrive(force);
+			} else if (leadNearPlace(force)) {
+				holdLeadForEscorts(force);
+				orderEscorts(force);
+			} else if (needsLeadOrder(force, FleetAssignment.GO_TO_LOCATION, destination)) {
+				giveApproach(force);
 			} else {
 				orderEscorts(force);
 			}
@@ -1137,6 +1449,12 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	protected CampaignFleetAPI lead(Force force) {
 		if (force == null) return null;
+		if (force.gatherTimedOut && !force.gatherCommitted.isEmpty()) {
+			for (int i = 0; i < force.gatherCommitted.size(); i++) {
+				CampaignFleetAPI fleet = force.gatherCommitted.get(i);
+				if (fleetAlive(fleet) && !fleet.isEmpty()) return fleet;
+			}
+		}
 		for (int i = 0; i < force.fleets.size(); i++) {
 			CampaignFleetAPI fleet = force.fleets.get(i);
 			if (fleetAlive(fleet) && !fleet.isEmpty()) return fleet;
