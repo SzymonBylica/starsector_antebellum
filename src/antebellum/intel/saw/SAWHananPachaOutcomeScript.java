@@ -13,23 +13,21 @@ import antebellum.AntebellumModPlugin;
 /**
  * At devastation 200 a battle is sent to Hanan Pacha, even if that world already has one.
  * The destruction sequence starts when that battle actually starts: both lead fleets are
- * at Hanan Pacha and their orders have changed to engage. Eighteen days after that start
- * the destruction bombardment runs for 10 days, using the same glow as an invasion.
+ * at Hanan Pacha and their orders have changed to engage. The destruction bombardment
+ * then runs at once for 10 days, using the same glow as an invasion.
  * Six days into that animation, Hanan Pacha switches to the vanilla ruined state.
- * Killa's bombardment, type change, and the rest of its sequence happen one day earlier than before.
+ * Killa switches two days into the bombardment.
  * Killa gets the same bombardment glow from one day before that switch, for two days.
  * The battle stays open and keeps fighting through the Hanan animation.
- * If the battle never forms, a failsafe starts the same sequence 25 days after devastation 200,
- * seven days later than the old 18-day delay.
+ * If the battle never forms, a failsafe starts the same sequence 25 days after devastation 200.
  */
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	public static final String MEM_START = "$ante_saw_hananSequenceStart";
 	/** Set when devastation 200 sends the battle and the sequence is still waiting to start. */
 	public static final String MEM_WAIT = "$ante_saw_hananBattleWaitStart";
-	public static final float BATTLE_WAIT_DAYS = 18f;
-	/** Old delay was 18 days after devastation 200. The failsafe is that delay plus 7 days. */
-	public static final float FAILSAFE_DAYS = BATTLE_WAIT_DAYS + 7f;
+	/** Days after devastation 200 before the sequence starts if the fight never forms. */
+	public static final float FAILSAFE_DAYS = 25f;
 	public static final float BOMBARD_DAYS = 10f;
 	public static final float SWITCH_AFTER_BOMBARD_DAYS = 6f;
 	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 2f;
@@ -96,10 +94,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 		if (!battleSpawned) spawnBattle();
 
-		float sinceStart = daysSinceStart();
-		if (sinceStart < BATTLE_WAIT_DAYS) return;
-
-		float bombardDays = sinceStart - BATTLE_WAIT_DAYS;
+		float bombardDays = daysSinceStart();
 		if (bombardDays < BOMBARD_DAYS) {
 			keepBombardmentVisual(hanan, intensityFor(bombardDays));
 		}
@@ -170,15 +165,15 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (!battleSpawned) spawnBattle();
 		holdBattleThroughSequence();
 		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha destruction sequence started (" + reason
-				+ "). Bombardment begins in " + (int) BATTLE_WAIT_DAYS + " days.");
+				+ "). Bombardment begins now.");
 	}
 
 	protected void spawnBattle() {
 		if (battleSpawned) return;
 		battleSpawned = true;
 		float hold = started
-				? BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart()
-				: FAILSAFE_DAYS + BATTLE_WAIT_DAYS + BOMBARD_DAYS;
+				? BOMBARD_DAYS - daysSinceStart()
+				: FAILSAFE_DAYS + BOMBARD_DAYS;
 		if (hold < BOMBARD_DAYS) hold = BOMBARD_DAYS;
 		SAWBattleMission mission = SAWBattleMission.spawnDespiteExisting(
 				SAWBattleMission.PLACE_HANAN_PACHA, hold);
@@ -194,7 +189,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected void holdBattleThroughSequence() {
 		SAWBattleMission mission = destructionBattle();
 		if (mission == null) return;
-		float hold = BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart();
+		float hold = BOMBARD_DAYS - daysSinceStart();
 		if (hold < BOMBARD_DAYS) hold = BOMBARD_DAYS;
 		mission.holdFightingFor(hold);
 	}
