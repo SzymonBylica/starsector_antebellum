@@ -99,6 +99,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected long huntTimestamp;
 	protected long returnTimestamp;
 	protected long waitPickTimestamp;
+	protected String lastLoggedHunt;
+	protected boolean lastLeaving;
 	protected boolean succeeded;
 	protected boolean failed;
 	protected boolean outcomeLogged;
@@ -250,6 +252,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			despawnFleet(raider);
 			return "Commerce target " + targetName + " is missing.";
 		}
+		logHuntLocation();
 
 		startTimestamp = Global.getSector().getClock().getTimestamp();
 		givePrep();
@@ -628,14 +631,32 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		boolean leaving = strongerPatrolNear(raider) || strongerPatrolNear(waitTarget);
 		boolean due = waitPickTimestamp == 0L
 				|| Global.getSector().getClock().getElapsedDaysSince(waitPickTimestamp) >= WAIT_REPICK_DAYS;
-		if (!leaving && !due) return;
+		boolean leaveNow = leaving && !lastLeaving;
+		lastLeaving = leaving;
+		if (!leaveNow && !due) return;
 		waitPickTimestamp = Global.getSector().getClock().getTimestamp();
 		SectorEntityToken next = chooseWaitPoint(leaving);
 		if (next == null || next == waitTarget) return;
 		waitTarget = next;
 		waitInHyper = next.isInHyperspace();
-		AntebellumModPlugin.log.info("Antebellum: commerce-raid wait " + waitName(next)
-				+ (leaving ? "; leaving a stronger patrol." : "; re-picked a quieter wait."));
+		logHuntLocation();
+	}
+
+	/**
+	 * One line when the hunt wait is first picked or later changes.
+	 * Hyperspace hunts name the nearby point. In-system hunts name the jump and the system.
+	 */
+	protected void logHuntLocation() {
+		String hunt = huntLocationName();
+		if (hunt.equals(lastLoggedHunt)) return;
+		lastLoggedHunt = hunt;
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid hunt " + hunt + ".");
+	}
+
+	protected String huntLocationName() {
+		String system = systemName != null && systemName.length() > 0 ? systemName : "unknown system";
+		if (waitInHyper) return "hyperspace near " + system;
+		return waitName(waitTarget) + " in " + system;
 	}
 
 	/**
@@ -782,7 +803,10 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			StarSystemAPI system = huntSystem();
 			if (system == null || inSystemJump(system, waitTarget)) return;
 			SectorEntityToken replacement = chooseWaitTarget(system);
-			if (replacement != null) waitTarget = replacement;
+			if (replacement != null) {
+				waitTarget = replacement;
+				logHuntLocation();
+			}
 			return;
 		}
 		int index = SAWCommerceRaidTargets.findTarget(targetKey);
@@ -790,6 +814,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		SectorEntityToken replacement = SAWCommerceRaidTargets.waitEntity(index);
 		if (replacement != null) waitTarget = replacement;
 		waitInHyper = SAWCommerceRaidTargets.SYSTEM_TARGET[index];
+		logHuntLocation();
 	}
 
 	protected boolean waitStillValid() {

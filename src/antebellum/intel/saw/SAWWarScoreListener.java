@@ -46,7 +46,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	 * A raid costs 1-3 stability, tactical bombardment 1, saturation 10. These awards stay in a small range.
 	 */
 	public static final int RAID_POINTS = 3;
-	public static final int TACTICAL_BOMBARD_POINTS = 4;
+	public static final int TACTICAL_BOMBARD_POINTS = 2;
 	public static final int SATURATION_BOMBARD_POINTS = 6;
 	/** Losing a market is twice a successful tactical attack on that market. */
 	public static final int LOCATION_LOSS_MULT = 2;
