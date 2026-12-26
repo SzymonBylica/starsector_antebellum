@@ -49,8 +49,6 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static final String KEY = "$ante_sawBalance_ref";
 	public static final String MEM_HEGEMONY_DESPERATE = "$ante_saw_hegemonyDesperate";
 	public static final String MEM_TRITACHYON_DESPERATE = "$ante_saw_tritachyonDesperate";
-	/** Placeholder daily war-resource income. Production, spending, and raid disruption come later. */
-	public static final int WAR_RESOURCE_DAILY_INCOME = 20;
 
 	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
 	public static enum Stage {
@@ -182,7 +180,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	}
 
 	/**
-	 * While the war intel is running, each side gains the hardcoded daily income once per campaign day.
+	 * While the war intel is running, each side gains its current daily income once per campaign day.
 	 * Points are not spent yet, so fleet missions keep spawning as they do now.
 	 */
 	protected void advanceWarResources(float amount) {
@@ -194,9 +192,8 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		int completed = (int) warResourceDayProgress;
 		if (completed <= 0) return;
 		warResourceDayProgress -= completed;
-		int gain = completed * WAR_RESOURCE_DAILY_INCOME;
-		hegemonyWarResources += gain;
-		tritachyonWarResources += gain;
+		hegemonyWarResources += completed * SAWWarResources.dailyIncome(Factions.HEGEMONY);
+		tritachyonWarResources += completed * SAWWarResources.dailyIncome(Factions.TRITACHYON);
 	}
 
 	/** Called every frame and right after debug adjustments, so changes made in a paused dialog apply at once. */
@@ -439,14 +436,52 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		Color bg = faction.getDarkUIColor();
 		info.addSectionHeading(faction.getDisplayName(), c, bg, Alignment.MID, 0f);
 
-		float valueW = 48f;
+		int income = SAWWarResources.dailyIncome(factionId);
+		int incomeMax = SAWWarResources.dailyMax(factionId);
+		float valueW = 56f;
+
+		info.beginTable2(faction, 20f, false, false,
+				"Income", width - valueW - 3f,
+				"Per day", valueW);
+		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
+				Alignment.RMID, SAWWarResources.colorFor(income, incomeMax),
+				income + "/" + incomeMax);
+		info.addTable("", -1, 3f);
+		info.getPrev().getPosition().setXAlignOffset(-5f);
+
+		info.addSectionHeading("Accumulated points", c, bg, Alignment.MID, 10f);
 		info.beginTable2(faction, 20f, false, false,
 				"War resources", width - valueW - 3f,
 				"Points", valueW);
-		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
-				Alignment.RMID, Misc.getPositiveHighlightColor(), "+" + WAR_RESOURCE_DAILY_INCOME);
 		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Points",
 				Alignment.RMID, Misc.getHighlightColor(), "" + points);
+		info.addTable("", -1, 3f);
+		info.getPrev().getPosition().setXAlignOffset(-5f);
+
+		info.addSectionHeading("Income per day", c, bg, Alignment.MID, 10f);
+		info.beginTable2(faction, 20f, false, false,
+				"Income", width - valueW - 3f,
+				"Per day", valueW);
+		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
+				Alignment.RMID, SAWWarResources.colorFor(income, incomeMax),
+				"+" + income);
+		info.addTable("", -1, 3f);
+		info.getPrev().getPosition().setXAlignOffset(-5f);
+
+		info.addSectionHeading("Breakdown", c, bg, Alignment.MID, 10f);
+		info.beginTable2(faction, 20f, false, false,
+				"Source", width - valueW - 3f,
+				"Current", valueW);
+		List<SAWWarResources.Source> sources = SAWWarResources.sourcesFor(factionId);
+		if (sources.isEmpty()) {
+			info.addRowWithGlow(Alignment.LMID, Misc.getGrayColor(), "None",
+					Alignment.RMID, Misc.getGrayColor(), "0/0");
+		} else {
+			for (SAWWarResources.Source source : sources) {
+				info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), source.label,
+						Alignment.RMID, source.valueColor(), source.currentMaxText());
+			}
+		}
 		info.addTable("", -1, 3f);
 		info.getPrev().getPosition().setXAlignOffset(-5f);
 	}
