@@ -30,7 +30,9 @@ public class AnteRaesvelgHydroponics extends BaseIndustry implements MarketImmig
 		supply(0, Commodities.FOOD, size, BASE_VALUE_TEXT);
 
 		Pair<String, Integer> deficit = getMaxDeficit(Commodities.VOLATILES, Commodities.HEAVY_MACHINERY);
-		applyDeficitToProduction(0, deficit, Commodities.FOOD);
+		// Deficit uses a different supply index than the base food amount. A zero deficit
+		// calls supply(..., 0), which unmodifies that index. Heavy Industry does the same.
+		applyDeficitToProduction(2, deficit, Commodities.FOOD);
 
 		if (!isFunctional()) {
 			supply.clear();
