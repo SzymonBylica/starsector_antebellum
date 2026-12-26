@@ -41,6 +41,7 @@ public class SecondAIWar {
 		mem.unset(SAWWarEventDialogScript.MEM_START_DONE);
 		SAWCeasefire.clear();
 		SAWWarResources.clearCutState();
+		SAWHostileActRecord.clear();
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();

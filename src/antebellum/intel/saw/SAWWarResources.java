@@ -29,6 +29,7 @@ public class SAWWarResources {
 
 	public static final int CHICOMOZTOC_INCOME = 12;
 	public static final int RAESVELG_INCOME = 6;
+	public static final int CULANN_INCOME = 10;
 	public static final int FUEL_INCOME = 4;
 	public static final int COLONY_INCOME = 2;
 	public static final int CHURCH_CAPITAL_INCOME = 2;
@@ -38,6 +39,7 @@ public class SAWWarResources {
 
 	public static final String MARKET_CHICOMOZTOC = "chicomoztoc";
 	public static final String MARKET_RAESVELG = "raesvelg";
+	public static final String MARKET_CULANN = "culann";
 	public static final String MARKET_GILEAD = "gilead";
 	public static final String MARKET_KAZERON = "kazeron";
 	public static final String MARKET_MAZALOT = "mazalot";
@@ -118,9 +120,12 @@ public class SAWWarResources {
 		return total;
 	}
 
+	/** Partial income, such as 1/2, is orange. Fully cut income, such as 0/2, is red. */
+	public static final Color DISRUPTED_ORANGE = new Color(255, 140, 0);
+
 	public static Color colorFor(int current, int max) {
 		if (max <= 0 || current <= 0) return Misc.getNegativeHighlightColor();
-		if (current < max) return Misc.getHighlightColor();
+		if (current < max) return DISRUPTED_ORANGE;
 		return Misc.getPositiveHighlightColor();
 	}
 
@@ -179,6 +184,7 @@ public class SAWWarResources {
 	protected static int ownedMarketIncome(MarketAPI market) {
 		if (isNamedMarket(market, MARKET_CHICOMOZTOC)) return CHICOMOZTOC_INCOME;
 		if (isNamedMarket(market, MARKET_RAESVELG)) return RAESVELG_INCOME;
+		if (isNamedMarket(market, MARKET_CULANN)) return CULANN_INCOME;
 		if (market.hasIndustry(Industries.FUELPROD)) return FUEL_INCOME;
 		if (isZeroIncomeColony(market)) return 0;
 		if (hasMilitaryBase(market)) return 0;

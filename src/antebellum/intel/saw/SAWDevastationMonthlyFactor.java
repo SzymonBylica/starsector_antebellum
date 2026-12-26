@@ -27,6 +27,7 @@ public class SAWDevastationMonthlyFactor extends BaseEventFactor {
 
 	@Override
 	public String getDesc(BaseEventIntel intel) {
+		if (SAWDevastationScore.hananDestroyed()) return "War across the sector";
 		return "Unrestricted warfare";
 	}
 
@@ -46,7 +47,7 @@ public class SAWDevastationMonthlyFactor extends BaseEventFactor {
 					return;
 				}
 				if (SAWDevastationScore.hananDestroyed()) {
-					tooltip.addPara("After the destruction of Hanan Pacha, unrestricted warfare adds "
+					tooltip.addPara("After the destruction of Hanan Pacha, war across the sector adds "
 							+ SAWDevastationScore.MONTHLY_AFTER_HANAN + " devastation each month.", 0f);
 					return;
 				}

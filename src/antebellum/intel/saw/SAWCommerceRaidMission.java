@@ -442,7 +442,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 				phase = Phase.HUNT;
 				if (firstArrival) {
 					huntTimestamp = Global.getSector().getClock().getTimestamp();
-					String arrived = "Commerce raider arrived to hunt Hegemony trade in " + systemName + ".";
+					String arrived = "Commerce raider arrived to hunt Hegemony trade " + huntLocationName() + ".";
 					AntebellumModPlugin.log.info("Antebellum: commerce-raid arrival " + arrived);
 					postMessage(arrived, false);
 				}
@@ -654,9 +654,9 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected String huntLocationName() {
-		String system = systemName != null && systemName.length() > 0 ? systemName : "unknown system";
-		if (waitInHyper) return "hyperspace near " + system;
-		return waitName(waitTarget) + " in " + system;
+		String system = systemName != null && systemName.length() > 0 ? systemName : "unknown";
+		if (waitInHyper) return "in the hyperspace around " + system + " system";
+		return "near " + waitName(waitTarget) + " in " + system + " system";
 	}
 
 	/**

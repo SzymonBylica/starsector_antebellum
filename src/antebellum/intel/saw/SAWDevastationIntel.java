@@ -2,7 +2,6 @@ package antebellum.intel.saw;
 
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -348,41 +347,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 
 		main.endSubTooltip();
 
-		TooltipMakerAPI oFac = main.beginSubTooltip(factorWidth);
-
-		oFac.addSectionHeading("Recent one-time factors", c, bg, Alignment.MID, opad).getPosition().setXAlignOffset(0);
-
-		oFac.beginTable2(getFactionForUIColors(), 20f, false, false,
-				"One-time factors", factorWidth - strW - 3,
-				"Progress", strW);
-
-		List<EventFactor> reversed = new ArrayList<EventFactor>(factors);
-		Collections.reverse(reversed);
-		for (EventFactor factor : reversed) {
-			if (!factor.isOneTime()) continue;
-			if (!factor.shouldShow(this)) continue;
-
-			String desc = factor.getDesc(this);
-			if (desc != null) {
-				oFac.addRowWithGlow(Alignment.LMID, factor.getDescColor(this), desc,
-						Alignment.RMID, factor.getProgressColor(this), factor.getProgressStr(this));
-				TooltipCreator t = factor.getMainRowTooltip(this);
-				if (t != null) {
-					oFac.addTooltipToAddedRow(t, TooltipLocation.LEFT);
-				}
-			}
-			factor.addExtraRows(oFac, this);
-		}
-
-		oFac.addTable("None", -1, opad);
-		oFac.getPrev().getPosition().setXAlignOffset(-5);
-		main.endSubTooltip();
-
-		float factorHeight = Math.max(mFac.getHeightSoFar(), oFac.getHeightSoFar());
-		mFac.getPosition().setHeight(factorHeight);
-		oFac.getPosition().setHeight(factorHeight);
-		mFac.setHeightSoFar(factorHeight);
-		oFac.setHeightSoFar(factorHeight);
+		CustomPanelAPI oFac = SAWOneTimeFactorList.build(panel, this, factorWidth, c, bg, opad);
 
 		if (withMonthlyFactors() && withOneTimeFactors()) {
 			main.addCustom(mFac, opad * 2f);

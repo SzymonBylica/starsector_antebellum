@@ -653,7 +653,7 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 		String hit = describeBombardTargets(target);
 		new MarketCMD(target.getPrimaryEntity()).doBombardment(faction, BombardType.TACTICAL);
-		SAWWarScoreListener.scoreTacticalBombardment(target);
+		boolean scored = SAWWarScoreListener.scoreTacticalBombardment(target);
 
 		succeeded = true;
 		String stationNote;
@@ -665,10 +665,15 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		outcome = "Tactical bombardment of " + target.getName() + stationNote + ". Disrupted " + hit + ".";
 		AntebellumModPlugin.log.info("Antebellum: tactical-attack " + outcome);
 		boolean validTarget = defenderFactionId != null && defenderFactionId.equals(target.getFactionId());
-		if (validTarget) awardVictoryPoints(target, hit);
-		String pointsNote = validTarget
-				? " " + attackerFactionName() + " gains " + victoryPointsFor(target) + " war-balance points."
-				: " No mission points: " + target.getName() + " is no longer a valid target.";
+		if (validTarget && scored) awardVictoryPoints(target, hit);
+		String pointsNote;
+		if (validTarget && scored) {
+			pointsNote = " " + attackerFactionName() + " gains " + victoryPointsFor(target) + " war-balance points.";
+		} else if (!scored) {
+			pointsNote = " No mission points: " + target.getName() + " was already bombarded this war.";
+		} else {
+			pointsNote = " No mission points: " + target.getName() + " is no longer a valid target.";
+		}
 		postMessage(outcome + pointsNote, false);
 		phase = Phase.RETURN;
 		giveReturnAssignments(source, true);
