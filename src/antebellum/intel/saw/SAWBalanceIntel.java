@@ -411,12 +411,17 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		Color headingBg = getFactionForUIColors().getDarkUIColor();
 		// Same span as the two faction columns below, which together match the war bar.
 		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, colW * 2f + opad, opad);
+		int sourceRows = Math.max(
+				SAWWarResources.sourcesFor(Factions.HEGEMONY).size(),
+				SAWWarResources.sourcesFor(Factions.TRITACHYON).size());
+		if (sourceRows < 1) sourceRows = 1;
+
 		TooltipMakerAPI heg = main.beginSubTooltip(colW);
-		addWarResourceColumn(heg, Factions.HEGEMONY, hegemonyWarResources, colW);
+		addWarResourceColumn(heg, Factions.HEGEMONY, hegemonyWarResources, colW, sourceRows);
 		main.endSubTooltip();
 
 		TooltipMakerAPI tt = main.beginSubTooltip(colW);
-		addWarResourceColumn(tt, Factions.TRITACHYON, tritachyonWarResources, colW);
+		addWarResourceColumn(tt, Factions.TRITACHYON, tritachyonWarResources, colW, sourceRows);
 		main.endSubTooltip();
 
 		float colH = Math.max(heg.getHeightSoFar(), tt.getHeightSoFar());
@@ -429,19 +434,23 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		main.addCustomDoNotSetPosition(tt).getPosition().rightOfTop(heg, opad);
 	}
 
-	protected void addWarResourceColumn(TooltipMakerAPI info, String factionId, int points, float width) {
+	protected void addWarResourceColumn(TooltipMakerAPI info, String factionId, int points, float width,
+			int sourceRows) {
 		FactionAPI faction = Global.getSector().getFaction(factionId);
 		if (faction == null) return;
 		Color c = faction.getBaseUIColor();
 		Color bg = faction.getDarkUIColor();
-		info.addSectionHeading(faction.getDisplayName(), c, bg, Alignment.MID, 0f);
+		// Same heading offset as the monthly and one-time factor columns, so both faction columns share a left edge.
+		info.addSectionHeading(faction.getDisplayName(), c, bg, Alignment.MID, 0f)
+				.getPosition().setXAlignOffset(0f);
 
 		int income = SAWWarResources.dailyIncome(factionId);
 		int incomeMax = SAWWarResources.dailyMax(factionId);
 		float valueW = 56f;
+		float labelW = width - valueW - 3f;
 
 		info.beginTable2(faction, 20f, false, false,
-				"Income", width - valueW - 3f,
+				"Income", labelW,
 				"Per day", valueW);
 		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
 				Alignment.RMID, SAWWarResources.colorFor(income, incomeMax),
@@ -449,28 +458,19 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		info.addTable("", -1, 3f);
 		info.getPrev().getPosition().setXAlignOffset(-5f);
 
-		info.addSectionHeading("Accumulated points", c, bg, Alignment.MID, 10f);
+		info.addSectionHeading("Accumulated points", c, bg, Alignment.MID, 10f)
+				.getPosition().setXAlignOffset(0f);
 		info.beginTable2(faction, 20f, false, false,
-				"War resources", width - valueW - 3f,
+				"War resources", labelW,
 				"Points", valueW);
 		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Points",
 				Alignment.RMID, Misc.getHighlightColor(), "" + points);
 		info.addTable("", -1, 3f);
 		info.getPrev().getPosition().setXAlignOffset(-5f);
 
-		info.addSectionHeading("Income per day", c, bg, Alignment.MID, 10f);
+		info.addSpacer(10f);
 		info.beginTable2(faction, 20f, false, false,
-				"Income", width - valueW - 3f,
-				"Per day", valueW);
-		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
-				Alignment.RMID, SAWWarResources.colorFor(income, incomeMax),
-				"+" + income);
-		info.addTable("", -1, 3f);
-		info.getPrev().getPosition().setXAlignOffset(-5f);
-
-		info.addSectionHeading("Breakdown", c, bg, Alignment.MID, 10f);
-		info.beginTable2(faction, 20f, false, false,
-				"Source", width - valueW - 3f,
+				"Source", labelW,
 				"Current", valueW);
 		List<SAWWarResources.Source> sources = SAWWarResources.sourcesFor(factionId);
 		if (sources.isEmpty()) {
@@ -481,6 +481,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 				info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), source.label,
 						Alignment.RMID, source.valueColor(), source.currentMaxText());
 			}
+		}
+		int shown = sources.isEmpty() ? 1 : sources.size();
+		for (int i = shown; i < sourceRows; i++) {
+			info.addRowWithGlow(Alignment.LMID, Misc.getGrayColor(), "",
+					Alignment.RMID, Misc.getGrayColor(), "");
 		}
 		info.addTable("", -1, 3f);
 		info.getPrev().getPosition().setXAlignOffset(-5f);
