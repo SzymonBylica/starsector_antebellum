@@ -35,6 +35,18 @@ public class SAWWarResources {
 	public static final String MARKET_KAZERON = "kazeron";
 	public static final String MARKET_MAZALOT = "mazalot";
 	public static final String MARKET_FIKENHILD = "fikenhild";
+	/** Yama, Naraka. Display name Yama. */
+	public static final String MARKET_YAMA = "yama";
+	/**
+	 * Ancyra, Galatia. Vanilla economy id is {@code ancyra_market}; the planet entity is {@code ancyra}.
+	 * Display name Ancyra.
+	 */
+	public static final String MARKET_ANCYRA = "ancyra_market";
+	public static final String ENTITY_ANCYRA = "ancyra";
+	/** Tigra City, Samarra station. Display name Tigra City. */
+	public static final String MARKET_TIGRA_CITY = "tigra_city";
+	/** Qaras, Yma. Antebellum Hegemony colony. Display name Qaras. */
+	public static final String MARKET_QARAS = "qaras";
 
 	private SAWWarResources() {
 	}
@@ -111,8 +123,26 @@ public class SAWWarResources {
 		if (isNamedMarket(market, MARKET_CHICOMOZTOC)) return CHICOMOZTOC_INCOME;
 		if (isNamedMarket(market, MARKET_RAESVELG)) return RAESVELG_INCOME;
 		if (market.hasIndustry(Industries.FUELPROD)) return FUEL_INCOME;
+		if (isZeroIncomeColony(market)) return 0;
 		if (hasMilitaryBase(market)) return 0;
 		return COLONY_INCOME;
+	}
+
+	/**
+	 * Ordinary Hegemony colonies that no longer pay the +2 colony amount.
+	 * Eventide still pays {@link #COLONY_INCOME}.
+	 */
+	protected static boolean isZeroIncomeColony(MarketAPI market) {
+		if (isNamedMarket(market, MARKET_YAMA)) return true;
+		if (isNamedMarket(market, MARKET_ANCYRA) || isNamedMarket(market, ENTITY_ANCYRA)) return true;
+		if (isNamedMarket(market, MARKET_TIGRA_CITY)) return true;
+		if (isNamedMarket(market, MARKET_QARAS)) return true;
+		String name = market.getName();
+		if (name == null) return false;
+		return "Yama".equalsIgnoreCase(name)
+				|| "Ancyra".equalsIgnoreCase(name)
+				|| "Tigra City".equalsIgnoreCase(name)
+				|| "Qaras".equalsIgnoreCase(name);
 	}
 
 	protected static boolean isNamedMarket(MarketAPI market, String id) {
