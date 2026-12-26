@@ -8,15 +8,22 @@ import java.util.List;
 
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.econ.EconomyAPI;
+import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.ids.Industries;
 import com.fs.starfarer.api.util.Misc;
 
+import antebellum.AntebellumModPlugin;
+
 /**
- * Static daily war-resource income from planet ownership.
- * Amounts stay fixed until sabotage is added. Each source already carries current and max,
- * and current is equal to max for now.
+ * Daily war-resource income from planet ownership and named allies.
+ * Owned planets that currently pay income lose 50% when the spaceport is disabled,
+ * 100% when heavy industry or fuel production is disabled, and 50% for every other
+ * disabled industry. Cuts stack and cannot take income below 0.
+ * Allied sources pay 0 after a raided supply run until a later run from that source
+ * completes its route. A spawn alone does not restore that income.
  */
 public class SAWWarResources {
 
@@ -47,6 +54,9 @@ public class SAWWarResources {
 	public static final String MARKET_TIGRA_CITY = "tigra_city";
 	/** Qaras, Yma. Antebellum Hegemony colony. Display name Qaras. */
 	public static final String MARKET_QARAS = "qaras";
+
+	public static final String MEM_ALLY_OFF_PREFIX = "$ante_saw_allyIncomeOff_";
+	public static final String MEM_PLANET_INCOME_PREFIX = "$ante_saw_planetIncome_";
 
 	private SAWWarResources() {
 	}
@@ -84,7 +94,7 @@ public class SAWWarResources {
 			if (!factionId.equals(market.getFactionId())) continue;
 			int max = ownedMarketIncome(market);
 			if (max <= 0) continue;
-			sources.add(source(market.getId(), market.getName(), max));
+			sources.add(source(market.getId(), market.getName(), currentPlanetIncome(market, max), max));
 		}
 
 		addAllySources(factionId, sources);
@@ -114,9 +124,56 @@ public class SAWWarResources {
 		return Misc.getPositiveHighlightColor();
 	}
 
-	protected static Source source(String id, String label, int max) {
-		// Sabotage will lower current later. For now every source is at its maximum.
-		return new Source(id, label, max, max);
+	/**
+	 * Logs when an owned planet's current income changes because of industry cuts.
+	 * The first observation after a new war or an older save is stored without a log line.
+	 */
+	public static void noteIncomeChanges() {
+		if (Global.getSector() == null || !SecondAIWar.isActive()) return;
+		noteFactionIncomeChanges(Factions.HEGEMONY);
+		noteFactionIncomeChanges(Factions.TRITACHYON);
+	}
+
+	public static void disableAllyIncome(String sourceId) {
+		if (sourceId == null || Global.getSector() == null) return;
+		if (isAllyIncomeOff(sourceId)) return;
+		memory().set(allyOffKey(sourceId), true);
+		AntebellumModPlugin.log.info("Antebellum: war-resource income off for " + allyLabel(sourceId) + ".");
+	}
+
+	public static void enableAllyIncome(String sourceId) {
+		if (sourceId == null || Global.getSector() == null) return;
+		if (!isAllyIncomeOff(sourceId)) return;
+		memory().unset(allyOffKey(sourceId));
+		AntebellumModPlugin.log.info("Antebellum: war-resource income on for " + allyLabel(sourceId) + ".");
+	}
+
+	public static boolean isAllyIncomeOff(String sourceId) {
+		if (sourceId == null || Global.getSector() == null) return false;
+		return memory().getBoolean(allyOffKey(sourceId));
+	}
+
+	/** A new war starts with every allied source paying its full amount. */
+	public static void clearCutState() {
+		if (Global.getSector() == null) return;
+		MemoryAPI mem = memory();
+		String[] allies = {
+				MARKET_GILEAD, MARKET_KAZERON, MARKET_MAZALOT, MARKET_FIKENHILD
+		};
+		for (int i = 0; i < allies.length; i++) {
+			mem.unset(allyOffKey(allies[i]));
+		}
+		if (Global.getSector().getEconomy() == null) return;
+		for (MarketAPI market : Global.getSector().getEconomy().getMarketsCopy()) {
+			if (market == null || market.getId() == null) continue;
+			mem.unset(planetIncomeKey(market.getId()));
+		}
+	}
+
+	protected static Source source(String id, String label, int current, int max) {
+		if (current < 0) current = 0;
+		if (current > max) current = max;
+		return new Source(id, label, current, max);
 	}
 
 	protected static int ownedMarketIncome(MarketAPI market) {
@@ -126,6 +183,136 @@ public class SAWWarResources {
 		if (isZeroIncomeColony(market)) return 0;
 		if (hasMilitaryBase(market)) return 0;
 		return COLONY_INCOME;
+	}
+
+	/**
+	 * Remaining income after stacked cuts. Disabled means disrupted or otherwise not functional.
+	 * A missing spaceport counts as disabled. Heavy industry includes Orbital Works.
+	 */
+	protected static int currentPlanetIncome(MarketAPI market, int max) {
+		if (market == null || max <= 0) return 0;
+		int cutPercent = 0;
+		if (spaceportDisabled(market)) cutPercent += 50;
+		if (heavyOrFuelDisabled(market)) cutPercent += 100;
+		cutPercent += 50 * otherDisabledIndustryCount(market);
+		int remaining = 100 - cutPercent;
+		if (remaining <= 0) return 0;
+		return max * remaining / 100;
+	}
+
+	protected static boolean spaceportDisabled(MarketAPI market) {
+		Industry port = findPort(market);
+		if (port == null) return true;
+		return industryDisabled(port);
+	}
+
+	protected static boolean heavyOrFuelDisabled(MarketAPI market) {
+		boolean sawHeavyOrFuel = false;
+		List<Industry> industries = market.getIndustries();
+		if (industries != null) {
+			for (int i = 0; i < industries.size(); i++) {
+				Industry industry = industries.get(i);
+				if (!isHeavyOrFuel(industry)) continue;
+				sawHeavyOrFuel = true;
+				if (industryDisabled(industry)) return true;
+			}
+		}
+		if (!sawHeavyOrFuel && market.hasIndustry(Industries.FUELPROD)) {
+			return industryDisabled(market.getIndustry(Industries.FUELPROD));
+		}
+		return false;
+	}
+
+	protected static int otherDisabledIndustryCount(MarketAPI market) {
+		int count = 0;
+		List<Industry> industries = market.getIndustries();
+		if (industries == null) return 0;
+		for (int i = 0; i < industries.size(); i++) {
+			Industry industry = industries.get(i);
+			if (industry == null || industry.isHidden()) continue;
+			if (isPort(industry) || isHeavyOrFuel(industry)) continue;
+			if (industryDisabled(industry)) count++;
+		}
+		return count;
+	}
+
+	protected static boolean industryDisabled(Industry industry) {
+		if (industry == null) return true;
+		return industry.isDisrupted() || !industry.isFunctional();
+	}
+
+	protected static Industry findPort(MarketAPI market) {
+		if (market.hasIndustry(Industries.SPACEPORT)) return market.getIndustry(Industries.SPACEPORT);
+		if (market.hasIndustry(Industries.MEGAPORT)) return market.getIndustry(Industries.MEGAPORT);
+		List<Industry> industries = market.getIndustries();
+		if (industries == null) return null;
+		for (int i = 0; i < industries.size(); i++) {
+			Industry industry = industries.get(i);
+			if (isPort(industry)) return industry;
+		}
+		return null;
+	}
+
+	protected static boolean isPort(Industry industry) {
+		if (industry == null) return false;
+		if (Industries.SPACEPORT.equals(industry.getId()) || Industries.MEGAPORT.equals(industry.getId())) return true;
+		return industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT);
+	}
+
+	protected static boolean isHeavyOrFuel(Industry industry) {
+		if (industry == null) return false;
+		String id = industry.getId();
+		if (Industries.HEAVYINDUSTRY.equals(id) || Industries.ORBITALWORKS.equals(id)
+				|| Industries.FUELPROD.equals(id)) {
+			return true;
+		}
+		return industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_HEAVYINDUSTRY);
+	}
+
+	protected static void noteFactionIncomeChanges(String factionId) {
+		List<Source> sources = sourcesFor(factionId);
+		MemoryAPI mem = memory();
+		for (int i = 0; i < sources.size(); i++) {
+			Source source = sources.get(i);
+			if (source == null || source.id == null) continue;
+			if (isAllySource(source.id)) continue;
+			String key = planetIncomeKey(source.id);
+			if (!mem.contains(key)) {
+				mem.set(key, source.current);
+				continue;
+			}
+			int previous = mem.getInt(key);
+			if (previous == source.current) continue;
+			mem.set(key, source.current);
+			String name = source.label != null ? source.label : SAWLog.marketName(source.id);
+			AntebellumModPlugin.log.info("Antebellum: war-resource income for " + name
+					+ " changed from " + previous + " to " + source.current + "/" + source.max + ".");
+		}
+	}
+
+	protected static boolean isAllySource(String sourceId) {
+		return MARKET_GILEAD.equals(sourceId) || MARKET_KAZERON.equals(sourceId)
+				|| MARKET_MAZALOT.equals(sourceId) || MARKET_FIKENHILD.equals(sourceId);
+	}
+
+	protected static String allyLabel(String sourceId) {
+		if (MARKET_GILEAD.equals(sourceId)) return "Gilead (Luddic Church)";
+		if (MARKET_KAZERON.equals(sourceId)) return "Kazeron (Persean League)";
+		if (MARKET_MAZALOT.equals(sourceId)) return "Mazalot (Persean League)";
+		if (MARKET_FIKENHILD.equals(sourceId)) return "Fikenhild (Persean League)";
+		return SAWLog.marketName(sourceId);
+	}
+
+	protected static String allyOffKey(String sourceId) {
+		return MEM_ALLY_OFF_PREFIX + sourceId;
+	}
+
+	protected static String planetIncomeKey(String marketId) {
+		return MEM_PLANET_INCOME_PREFIX + marketId;
+	}
+
+	protected static MemoryAPI memory() {
+		return Global.getSector().getMemoryWithoutUpdate();
 	}
 
 	/**
@@ -170,7 +357,8 @@ public class SAWWarResources {
 		MarketAPI market = findMarket(marketId);
 		if (!isLiveColony(market)) return;
 		if (!allyFactionId.equals(market.getFactionId())) return;
-		sources.add(source(marketId, label, max));
+		int current = isAllyIncomeOff(marketId) ? 0 : max;
+		sources.add(source(marketId, label, current, max));
 	}
 
 	protected static boolean isLiveColony(MarketAPI market) {

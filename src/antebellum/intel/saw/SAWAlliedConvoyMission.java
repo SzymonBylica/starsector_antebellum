@@ -415,6 +415,7 @@ public class SAWAlliedConvoyMission implements EveryFrameScript {
 		outcomeLogged = true;
 		String text = factionName(sourceFactionId) + " allied convoy finished unloading at " + destName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: allied-convoy departure " + text);
+		SAWWarResources.enableAllyIncome(sourceId);
 		MarketAPI dest = market(destId);
 		landing = true;
 		SAWFleetDespawn.into(fleet, dest != null ? dest.getPrimaryEntity() : null);
@@ -426,6 +427,7 @@ public class SAWAlliedConvoyMission implements EveryFrameScript {
 		if (reason != null && (reason.indexOf("destroyed") >= 0 || reason.indexOf("heavily damaged") >= 0)) {
 			boolean destroyed = reason.indexOf("destroyed") >= 0;
 			SAWWarScoreListener.scoreAlliedConvoyLoss(fleet, beneficiaryId, spawnFP, lastFP, destroyed);
+			SAWWarResources.disableAllyIncome(sourceId);
 		}
 		String text = factionName(sourceFactionId) + " allied convoy lost: " + reason;
 		AntebellumModPlugin.log.info("Antebellum: allied-convoy loss " + text + SAWLog.in(destName()));
