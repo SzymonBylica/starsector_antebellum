@@ -18,9 +18,9 @@ import antebellum.AntebellumModPlugin;
 /**
  * One-time Second AI War devastation. Amounts stay below one post-Hanan monthly tick
  * for a single raid or merchant loss, and a tactical bombardment is larger than one
- * pre-Hanan monthly tick. Merchant losses and tactical bombardments scale slightly
- * from those baseline amounts, using the same inputs as the victory-point scale:
- * lost fleet points for a merchant, and market size for a bombardment.
+ * pre-Hanan monthly tick. Merchant losses scale slightly from the old +4 baseline
+ * by lost fleet points. Tactical bombardments scale by market size: size 3 stays
+ * at 15, and size 8 is 30. Size 5 is 21.
  */
 public class SAWDevastationScore {
 
@@ -38,10 +38,10 @@ public class SAWDevastationScore {
 	public static final float MERCHANT_FP_TYPICAL = 50f;
 	/** Lost fleet points for a large ordinary merchant. At or above this awards {@link #MERCHANT_POINTS_LARGE}. */
 	public static final float MERCHANT_FP_LARGE = 80f;
-	/** Baseline tactical bombardment of a size-5 market. */
-	public static final int TACTICAL_POINTS = 16;
+	/** Tactical bombardment of a size-5 market. */
+	public static final int TACTICAL_POINTS = 21;
 	public static final int TACTICAL_POINTS_SMALL = 15;
-	public static final int TACTICAL_POINTS_LARGE = 18;
+	public static final int TACTICAL_POINTS_LARGE = 30;
 
 	private SAWDevastationScore() {
 	}
@@ -81,8 +81,8 @@ public class SAWDevastationScore {
 	}
 
 	/**
-	 * Size 3 awards 15 and size 8 awards 18. Sizes in between are interpolated and rounded.
-	 * Size 5, the usual tactical-attack target, stays at {@link #TACTICAL_POINTS}.
+	 * Size 3 awards 15 and size 8 awards 30. Sizes in between are interpolated and rounded.
+	 * Size 5, the usual tactical-attack target, awards {@link #TACTICAL_POINTS}.
 	 * Sizes outside that range clamp to the nearest end. Same size input as
 	 * {@link SAWDisruptPlanetMission#victoryPointsFor(MarketAPI)}.
 	 */
