@@ -108,6 +108,9 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		String state = destroyed ? "destroyed" : "heavily damaged";
 		award(factionId, magnitude, fleetName,
 				factionName(factionId) + " fleet " + fleetName + " was " + state + ".");
+		if (Misc.isTrader(snapshot) || SAWDevastationScore.isOrdinaryMerchant(snapshot)) {
+			SAWDevastationScore.addMerchantLoss(snapshot, factionId, fleetName, state);
+		}
 		markScored(snapshot, battle);
 	}
 
@@ -273,6 +276,18 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	}
 
 	/**
+	 * A successful scripted disrupt raid awards victory points in the mission.
+	 * That same success adds the small raid devastation. Player raids arrive through
+	 * the hostile-act listener instead.
+	 */
+	public static void scoreDisruptRaid(MarketAPI market) {
+		if (!SecondAIWar.isActive() || market == null) return;
+		SAWWarScoreListener listener = new SAWWarScoreListener();
+		if (!listener.isBelligerent(market.getFactionId())) return;
+		SAWDevastationScore.addRaid(market);
+	}
+
+	/**
 	 * A successful special mission awards the attacking side. Hegemony gains move the bar up.
 	 * Tri-Tachyon gains move the bar down.
 	 */
@@ -324,6 +339,11 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		String place = market.getName() != null ? market.getName() : market.getId();
 		award(factionId, magnitude, place,
 				factionName(factionId) + " suffered a " + act + " at " + place + ".");
+		if ("raid".equals(act)) {
+			SAWDevastationScore.addRaid(market);
+		} else if ("tactical bombardment".equals(act)) {
+			SAWDevastationScore.addTacticalBombardment(market);
+		}
 	}
 
 	/**

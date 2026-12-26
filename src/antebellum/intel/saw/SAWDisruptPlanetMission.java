@@ -639,6 +639,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome
 				+ " Disruption lasts " + duration + ".");
 		awardVictoryPoints(target, raidTarget, duration);
+		SAWWarScoreListener.scoreDisruptRaid(target);
 		postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
 				+ " war-balance points.", false);
 		phase = Phase.RETURN;

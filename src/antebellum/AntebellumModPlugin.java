@@ -76,6 +76,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWDevastationIntel devastation = SAWDevastationIntel.get();
 			if (devastation != null) {
 				devastation.adoptInterestStages();
+				devastation.adoptMonthlyFactor();
 				AntebellumModPlugin.log.info("Antebellum: devastation bar " + devastation.getProgress()
 						+ "/" + devastation.getMaxProgress() + ", stages " + devastation.getStages().size());
 			}

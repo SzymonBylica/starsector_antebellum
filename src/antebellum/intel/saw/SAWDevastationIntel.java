@@ -1,6 +1,8 @@
 package antebellum.intel.saw;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import com.fs.starfarer.api.Global;
@@ -71,8 +73,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		setMaxProgress(PROGRESS_MAX);
 		setupStages();
 
-		addFactor(new SAWMonthlyFactor("War attrition",
-				"Placeholder. Every month of war costs ships, crews, convoys and infrastructure across the Sector.", 10));
+		addFactor(new SAWDevastationMonthlyFactor());
 	}
 
 	protected void setupStages() {
@@ -94,7 +95,36 @@ public class SAWDevastationIntel extends BaseEventIntel {
 
 	protected Object readResolve() {
 		adoptInterestStages();
+		adoptMonthlyFactor();
 		return this;
+	}
+
+	/**
+	 * A save from the placeholder +10 attrition keeps that monthly factor.
+	 * Replace it with the unrestricted-warfare tick.
+	 */
+	public void adoptMonthlyFactor() {
+		boolean found = false;
+		List<EventFactor> copy = new ArrayList<EventFactor>(getFactors());
+		for (int i = 0; i < copy.size(); i++) {
+			EventFactor factor = copy.get(i);
+			if (factor instanceof SAWDevastationMonthlyFactor) {
+				found = true;
+			} else if (factor instanceof SAWMonthlyFactor) {
+				removeFactor(factor);
+			}
+		}
+		if (!found) addFactor(new SAWDevastationMonthlyFactor());
+	}
+
+	/**
+	 * Monthly progress is applied on each economy tick. Skip those ticks during the
+	 * temporary ceasefire so a leftover fraction cannot still raise devastation.
+	 */
+	@Override
+	public void reportEconomyTick(int iterIndex) {
+		if (SAWCeasefire.isActive()) return;
+		super.reportEconomyTick(iterIndex);
 	}
 
 	/**
