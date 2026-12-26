@@ -1464,7 +1464,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		}
 		String message = factionName(winner.factionId) + " gains " + BONUS_POINTS
 				+ " bonus war-balance points for the battle at " + placeName(placeId) + ".";
-		AntebellumModPlugin.log.info("Antebellum: battle bonus " + message);
+		AntebellumModPlugin.log.info("Antebellum: battle bonus " + message + SAWLog.balanceTotal() + ".");
 		postMessage(message, false);
 		outcome = message;
 	}

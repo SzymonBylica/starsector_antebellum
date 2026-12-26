@@ -120,7 +120,7 @@ public class SAWAztlanNukeEffects {
 	public static void applyAftermath(String marketId) {
 		Strike strike = strikeFor(marketId);
 		if (strike == null) {
-			AntebellumModPlugin.log.warn("Antebellum: no strike aftermath for " + marketId + ".");
+			AntebellumModPlugin.log.warn("Antebellum: no strike aftermath for " + SAWLog.marketName(marketId) + ".");
 			return;
 		}
 		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(strike.memDone)) return;

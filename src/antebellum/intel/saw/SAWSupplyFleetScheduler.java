@@ -76,12 +76,12 @@ public class SAWSupplyFleetScheduler implements EveryFrameScript {
 
 	protected void trySpawn(String factionId, String token, String destId) {
 		if (!SAWSupplyFleetMission.destinationOwned(destId, factionId)) {
-			AntebellumModPlugin.log.info("Antebellum: supply-fleet schedule skipped; " + destId
+			AntebellumModPlugin.log.info("Antebellum: supply-fleet schedule skipped; " + SAWLog.marketName(destId)
 					+ " is not owned by " + factionId + ".");
 			return;
 		}
 		if (SAWSupplyFleetMission.isDestinationActive(destId)) {
-			AntebellumModPlugin.log.info("Antebellum: supply-fleet schedule skipped; " + destId
+			AntebellumModPlugin.log.info("Antebellum: supply-fleet schedule skipped; " + SAWLog.marketName(destId)
 					+ " already has a supply fleet.");
 			return;
 		}

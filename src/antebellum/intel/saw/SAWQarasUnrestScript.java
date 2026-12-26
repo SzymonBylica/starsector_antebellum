@@ -43,7 +43,7 @@ public class SAWQarasUnrestScript implements EveryFrameScript {
 	protected static boolean applyOrRefresh() {
 		MarketAPI market = findQaras();
 		if (market == null) {
-			AntebellumModPlugin.log.warn("Antebellum: Qaras market not found for unrest mark");
+			AntebellumModPlugin.log.warn("Antebellum: Qaras market not found for unrest mark in Yma");
 			return false;
 		}
 		if (market.isPlanetConditionMarketOnly()) return false;

@@ -2057,7 +2057,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				target.removeIndustry("commerce", MarketAPI.MarketInteractionMode.REMOTE, false);
 			}
 			target.reapplyIndustries();
-			AntebellumModPlugin.log.info("Antebellum: pirate Tibicena is no longer a free port and has no commerce industry.");
+			AntebellumModPlugin.log.info("Antebellum: pirate Tibicena is no longer a free port and has no commerce industry in Mayasura.");
 			return;
 		}
 		target.setFreePort(true);

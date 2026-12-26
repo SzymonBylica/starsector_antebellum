@@ -67,7 +67,8 @@ public class SAWCapitalFleets implements EveryFrameScript {
 		CampaignFleetAPI fleet = PersonalFleetScript.getFleet(scriptClass);
 		if (fleet == null) fleet = findFleetNamed(fleetName);
 		if (fleet != null) {
-			AntebellumModPlugin.log.info("Antebellum: turning off capital defense fleet " + fleetName);
+			AntebellumModPlugin.log.info("Antebellum: turning off capital defense fleet " + fleetName
+					+ SAWLog.in(SAWLog.fleetPlace(fleet)));
 			despawnFleet(fleet);
 		}
 		Global.getSector().removeScriptsOfClass(scriptClass);
@@ -76,13 +77,13 @@ public class SAWCapitalFleets implements EveryFrameScript {
 	protected static void restoreHegemonyFleet() {
 		if (Global.getSector().hasScript(SDFHegemony.class)) return;
 		new SDFHegemony();
-		AntebellumModPlugin.log.info("Antebellum: restored capital defense fleet script for Core Worlds Armada");
+		AntebellumModPlugin.log.info("Antebellum: restored capital defense fleet script for Core Worlds Armada in Aztlan");
 	}
 
 	protected static void restoreTriTachyonFleet() {
 		if (Global.getSector().hasScript(SDFTriTachyon.class)) return;
 		new SDFTriTachyon();
-		AntebellumModPlugin.log.info("Antebellum: restored capital defense fleet script for Capital Assurance Reserve");
+		AntebellumModPlugin.log.info("Antebellum: restored capital defense fleet script for Capital Assurance Reserve in Hybrasil");
 	}
 
 	protected static void ensureCapitalPatrol(String marketId, String factionId, String displayName) {

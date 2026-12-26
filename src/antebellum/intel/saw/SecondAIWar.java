@@ -5,6 +5,8 @@ import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.TextPanelAPI;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 
+import antebellum.AntebellumModPlugin;
+
 /**
  * Starts, ends and adjusts the Second AI War event (the balance and devastation meters).
  * Entry point for the console commands, the market debug menu, and the automatic March 189 start.
@@ -125,6 +127,7 @@ public class SecondAIWar {
 		if (balance == null || points == 0) return false;
 		balance.addFactor(new SAWDebugFactor(points), dialog);
 		balance.checkThresholds(dialog == null ? null : dialog.getTextPanel());
+		AntebellumModPlugin.log.info("Antebellum: war score debug " + points + SAWLog.balanceTotal() + ".");
 		return true;
 	}
 
@@ -132,6 +135,7 @@ public class SecondAIWar {
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();
 		if (devastation == null || points == 0) return false;
 		devastation.addFactor(new SAWDebugFactor(points), dialog);
+		AntebellumModPlugin.log.info("Antebellum: devastation debug " + points + SAWLog.devastationTotal() + ".");
 		return true;
 	}
 

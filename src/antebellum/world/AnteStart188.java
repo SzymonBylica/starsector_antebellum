@@ -50,7 +50,7 @@ public class AnteStart188 {
 			if (token != null) market = token.getMarket();
 		}
 		if (market == null) {
-			AntebellumModPlugin.log.warn("Antebellum: AnteStart188 could not find the Raesvelg market");
+			AntebellumModPlugin.log.warn("Antebellum: AnteStart188 could not find the Raesvelg market in Valhalla");
 			return;
 		}
 		if (market.hasCondition(AnteRaesvelgHydroponics.ID)) {

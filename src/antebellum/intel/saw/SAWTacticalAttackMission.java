@@ -203,7 +203,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		givePrepAssignments(resolved.source);
 
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
-		AntebellumModPlugin.log.info("Antebellum: tactical-attack spawned " + resolved.source.getName() + " -> "
+		AntebellumModPlugin.log.info("Antebellum: tactical-attack spawned " + factionDisplayName(attackerFactionId)
+				+ " " + resolved.source.getName() + " -> "
 				+ resolved.target.getName() + " attackerCombatFP=" + (int) attackerCombatFP
 				+ " attackerFP=" + (int) attackerSpawnFP
 				+ " defenderRoll=" + defenderRoll + " defenderCombatFP=" + (int) defenderCombatFP);
@@ -721,6 +722,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 				+ " and disrupted " + hit + ".";
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
 		balance.checkThresholds(null);
+		AntebellumModPlugin.log.info("Antebellum: war score " + target.getName() + ", " + desc + " " + points
+				+ SAWLog.balanceTotal() + ".");
 	}
 
 	protected void fail(String reason) {

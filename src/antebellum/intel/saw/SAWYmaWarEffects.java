@@ -59,7 +59,7 @@ public class SAWYmaWarEffects {
 	protected static void beginHananSequence(boolean fresh) {
 		SectorEntityToken hananToken = Global.getSector().getEntityById(ENTITY_HANAN);
 		if (!(hananToken instanceof PlanetAPI)) {
-			AntebellumModPlugin.log.warn("Antebellum: " + ENTITY_HANAN + " not found for planet-killer event");
+			AntebellumModPlugin.log.warn("Antebellum: " + ENTITY_HANAN + " not found for planet-killer event in Yma");
 			return;
 		}
 		PlanetAPI hanan = (PlanetAPI) hananToken;
@@ -105,7 +105,7 @@ public class SAWYmaWarEffects {
 	public static void applyVanillaKillaState() {
 		SectorEntityToken killaToken = Global.getSector().getEntityById(MARKET_KILLA);
 		if (!(killaToken instanceof PlanetAPI)) {
-			AntebellumModPlugin.log.warn("Antebellum: killa not found for decivilization");
+			AntebellumModPlugin.log.warn("Antebellum: killa not found for decivilization in Yma");
 			return;
 		}
 		PlanetAPI killa = (PlanetAPI) killaToken;
