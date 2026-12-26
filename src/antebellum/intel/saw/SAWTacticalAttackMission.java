@@ -114,6 +114,9 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure(targetIndex, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure(targetIndex, SAWCeasefire.BLOCK_MESSAGE);
+		}
 		if (isTargetActive(targetIndex)) {
 			return spawnFailure(targetIndex, "A tactical attack is already active for that target.");
 		}

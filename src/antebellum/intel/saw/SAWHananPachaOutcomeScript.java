@@ -109,6 +109,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		boolean shown = Misc.showRuleDialog(Global.getSector().getPlayerFleet(), "ante_sawHananPKOutcome");
 		if (shown) {
 			Global.getSector().getMemoryWithoutUpdate().set(SAWYmaWarEffects.MEM_HANAN_PK_DONE, true);
+			SAWCeasefire.markHananDialogShown();
 			dialogDone = true;
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();

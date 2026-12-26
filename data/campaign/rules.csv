@@ -69,9 +69,14 @@ AnteNGCCMD startDateOptions","Choose a start date. The Galatia Academy tutorial 
 # Second AI War: Hanan Pacha planet-killer outcome (playtest at devastation 200).
 ante_sawHananPKOutcome,ante_sawHananPKOutcome,,"ShowImageVisual illustrations bombard_saturation_result
 PlayCustomMusic music_encounter_tense
-SetShortcut ante_sawEventClose ""ESCAPE""","Hanan Pacha Destroyed
+SetShortcut ante_sawHananClose ""ESCAPE""","Hanan Pacha Destroyed
 
-Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:ante_sawEventClose:Close,
+Reports confirm what every spy-sat and survivor band has already guessed: a planet-killer weapon struck Hanan Pacha during the Second AI War. The crematory storms of an irradiated world are all that remain of millions. On Killa, the domes are open to vacuum; only ruins and hidden survivors endure.",0:ante_sawHananClose:Close,
+,,,,,,
+# Closing the Hanan Pacha window signs the temporary ceasefire. The war itself stays open.
+ante_sawHananClose,DialogOptionSelected,$option == ante_sawHananClose,"ResumeNormalMusic
+AnteCeasefireCMD
+DismissDialog",,,
 ,,,,,,
 # Second AI War: devastation 300 placeholder. Sun is not removed and faction leadership is unchanged.
 ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense

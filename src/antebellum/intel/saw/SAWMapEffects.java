@@ -130,6 +130,10 @@ public class SAWMapEffects {
 			return;
 		}
 
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			AntebellumModPlugin.log.info("Antebellum: devastation 500 delayed the Tibicena invasion during the ceasefire.");
+			return;
+		}
 		String result = SAWInvasionMission.spawnDebug();
 		if (result != null && result.startsWith("Invasion failed")) {
 			AntebellumModPlugin.log.warn("Antebellum: devastation 500 could not launch the Tibicena invasion: " + result);

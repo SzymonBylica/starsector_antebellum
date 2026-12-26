@@ -162,6 +162,9 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("unknown place", "The Second AI War event is not running. Use AnteWarStart first.");
 		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure("unknown place", SAWCeasefire.BLOCK_MESSAGE);
+		}
 		ResolveResult resolved = resolve(args);
 		if (!resolved.ok) return spawnFailure(resolved.placeName, resolved.error);
 		if (!allowBusy && isDestinationBusy(resolved.placeId)) {

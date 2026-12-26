@@ -14,6 +14,7 @@ import antebellum.intel.saw.SAWYmaWarEffects;
 import antebellum.intel.saw.SAWMapEffects;
 import antebellum.intel.saw.SAWBattleScheduler;
 import antebellum.intel.saw.SAWCapitalFleets;
+import antebellum.intel.saw.SAWCeasefire;
 import antebellum.intel.saw.SAWCommerceRaidScheduler;
 import antebellum.intel.saw.SAWSupplyFleetScheduler;
 import antebellum.intel.saw.SAWDisruptRaidScheduler;
@@ -79,11 +80,12 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			if (devastation != null) SAWMapEffects.ensurePirateFlips(devastation.getProgress());
 			if (devastation != null) SAWMapEffects.ensureQarasUnrest(devastation.getProgress());
 			if (devastation != null) SAWMapEffects.ensureSunStepsDown(devastation.getProgress());
-			if (devastation != null) SAWMapEffects.ensureKantaTibicenaInvasion(devastation.getProgress());
 			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {
 				SAWYmaWarEffects.ensureHananSequence();
 			}
 			SAWWarRelations.ensureForActiveWar();
+			SAWCeasefire.ensureForActiveWar();
+			if (devastation != null) SAWMapEffects.ensureKantaTibicenaInvasion(devastation.getProgress());
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();
 			SAWBattleScheduler.ensure();

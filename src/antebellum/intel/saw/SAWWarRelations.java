@@ -162,9 +162,57 @@ public class SAWWarRelations {
 	protected static void applyWartimePolicy() {
 		applyHostilitySuppression();
 		endUnwantedHostilityIntels();
+		if (SAWCeasefire.isActive()) {
+			applyCeasefireRelations();
+			keepCharteryNotHostileToTriTachyon();
+			return;
+		}
 		applyWartimeRelations();
 		keepCharteryNotHostileToTriTachyon();
 		keepWarHostilities();
+	}
+
+	/**
+	 * Ceasefire: Hegemony and Tri-Tachyon are not at war, but stay inhospitable.
+	 * The hostility intel for that pair is closed without ending the crisis.
+	 */
+	public static void applyCeasefireRelations() {
+		endWarHostilitiesQuietly();
+		SectorAPI sector = Global.getSector();
+		FactionAPI heg = sector.getFaction(Factions.HEGEMONY);
+		FactionAPI tt = sector.getFaction(Factions.TRITACHYON);
+		if (heg != null && tt != null) {
+			heg.setRelationship(tt.getId(), RepLevel.INHOSPITABLE);
+		}
+		for (String[] pair : buildNeutralPairs()) {
+			FactionAPI a = sector.getFaction(pair[0]);
+			FactionAPI b = sector.getFaction(pair[1]);
+			if (a == null || b == null) continue;
+			a.setRelationship(b.getId(), RepLevel.NEUTRAL);
+		}
+	}
+
+	/** After the ceasefire, put Hegemony and Tri-Tachyon back at war. */
+	public static void restoreWartimeHostilities() {
+		if (!SecondAIWar.isActive()) return;
+		applyWartimeRelations();
+		keepCharteryNotHostileToTriTachyon();
+		keepWarHostilities();
+	}
+
+	protected static void endWarHostilitiesQuietly() {
+		FactionHostilityManager manager = FactionHostilityManager.getInstance();
+		if (manager == null) return;
+		List<EveryFrameScript> copy = new ArrayList<EveryFrameScript>(manager.getActive());
+		for (int i = 0; i < copy.size(); i++) {
+			EveryFrameScript script = copy.get(i);
+			if (!(script instanceof FactionHostilityIntel)) continue;
+			FactionHostilityIntel intel = (FactionHostilityIntel) script;
+			if (!isWarHostility(intel)) continue;
+			if (!intel.isEnded() && !intel.isEnding()) {
+				intel.endImmediately();
+			}
+		}
 	}
 
 	protected static void applyHostilitySuppression() {

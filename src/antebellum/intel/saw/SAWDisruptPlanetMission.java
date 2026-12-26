@@ -127,6 +127,9 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure(pairIndex, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure(pairIndex, SAWCeasefire.BLOCK_MESSAGE);
+		}
 		if (isPairActive(pairIndex)) {
 			return spawnFailure(pairIndex, "A disrupt mission is already active for that pair.");
 		}

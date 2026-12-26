@@ -77,6 +77,9 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
 		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure(SAWCeasefire.BLOCK_MESSAGE);
+		}
 		if (activeCount() >= MAX_ACTIVE) {
 			return spawnFailure("Ten mercenary raids are already active.");
 		}

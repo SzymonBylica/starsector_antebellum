@@ -36,6 +36,7 @@ public class SecondAIWar {
 		mem.unset(SAWHananPachaOutcomeScript.MEM_START);
 		mem.unset(SAWSunStepsDownScript.MEM_DONE);
 		mem.unset(SAWWarEventDialogScript.MEM_START_DONE);
+		SAWCeasefire.clear();
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();
@@ -90,6 +91,7 @@ public class SecondAIWar {
 		SAWSupplyFleetScheduler.clear();
 		SAWCapitalFleets.restore();
 		SAWWarScoreListener.clear();
+		SAWCeasefire.clear();
 		endIntels();
 	}
 
@@ -147,6 +149,11 @@ public class SecondAIWar {
 		if (devastation != null) {
 			sb.append(" Devastation: ").append(devastation.getProgress()).append("/").append(devastation.getMaxProgress())
 				.append(", monthly ").append(signed(devastation.getMonthlyProgress())).append(".");
+		}
+		if (SAWCeasefire.isActive()) {
+			sb.append(" Ceasefire flag: on.");
+		} else {
+			sb.append(" Ceasefire flag: off.");
 		}
 		return sb.toString();
 	}

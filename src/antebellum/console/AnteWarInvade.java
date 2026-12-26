@@ -5,11 +5,13 @@ import org.lazywizard.console.Console;
 import antebellum.intel.saw.SAWInvasionMission;
 
 /**
- * AnteWarInvade: spawn a debug invasion. Empty args or pirates spawn the pirate invasion.
+ * AnteWarInvade: spawn a debug invasion. Options are named after the target planet.
+ * Empty args or tibicena spawn the pirate invasion of Tibicena.
  * ragnar spawns the Tri-Tachyon invasion of Ragnar Complex.
  * eochu spawns the Hegemony pacification of Eochu Bres.
- * aztlan spawns the Tri-Tachyon strike on Chicomoztoc.
+ * chicomoztoc spawns the Tri-Tachyon strike on Chicomoztoc.
  * culann spawns the Hegemony strike on Culann. There is no cooldown.
+ * Hidden aliases: pirates, aztlan, hybrasil.
  */
 public class AnteWarInvade extends AnteWarCommand {
 
@@ -20,12 +22,13 @@ public class AnteWarInvade extends AnteWarCommand {
 
 		String trimmed = args == null ? "" : args.trim();
 		if ("list".equalsIgnoreCase(trimmed) || "help".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarInvade [pirates|ragnar|eochu|aztlan|culann]. " + SAWInvasionMission.describeOptions());
+			Console.showMessage("AnteWarInvade [tibicena|ragnar|eochu|chicomoztoc|culann]. " + SAWInvasionMission.describeOptions());
 			return CommandResult.SUCCESS;
 		}
 
 		String result;
-		if (trimmed.isEmpty() || "pirates".equalsIgnoreCase(trimmed) || "debug".equalsIgnoreCase(trimmed)) {
+		if (trimmed.isEmpty() || "tibicena".equalsIgnoreCase(trimmed)
+				|| "pirates".equalsIgnoreCase(trimmed) || "debug".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnDebug();
 		} else if ("ragnar".equalsIgnoreCase(trimmed) || "ragnar_complex".equalsIgnoreCase(trimmed)
 				|| "tt".equalsIgnoreCase(trimmed) || "tritachyon".equalsIgnoreCase(trimmed)) {
@@ -34,14 +37,14 @@ public class AnteWarInvade extends AnteWarCommand {
 				|| "bres".equalsIgnoreCase(trimmed) || "hegemony".equalsIgnoreCase(trimmed)
 				|| "heg".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnEochu();
-		} else if ("aztlan".equalsIgnoreCase(trimmed) || "chicomoztoc".equalsIgnoreCase(trimmed)
-				|| "chico".equalsIgnoreCase(trimmed) || "capital".equalsIgnoreCase(trimmed)
+		} else if ("chicomoztoc".equalsIgnoreCase(trimmed) || "chico".equalsIgnoreCase(trimmed)
+				|| "aztlan".equalsIgnoreCase(trimmed) || "capital".equalsIgnoreCase(trimmed)
 				|| "nuke".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnAztlan();
 		} else if ("culann".equalsIgnoreCase(trimmed) || "hybrasil".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnCulann();
 		} else {
-			Console.showMessage("AnteWarInvade accepts pirates, ragnar, eochu, aztlan, or culann. "
+			Console.showMessage("AnteWarInvade accepts tibicena, ragnar, eochu, chicomoztoc, or culann. "
 					+ SAWInvasionMission.describeOptions());
 			return CommandResult.BAD_SYNTAX;
 		}
@@ -50,7 +53,7 @@ public class AnteWarInvade extends AnteWarCommand {
 		if (result != null && (result.contains("failed at") || result.startsWith("Failed")
 				|| result.contains("The Second AI War") || result.contains("already active")
 				|| result.contains("already owned") || result.contains("is missing")
-				|| result.contains("is not owned"))) {
+				|| result.contains("is not owned") || result.contains("ceasefire"))) {
 			return CommandResult.ERROR;
 		}
 		return CommandResult.SUCCESS;

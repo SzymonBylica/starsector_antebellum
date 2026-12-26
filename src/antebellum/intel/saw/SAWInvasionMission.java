@@ -45,7 +45,7 @@ import antebellum.AntebellumModPlugin;
  * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
  * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The other
  * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, the Hegemony pacification of Eochu Bres,
- * the Tri-Tachyon Aztlan strike, and the Hegemony Culann strike.
+ * the Tri-Tachyon Chicomoztoc strike, and the Hegemony Culann strike.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
  * and sends the attackers home. A nuke strike uses the same station fight and tactical bombardment,
  * then destroys the planet with the vanilla Sindria explosion instead of invading.
@@ -452,6 +452,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (!SecondAIWar.isActive()) {
 			return spawnFailure(targetKey, factionId, "The Second AI War event is not running. Use AnteWarStart first.");
 		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure(targetKey, factionId, SAWCeasefire.BLOCK_MESSAGE);
+		}
 		if (factionId == null || Global.getSector().getFaction(factionId) == null) {
 			return spawnFailure(targetKey, factionId, "Invading faction is missing.");
 		}
@@ -539,7 +542,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String describeOptions() {
-		return "Debug invasions. pirates: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
+		return "Debug invasions. tibicena: three pirate fleets from Kanta's Den [kantas_den] to Tibicena [tibicena], "
 				+ "a large fleet of 200, a medium fleet of 150, and a picket of 100 combat fleet points. "
 				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
 				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
@@ -552,12 +555,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "the same force sizes as the Ragnar invasion. Tri-Tachyon defenders muster at Eochu Bres and Culann and move to Eochu Bres. "
 				+ "The force fights the station if one is present, bombards, then pacifies for "
 				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
-				+ "aztlan: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
+				+ "chicomoztoc: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
 				+ "five large fleets of 220, three medium fleets of 160, and two pickets of 110. "
 				+ "Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide and move to Chicomoztoc. "
 				+ "The force fights the station if one is present, bombards, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
 				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
-				+ "the same force sizes as the Aztlan strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
+				+ "the same force sizes as the Chicomoztoc strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
 				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
 				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
 				+ "There is no spawn cooldown.";
