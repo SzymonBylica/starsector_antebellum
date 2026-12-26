@@ -15,6 +15,7 @@ import antebellum.intel.saw.SAWMapEffects;
 import antebellum.intel.saw.SAWBattleScheduler;
 import antebellum.intel.saw.SAWCapitalFleets;
 import antebellum.intel.saw.SAWCeasefire;
+import antebellum.intel.saw.SAWAntiRaiderPatrolScheduler;
 import antebellum.intel.saw.SAWCommerceRaidScheduler;
 import antebellum.intel.saw.SAWSupplyFleetScheduler;
 import antebellum.intel.saw.SAWDisruptRaidScheduler;
@@ -97,6 +98,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWTacticalAttackScheduler.ensure();
 			SAWBattleScheduler.ensure();
 			SAWCommerceRaidScheduler.ensure();
+			SAWAntiRaiderPatrolScheduler.ensure();
 			SAWSupplyFleetScheduler.ensure();
 			SAWCapitalFleets.ensure();
 			SAWWarScoreListener.ensure();
