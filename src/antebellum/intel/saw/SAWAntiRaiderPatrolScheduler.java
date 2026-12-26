@@ -8,9 +8,10 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * While the Second AI War is active, starts one Hegemony anti-raider patrol on a 30-day cooldown,
- * rolled within 20% each time.
+ * rolled within 20% each time, after Hanan Pacha has been destroyed.
  * A new patrol is skipped when 5 patrols are already active. Debug spawns may still raise the count to 10.
  * New combat spawns pause while the temporary ceasefire flag is set; a patrol already under way continues.
+ * {@code AnteWarPatrol} can still spawn a patrol before Hanan Pacha for testing.
  */
 public class SAWAntiRaiderPatrolScheduler implements EveryFrameScript {
 
@@ -54,6 +55,10 @@ public class SAWAntiRaiderPatrolScheduler implements EveryFrameScript {
 		float days = Global.getSector().getClock().convertToDays(amount);
 		interval.advance(days);
 		if (!interval.intervalElapsed()) return;
+		if (!SAWDevastationScore.hananDestroyed()) {
+			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol schedule skipped; Hanan Pacha has not happened.");
+			return;
+		}
 		if (SAWAntiRaiderPatrolMission.activeCount() >= SAWAntiRaiderPatrolMission.SCHEDULER_MAX_ACTIVE) {
 			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol schedule skipped; 5 patrols are already active.");
 			return;
