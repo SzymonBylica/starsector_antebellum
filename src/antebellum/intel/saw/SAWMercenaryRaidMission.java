@@ -444,7 +444,8 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 				AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure "
 						+ (!sourcePresent()
 								? "The source market disappeared."
-								: "The raid system or raid point disappeared."));
+								: "The raid system or raid point disappeared.")
+						+ SAWLog.in(systemName));
 			}
 			giveReturn();
 			maybeFinish();
@@ -452,7 +453,8 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		}
 		if (!fleetAlive(raider) || raider.isEmpty() || raiderDamaged()) {
 			AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure "
-					+ (raiderDamaged() ? "The mercenary raider was heavily damaged." : "The mercenary raider was destroyed."));
+					+ (raiderDamaged() ? "The mercenary raider was heavily damaged." : "The mercenary raider was destroyed.")
+					+ SAWLog.in(systemName));
 			giveReturn();
 			maybeFinish();
 			return;
@@ -506,7 +508,8 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		MarketAPI source = market(sourceId);
 		if (returnTimestamp != 0L
 				&& Global.getSector().getClock().getElapsedDaysSince(returnTimestamp) >= RETURN_DAYS) {
-			AntebellumModPlugin.log.info("Antebellum: mercenary-raid return timed out; despawning the raider.");
+			AntebellumModPlugin.log.info("Antebellum: mercenary-raid return timed out; despawning the raider"
+					+ SAWLog.in(systemName) + ".");
 			despawnFleet(raider);
 			finishRaid();
 			return;
@@ -526,12 +529,13 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		phase = Phase.DONE;
 		done = true;
 		refreshActiveFlag();
-		AntebellumModPlugin.log.info("Antebellum: mercenary-raid slot freed.");
+		AntebellumModPlugin.log.info("Antebellum: mercenary-raid slot freed" + SAWLog.in(systemName) + ".");
 	}
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
-		AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure War ended; mercenary raid cancelled.");
+		AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure War ended; mercenary raid cancelled"
+				+ SAWLog.in(systemName) + ".");
 		despawnFleet(raider);
 		done = true;
 		refreshActiveFlag();

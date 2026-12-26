@@ -33,9 +33,9 @@ public class AnteSector {
 	public static void apply(SectorAPI sector) {
 		reviveYma(sector);
 
-		reassignObjectives(sector.getStarSystem("Yma"), Factions.PIRATES, Factions.HEGEMONY);
-		reassignObjectives(sector.getStarSystem("Al Gebbar"), Factions.LUDDIC_PATH, Factions.INDEPENDENT);
-		reassignObjectives(sector.getStarSystem("Kumari Kandam"), Factions.PIRATES, Factions.INDEPENDENT);
+		reassignObjectives(sector.getStarSystem("Yma"), "Yma", Factions.PIRATES, Factions.HEGEMONY);
+		reassignObjectives(sector.getStarSystem("Al Gebbar"), "Al Gebbar", Factions.LUDDIC_PATH, Factions.INDEPENDENT);
+		reassignObjectives(sector.getStarSystem("Kumari Kandam"), "Kumari Kandam", Factions.PIRATES, Factions.INDEPENDENT);
 	}
 
 	protected static void reviveYma(SectorAPI sector) {
@@ -125,9 +125,10 @@ public class AnteSector {
 		return market;
 	}
 
-	public static void reassignObjectives(StarSystemAPI system, String fromFaction, String toFaction) {
+	public static void reassignObjectives(StarSystemAPI system, String systemName, String fromFaction, String toFaction) {
 		if (system == null) {
-			AntebellumModPlugin.log.error("Antebellum: star system not found while reassigning objectives to " + toFaction);
+			AntebellumModPlugin.log.error("Antebellum: star system " + systemName
+					+ " not found while reassigning objectives to " + toFaction);
 			return;
 		}
 		for (SectorEntityToken entity : system.getEntitiesWithTag(Tags.OBJECTIVE)) {

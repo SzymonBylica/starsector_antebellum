@@ -70,17 +70,18 @@ public class SAWAlliedConvoyScheduler implements EveryFrameScript {
 
 	protected void trySpawn(String sourceId) {
 		if (!SAWAlliedConvoyMission.sourceOwned(sourceId)) {
-			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; " + sourceId
+			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; " + SAWLog.marketName(sourceId)
 					+ " is not owned by its source faction.");
 			return;
 		}
 		if (!SAWAlliedConvoyMission.destinationOwned(sourceId)) {
-			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; destination for " + sourceId
+			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; destination for "
+					+ SAWLog.marketName(sourceId)
 					+ " is not owned by the receiving faction.");
 			return;
 		}
 		if (SAWAlliedConvoyMission.isSourceActive(sourceId)) {
-			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; " + sourceId
+			AntebellumModPlugin.log.info("Antebellum: allied-convoy schedule skipped; " + SAWLog.marketName(sourceId)
 					+ " already has an allied convoy.");
 			return;
 		}

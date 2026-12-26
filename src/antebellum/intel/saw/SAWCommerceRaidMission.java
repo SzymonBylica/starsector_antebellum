@@ -107,6 +107,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	protected boolean inBattle;
 	protected BattleAPI lastBattle;
 	protected Map<String, Float> battleTraders = new LinkedHashMap<String, Float>();
+	protected boolean lastFoughtPatrol;
 
 	public static String spawn(String args) {
 		if (!SecondAIWar.isActive()) {
@@ -413,7 +414,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			return;
 		}
 		if (!fleetAlive(raider) || raider.isEmpty() || raiderDamaged()) {
-			fail(raiderDamaged() ? "The commerce raider was heavily damaged." : "The commerce raider was destroyed.");
+			fail(raiderLossReason());
 			giveReturn();
 			maybeFinish();
 			return;
@@ -488,6 +489,7 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			if (battle != null) {
 				inBattle = true;
 				lastBattle = battle;
+				if (battleHasPatrol(battle)) lastFoughtPatrol = true;
 				recordBattleTraders(battle.getSnapshotBothSides(), true);
 				recordBattleTraders(battle.getBothSides(), false);
 				return;
@@ -495,10 +497,12 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		}
 		if (!inBattle) return;
 		inBattle = false;
+		if (battleHasPatrol(lastBattle)) lastFoughtPatrol = true;
 		String hit = damagedTraderFromBattle(lastBattle);
+		String hitName = traderNameFromBattle(lastBattle, hit);
 		lastBattle = null;
 		battleTraders.clear();
-		if (hit != null) succeed(hit);
+		if (hit != null) succeed(hit, hitName);
 	}
 
 	protected void recordBattleTraders(List<CampaignFleetAPI> fleets, boolean snapshot) {
@@ -843,11 +847,16 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 	}
 
 	protected void succeed(String traderId) {
+		succeed(traderId, null);
+	}
+
+	protected void succeed(String traderId, String traderName) {
 		if (outcomeLogged) return;
 		succeeded = true;
 		failed = false;
 		outcomeLogged = true;
-		outcome = "Commerce raid succeeded in " + systemName + ": a Hegemony trade fleet was destroyed or heavily damaged.";
+		String killed = traderName != null && traderName.length() > 0 ? traderName : "a Hegemony trade fleet";
+		outcome = "Commerce raid succeeded in " + systemName + ": killed trade fleet " + killed + ".";
 		AntebellumModPlugin.log.info("Antebellum: commerce-raid success " + outcome
 				+ " Fleet-loss scoring already awards that trade loss. No extra mission points.");
 		postMessage(outcome, false);
@@ -859,8 +868,71 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		succeeded = false;
 		outcomeLogged = true;
 		outcome = describeFailure(reason);
-		AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome);
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome + SAWLog.in(systemName));
 		postMessage(outcome, true);
+	}
+
+	protected String raiderLossReason() {
+		boolean damaged = raiderDamaged();
+		if (lastFoughtPatrol || currentBattleHasPatrol()) {
+			return damaged
+					? "The commerce raider died to a patrol and was heavily damaged."
+					: "The commerce raider died to a patrol.";
+		}
+		return damaged ? "The commerce raider was heavily damaged." : "The commerce raider was destroyed.";
+	}
+
+	protected boolean currentBattleHasPatrol() {
+		if (raider != null && raider.getBattle() != null) return battleHasPatrol(raider.getBattle());
+		return battleHasPatrol(lastBattle);
+	}
+
+	protected boolean battleHasPatrol(BattleAPI battle) {
+		if (battle == null) return false;
+		if (sideHasPatrol(battle.getSnapshotBothSides())) return true;
+		return sideHasPatrol(battle.getBothSides());
+	}
+
+	protected boolean sideHasPatrol(List fleets) {
+		if (fleets == null) return false;
+		for (int i = 0; i < fleets.size(); i++) {
+			Object raw = fleets.get(i);
+			if (!(raw instanceof CampaignFleetAPI)) continue;
+			CampaignFleetAPI fleet = (CampaignFleetAPI) raw;
+			if (fleet == raider) continue;
+			if (isPatrolFleet(fleet)) return true;
+		}
+		return false;
+	}
+
+	protected boolean isPatrolFleet(CampaignFleetAPI fleet) {
+		if (fleet == null) return false;
+		if (Misc.isPatrol(fleet)) return true;
+		if (fleet.getMemoryWithoutUpdate() == null) return false;
+		if (fleet.getMemoryWithoutUpdate().getBoolean(MemFlags.MEMORY_KEY_PATROL_FLEET)) return true;
+		return fleet.getMemoryWithoutUpdate().getBoolean(SAWAntiRaiderPatrolMission.MEM_FLEET);
+	}
+
+	protected String traderNameFromBattle(BattleAPI battle, String traderId) {
+		if (traderId == null) return null;
+		CampaignFleetAPI live = findFleetById(traderId);
+		if (live != null && live.getName() != null && live.getName().length() > 0) return live.getName();
+		if (battle == null) return null;
+		String named = traderNameIn(battle.getSnapshotBothSides(), traderId);
+		if (named != null) return named;
+		return traderNameIn(battle.getBothSides(), traderId);
+	}
+
+	protected String traderNameIn(List fleets, String traderId) {
+		if (fleets == null || traderId == null) return null;
+		for (int i = 0; i < fleets.size(); i++) {
+			Object raw = fleets.get(i);
+			if (!(raw instanceof CampaignFleetAPI)) continue;
+			CampaignFleetAPI fleet = (CampaignFleetAPI) raw;
+			if (!traderId.equals(fleet.getId())) continue;
+			if (fleet.getName() != null && fleet.getName().length() > 0) return fleet.getName();
+		}
+		return null;
 	}
 
 	protected void tickReturn() {
@@ -871,7 +943,8 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		MarketAPI source = market(sourceId);
 		if (returnTimestamp != 0L
 				&& Global.getSector().getClock().getElapsedDaysSince(returnTimestamp) >= RETURN_DAYS) {
-			AntebellumModPlugin.log.info("Antebellum: commerce-raid return timed out; despawning the raider.");
+			AntebellumModPlugin.log.info("Antebellum: commerce-raid return timed out; despawning the raider"
+					+ SAWLog.in(systemName) + ".");
 			despawnFleet(raider);
 			finishRaid();
 			return;
@@ -892,14 +965,14 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		phase = Phase.DONE;
 		done = true;
 		refreshActiveFlag();
-		AntebellumModPlugin.log.info("Antebellum: commerce-raid slot freed.");
+		AntebellumModPlugin.log.info("Antebellum: commerce-raid slot freed" + SAWLog.in(systemName) + ".");
 	}
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
 		if (!outcomeLogged) {
 			outcome = describeFailure("War ended; commerce raid cancelled.");
-			AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome);
+			AntebellumModPlugin.log.info("Antebellum: commerce-raid failure " + outcome + SAWLog.in(systemName));
 			outcomeLogged = true;
 		}
 		despawnFleet(raider);

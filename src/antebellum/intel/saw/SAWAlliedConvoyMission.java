@@ -428,7 +428,7 @@ public class SAWAlliedConvoyMission implements EveryFrameScript {
 			SAWWarScoreListener.scoreAlliedConvoyLoss(fleet, beneficiaryId, spawnFP, lastFP, destroyed);
 		}
 		String text = factionName(sourceFactionId) + " allied convoy lost: " + reason;
-		AntebellumModPlugin.log.info("Antebellum: allied-convoy loss " + text);
+		AntebellumModPlugin.log.info("Antebellum: allied-convoy loss " + text + SAWLog.in(destName()));
 		MarketAPI dest = market(destId);
 		if (fleetAlive(fleet) && dest != null && dest.getPrimaryEntity() != null
 				&& fleet.getContainingLocation() == dest.getPrimaryEntity().getContainingLocation()) {

@@ -493,7 +493,7 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			SAWWarScoreListener.scoreSupplyFleetLoss(fleet, factionId, spawnFP, lastFP, destroyed);
 		}
 		String text = factionName(factionId) + " supply fleet lost: " + reason;
-		AntebellumModPlugin.log.info("Antebellum: supply-fleet loss " + text);
+		AntebellumModPlugin.log.info("Antebellum: supply-fleet loss " + text + SAWLog.in(destName()));
 		MarketAPI dest = market(destId);
 		if (fleetAlive(fleet) && dest != null && dest.getPrimaryEntity() != null
 				&& fleet.getContainingLocation() == dest.getPrimaryEntity().getContainingLocation()) {

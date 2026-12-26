@@ -24,7 +24,7 @@ public class AnteStart179 {
 	public static void apply(SectorAPI sector) {
 		if (sector == null) return;
 		AnteFactions.apply(sector);
-		AnteSector.reassignObjectives(sector.getStarSystem("Askonia"), Factions.DIKTAT, AnteIds.CHARTERY);
+		AnteSector.reassignObjectives(sector.getStarSystem("Askonia"), "Askonia", Factions.DIKTAT, AnteIds.CHARTERY);
 		AntebellumModPlugin.log.info("Antebellum: AnteStart179 applied the Chartery of Opis Askonia setup");
 	}
 

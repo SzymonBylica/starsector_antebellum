@@ -195,7 +195,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		givePrepAssignments(resolved.source);
 
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
-		AntebellumModPlugin.log.info("Antebellum: disrupt-planet spawned " + resolved.source.getName() + " -> "
+		AntebellumModPlugin.log.info("Antebellum: disrupt-planet spawned " + factionDisplayName(attackerFactionId)
+				+ " " + resolved.source.getName() + " -> "
 				+ resolved.target.getName() + " attackerCombatFP=" + (int) attackerCombatFP
 				+ " attackerFP=" + (int) attackerSpawnFP
 				+ " defenderRoll=" + defenderRoll + " defenderCombatFP=" + (int) defenderCombatFP);
@@ -736,6 +737,8 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				+ " on " + target.getName() + " for " + duration + ".";
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
 		balance.checkThresholds(null);
+		AntebellumModPlugin.log.info("Antebellum: war score " + target.getName() + ", " + desc + " " + points
+				+ SAWLog.balanceTotal() + ".");
 	}
 
 	protected void fail(String reason) {

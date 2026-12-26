@@ -103,7 +103,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (!killaSwitched && bombardDays >= KILLA_SWITCH_AFTER_BOMBARD_DAYS) {
 			SAWYmaWarEffects.applyVanillaKillaState();
 			killaSwitched = true;
-			AntebellumModPlugin.log.info("Antebellum: Killa switched to the ruined state.");
+			AntebellumModPlugin.log.info("Antebellum: Killa switched to the ruined state in Yma.");
 		}
 
 		if (!switched && bombardDays >= SWITCH_AFTER_BOMBARD_DAYS) {
@@ -179,7 +179,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 				SAWBattleMission.PLACE_HANAN_PACHA, hold);
 		if (mission == null) {
 			battleSpawned = false;
-			AntebellumModPlugin.log.warn("Antebellum: Hanan Pacha destruction battle did not spawn.");
+			AntebellumModPlugin.log.warn("Antebellum: Hanan Pacha destruction battle did not spawn in Yma.");
 			return;
 		}
 		mission.markHananDestruction();
@@ -248,7 +248,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		SAWYmaWarEffects.applyVanillaHananPachaState(hanan);
 		switched = true;
 		SAWYmaWarEffects.postHananDecivilizedMessage();
-		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha switched to the ruined state.");
+		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha switched to the ruined state in Yma.");
 	}
 
 	/**

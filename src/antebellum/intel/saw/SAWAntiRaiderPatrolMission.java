@@ -621,7 +621,7 @@ public class SAWAntiRaiderPatrolMission implements EveryFrameScript {
 		if (outcomeLogged) return;
 		outcomeLogged = true;
 		outcome = describeFailure(reason);
-		AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol failure " + outcome);
+		AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol failure " + outcome + SAWLog.in(systemName));
 		postMessage(outcome, true);
 	}
 
@@ -633,7 +633,8 @@ public class SAWAntiRaiderPatrolMission implements EveryFrameScript {
 		MarketAPI source = market(sourceId);
 		if (returnTimestamp != 0L
 				&& Global.getSector().getClock().getElapsedDaysSince(returnTimestamp) >= RETURN_DAYS) {
-			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol return timed out; despawning the patrol.");
+			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol return timed out; despawning the patrol"
+					+ SAWLog.in(systemName) + ".");
 			despawnFleet(patrol);
 			finishPatrol();
 			return;
@@ -653,14 +654,14 @@ public class SAWAntiRaiderPatrolMission implements EveryFrameScript {
 		phase = Phase.DONE;
 		done = true;
 		refreshActiveFlag();
-		AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol slot freed.");
+		AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol slot freed" + SAWLog.in(systemName) + ".");
 	}
 
 	protected void abortBecauseWarEnded() {
 		if (done) return;
 		if (!outcomeLogged) {
 			outcome = describeFailure("War ended; anti-raider patrol cancelled.");
-			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol failure " + outcome);
+			AntebellumModPlugin.log.info("Antebellum: anti-raider-patrol failure " + outcome + SAWLog.in(systemName));
 			outcomeLogged = true;
 		}
 		despawnFleet(patrol);

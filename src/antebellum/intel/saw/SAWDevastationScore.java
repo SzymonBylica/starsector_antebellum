@@ -110,8 +110,9 @@ public class SAWDevastationScore {
 		String name = fleetName != null && fleetName.length() > 0 ? fleetName : "merchant fleet";
 		String lost = state != null ? state : "destroyed";
 		int points = merchantPointsFor(fleetPointsLost(fleet));
-		add(points, "Merchant fleet " + name + " " + lost,
-				"A merchant fleet was " + lost + ".");
+		String place = SAWLog.fleetPlace(fleet);
+		String desc = "Merchant fleet " + name + " " + lost + SAWLog.in(place);
+		add(points, desc, "A merchant fleet was " + lost + ".");
 	}
 
 	/**
@@ -163,7 +164,8 @@ public class SAWDevastationScore {
 		SAWDevastationIntel devastation = SAWDevastationIntel.get();
 		if (devastation == null) return;
 		devastation.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
-		AntebellumModPlugin.log.info("Antebellum: devastation +" + points + ", " + desc + ".");
+		AntebellumModPlugin.log.info("Antebellum: devastation +" + points + ", " + desc
+				+ SAWLog.devastationTotal() + ".");
 	}
 
 	protected static boolean isBelligerent(String factionId) {

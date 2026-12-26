@@ -23,6 +23,8 @@ import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipLocation;
 import com.fs.starfarer.api.ui.UIComponentAPI;
 import com.fs.starfarer.api.util.Misc;
 
+import antebellum.AntebellumModPlugin;
+
 /**
  * Sector-wide devastation caused by the Second AI War, built like vanilla's SDDevastation,
  * with Askonia-style stage icons and descriptions. The bar now runs from 0 to 600.
@@ -43,6 +45,9 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	public static final String KEY = "$ante_sawDevastation_ref";
 	/** Highest devastation level reached so far, kept after the war ends for endings and later content. */
 	public static final String MEM_LEVEL = "$ante_saw_devastationLevel";
+
+	/** Cycle * 12 + month of the last monthly devastation log. 0 means no month has been logged yet. */
+	protected int lastMonthlyLogKey;
 
 	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
 	public static enum Stage {
@@ -131,6 +136,26 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	public void reportEconomyTick(int iterIndex) {
 		if (SAWCeasefire.isActive()) return;
 		super.reportEconomyTick(iterIndex);
+		logMonthlyTick();
+	}
+
+	/**
+	 * One line when the campaign month changes. Economy ticks apply the monthly
+	 * amount in slices, so this does not log every tick.
+	 */
+	protected void logMonthlyTick() {
+		if (Global.getSector() == null || Global.getSector().getClock() == null) return;
+		int key = Global.getSector().getClock().getCycle() * 12 + Global.getSector().getClock().getMonth();
+		if (lastMonthlyLogKey <= 0) {
+			lastMonthlyLogKey = key;
+			return;
+		}
+		if (key == lastMonthlyLogKey) return;
+		lastMonthlyLogKey = key;
+		int monthly = SAWDevastationScore.monthlyPoints();
+		if (monthly == 0) return;
+		AntebellumModPlugin.log.info("Antebellum: devastation monthly +" + monthly
+				+ SAWLog.devastationTotal() + ".");
 	}
 
 	/**

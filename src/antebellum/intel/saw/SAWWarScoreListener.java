@@ -111,7 +111,8 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		if (fleetName == null || fleetName.length() == 0) fleetName = "fleet";
 		String state = destroyed ? "destroyed" : "heavily damaged";
 		award(factionId, magnitude, fleetName,
-				factionName(factionId) + " fleet " + fleetName + " was " + state + ".");
+				factionName(factionId) + " fleet " + fleetName + " was " + state + ".",
+				SAWLog.fleetPlace(snapshot));
 		if (Misc.isTrader(snapshot) || SAWDevastationScore.isOrdinaryMerchant(snapshot)) {
 			SAWDevastationScore.addMerchantLoss(snapshot, factionId, fleetName, state);
 		}
@@ -145,7 +146,8 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 			factionName = Global.getSector().getFaction(factionId).getDisplayName();
 		}
 		listener.award(factionId, magnitude, fleetName,
-				factionName + " fleet " + fleetName + " was " + state + ".");
+				factionName + " fleet " + fleetName + " was " + state + ".",
+				SAWLog.fleetPlace(fleet));
 		if (fleet != null) {
 			fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
 			rememberScoredId(fleet.getId());
@@ -180,7 +182,8 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 			factionName = Global.getSector().getFaction(beneficiaryId).getDisplayName();
 		}
 		listener.award(beneficiaryId, magnitude, fleetName,
-				factionName + " fleet " + fleetName + " was " + state + ".");
+				factionName + " fleet " + fleetName + " was " + state + ".",
+				SAWLog.fleetPlace(fleet));
 		if (fleet != null) {
 			fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
 			rememberScoredId(fleet.getId());
@@ -349,7 +352,8 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		int points = hegemony == success ? magnitude : -magnitude;
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
 		balance.checkThresholds(null);
-		AntebellumModPlugin.log.info("Antebellum: war score " + place + ", " + desc + " " + points + ".");
+		AntebellumModPlugin.log.info("Antebellum: war score " + place + ", " + desc + " " + points
+				+ SAWLog.balanceTotal() + ".");
 	}
 
 	/**
@@ -363,7 +367,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		int magnitude = SAWTacticalAttackMission.victoryPointsFor(market) * LOCATION_LOSS_MULT;
 		String place = market.getName() != null ? market.getName() : market.getId();
 		listener.award(losingFactionId, magnitude, place,
-				listener.factionName(losingFactionId) + " lost " + place + ".");
+				listener.factionName(losingFactionId) + " lost " + place + ".", null);
 	}
 
 	@Override
@@ -377,7 +381,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		if (!isBelligerent(factionId)) return;
 		String place = market.getName() != null ? market.getName() : market.getId();
 		award(factionId, magnitude, place,
-				factionName(factionId) + " suffered a " + act + " at " + place + ".");
+				factionName(factionId) + " suffered a " + act + " at " + place + ".", null);
 		if ("raid".equals(act)) {
 			SAWDevastationScore.addRaid(market);
 		} else if ("tactical bombardment".equals(act)) {
@@ -390,6 +394,10 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	 * Hegemony losses are negative, toward 0. Tri-Tachyon losses are positive, toward 500.
 	 */
 	protected void award(String losingFactionId, int magnitude, String place, String tooltip) {
+		award(losingFactionId, magnitude, place, tooltip, null);
+	}
+
+	protected void award(String losingFactionId, int magnitude, String place, String tooltip, String location) {
 		if (magnitude <= 0) return;
 		SAWBalanceIntel balance = SAWBalanceIntel.get();
 		if (balance == null) return;
@@ -397,8 +405,9 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		String desc = factionName(losingFactionId) + " lost " + place;
 		balance.addFactor(new SAWMissionFactor(points, desc, tooltip), null);
 		balance.checkThresholds(null);
-		AntebellumModPlugin.log.info("Antebellum: war score " + place + ", lost by " + factionName(losingFactionId)
-				+ ", " + magnitude + " points.");
+		AntebellumModPlugin.log.info("Antebellum: war score " + place + SAWLog.in(location)
+				+ ", lost by " + factionName(losingFactionId)
+				+ ", " + magnitude + " points" + SAWLog.balanceTotal() + ".");
 	}
 
 	protected boolean isBelligerent(String factionId) {
