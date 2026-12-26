@@ -175,6 +175,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	@Override
 	protected void advanceImpl(float amount) {
 		super.advanceImpl(amount);
+		SAWWarResources.noteIncomeChanges();
 		advanceWarResources(amount);
 		checkThresholds(getTextPanelForStageChange());
 	}
