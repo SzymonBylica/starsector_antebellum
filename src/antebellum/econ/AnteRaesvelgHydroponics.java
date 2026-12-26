@@ -11,8 +11,10 @@ import com.fs.starfarer.api.util.Pair;
 
 /**
  * Raesvelg hydroponics for the February 188 start.
- * Produces food the same way Farming does for the colony size, with no farmland modifier,
- * and demands heavy machinery the same way. It cannot be built. Vanilla Farming and farmland are not used.
+ * Produces food equal to colony size, with no farmland modifier.
+ * Demands volatiles at colony size minus 1, and heavy machinery at colony size minus 2.
+ * On size-5 Raesvelg that is 5 food, 4 volatiles, and 3 heavy machinery.
+ * A shortage of either input reduces food. It cannot be built. Vanilla Farming and farmland are not used.
  */
 public class AnteRaesvelgHydroponics extends BaseIndustry implements MarketImmigrationModifier {
 
@@ -23,10 +25,11 @@ public class AnteRaesvelgHydroponics extends BaseIndustry implements MarketImmig
 		super.apply(true);
 
 		int size = market.getSize();
-		demand(0, Commodities.HEAVY_MACHINERY, size - 3, BASE_VALUE_TEXT);
+		demand(0, Commodities.VOLATILES, size - 1, BASE_VALUE_TEXT);
+		demand(1, Commodities.HEAVY_MACHINERY, size - 2, BASE_VALUE_TEXT);
 		supply(0, Commodities.FOOD, size, BASE_VALUE_TEXT);
 
-		Pair<String, Integer> deficit = getMaxDeficit(Commodities.HEAVY_MACHINERY);
+		Pair<String, Integer> deficit = getMaxDeficit(Commodities.VOLATILES, Commodities.HEAVY_MACHINERY);
 		applyDeficitToProduction(0, deficit, Commodities.FOOD);
 
 		if (!isFunctional()) {
