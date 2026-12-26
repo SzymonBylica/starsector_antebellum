@@ -37,6 +37,12 @@ public class SAWCeasefire {
 		return SecondAIWar.isActive() && isActive();
 	}
 
+	/** Short ceasefire line for the Second AI War intel screen. */
+	public static String warScreenStatus() {
+		if (isActive()) return "Temporary ceasefire: active.";
+		return "Temporary ceasefire: inactive.";
+	}
+
 	public static String describe() {
 		if (!SecondAIWar.isActive()) {
 			return "The Second AI War event is not running. Ceasefire flag: "

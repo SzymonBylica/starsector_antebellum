@@ -244,6 +244,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 			info.addPara("Determines whether the Hegemony or Tri-Tachyon prevails in the war over the right to "
 					+ "inspect for illegal AI development. Neither side can afford to lose, and neither can quite afford "
 					+ "to win.", 0f);
+			info.addPara(SAWCeasefire.warScreenStatus(), 10f);
 		}
 	}
 
@@ -408,11 +409,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	protected void addWarResourcesPanel(TooltipMakerAPI main) {
 		float opad = 10f;
 		float barW = getBarWidth();
+		float colW = (barW - opad) / 2f;
 		Color heading = getFactionForUIColors().getBaseUIColor();
 		Color headingBg = getFactionForUIColors().getDarkUIColor();
-		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, opad);
-
-		float colW = (barW - opad) / 2f;
+		// Same span as the two faction columns below, which together match the war bar.
+		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, colW * 2f + opad, opad);
 		TooltipMakerAPI heg = main.beginSubTooltip(colW);
 		addWarResourceColumn(heg, Factions.HEGEMONY, hegemonyWarResources, colW);
 		main.endSubTooltip();
