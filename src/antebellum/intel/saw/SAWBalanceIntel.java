@@ -526,7 +526,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		EventStageData esd = getDataFor(stageId);
 		if (esd == null) return null;
 		if (esd.id == Stage.HEGEMONY_VICTORY) return Global.getSettings().getSpriteName("events", "ante_saw_hegemony");
-		if (esd.id == Stage.TRITACHYON_VICTORY) return Global.getSettings().getSpriteName("events", "ante_saw_tritachyon");
+		if (esd.id == Stage.TRITACHYON_VICTORY
+				|| esd.id == Stage.TRITACHYON_CLOSE
+				|| esd.id == Stage.TRITACHYON_ADVANTAGE) {
+			return Global.getSettings().getSpriteName("events", "ante_saw_tritachyon");
+		}
 		return Global.getSettings().getSpriteName("events", "ante_saw_desperate");
 	}
 
