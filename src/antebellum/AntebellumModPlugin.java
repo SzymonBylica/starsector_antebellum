@@ -44,6 +44,13 @@ public class AntebellumModPlugin extends BaseModPlugin {
 	}
 
 	@Override
+	public void onNewGameAfterEconomyLoad() {
+		if (AnteNGCCMD.isPendingSawStart()) {
+			AnteStart188.applyRaesvelg(Global.getSector());
+		}
+	}
+
+	@Override
 	public void onNewGameAfterTimePass() {
 		if (AnteNGCCMD.isPendingSawStart()) {
 			AnteStart188.setDate(Global.getSector());

@@ -11,17 +11,25 @@ import com.fs.starfarer.api.util.Misc;
 import antebellum.AntebellumModPlugin;
 
 /**
- * At devastation 200 a battle starts at Hanan Pacha, even if that world already has one.
- * Eighteen days later the destruction bombardment runs for 10 days, using the same glow as an invasion.
+ * At devastation 200 a battle is sent to Hanan Pacha, even if that world already has one.
+ * The destruction sequence starts when that battle actually starts: both lead fleets are
+ * at Hanan Pacha and their orders have changed to engage. Eighteen days after that start
+ * the destruction bombardment runs for 10 days, using the same glow as an invasion.
  * Six days into that animation, Hanan Pacha switches to the vanilla ruined state.
  * Killa's bombardment, type change, and the rest of its sequence happen one day earlier than before.
  * Killa gets the same bombardment glow from one day before that switch, for two days.
  * The battle stays open and keeps fighting through the Hanan animation.
+ * If the battle never forms, a failsafe starts the same sequence 25 days after devastation 200,
+ * seven days later than the old 18-day delay.
  */
 public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	public static final String MEM_START = "$ante_saw_hananSequenceStart";
+	/** Set when devastation 200 sends the battle and the sequence is still waiting to start. */
+	public static final String MEM_WAIT = "$ante_saw_hananBattleWaitStart";
 	public static final float BATTLE_WAIT_DAYS = 18f;
+	/** Old delay was 18 days after devastation 200. The failsafe is that delay plus 7 days. */
+	public static final float FAILSAFE_DAYS = BATTLE_WAIT_DAYS + 7f;
 	public static final float BOMBARD_DAYS = 10f;
 	public static final float SWITCH_AFTER_BOMBARD_DAYS = 6f;
 	public static final float KILLA_SWITCH_AFTER_BOMBARD_DAYS = 2f;
@@ -33,6 +41,9 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected boolean battleSpawned;
 	protected boolean switched;
 	protected boolean killaSwitched;
+	protected boolean waitingForBattle;
+	protected boolean battleCheckStopped;
+	protected SAWBattleMission destructionBattle;
 	protected float dialogDelayDays = 1f;
 	protected Boolean dialogDone;
 
@@ -59,14 +70,27 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		}
 
 		if (!started) {
-			started = true;
-			if (startTimestamp() == null) {
-				Global.getSector().getMemoryWithoutUpdate().set(MEM_START,
-						Long.valueOf(Global.getSector().getClock().getTimestamp()));
+			if (startTimestamp() != null) {
+				beginSequence("saved sequence start");
+				return;
 			}
-			spawnBattle();
-			AntebellumModPlugin.log.info("Antebellum: Hanan Pacha battle started. Destruction begins in "
-					+ (int) BATTLE_WAIT_DAYS + " days.");
+			if (!waitingForBattle) {
+				if (waitTimestamp() != null) {
+					waitingForBattle = true;
+				} else {
+					beginWait();
+					return;
+				}
+			}
+			if (!battleSpawned) spawnBattle();
+			if (!battleCheckStopped && destructionBattleEngaged()) {
+				beginSequence("battle fleets engaged");
+				return;
+			}
+			if (failsafeDue()) {
+				beginSequence("failsafe");
+				return;
+			}
 			return;
 		}
 
@@ -116,16 +140,84 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		}
 	}
 
+	/** Called by the destruction battle when both lead fleets change orders to engage. */
+	public void startFromBattle() {
+		if (started || isDone()) return;
+		beginSequence("battle fleets engaged");
+	}
+
+	protected void beginWait() {
+		waitingForBattle = true;
+		if (waitTimestamp() == null) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_WAIT,
+					Long.valueOf(Global.getSector().getClock().getTimestamp()));
+		}
+		spawnBattle();
+		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha battle sent. Destruction waits until both fleets engage, "
+				+ "or until the " + (int) FAILSAFE_DAYS + "-day failsafe.");
+	}
+
+	protected void beginSequence(String reason) {
+		if (started) return;
+		started = true;
+		waitingForBattle = false;
+		battleCheckStopped = true;
+		if (startTimestamp() == null) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_START,
+					Long.valueOf(Global.getSector().getClock().getTimestamp()));
+		}
+		Global.getSector().getMemoryWithoutUpdate().unset(MEM_WAIT);
+		if (!battleSpawned) spawnBattle();
+		holdBattleThroughSequence();
+		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha destruction sequence started (" + reason
+				+ "). Bombardment begins in " + (int) BATTLE_WAIT_DAYS + " days.");
+	}
+
 	protected void spawnBattle() {
 		if (battleSpawned) return;
 		battleSpawned = true;
-		float hold = BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart();
+		float hold = started
+				? BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart()
+				: FAILSAFE_DAYS + BATTLE_WAIT_DAYS + BOMBARD_DAYS;
 		if (hold < BOMBARD_DAYS) hold = BOMBARD_DAYS;
 		SAWBattleMission mission = SAWBattleMission.spawnDespiteExisting(
 				SAWBattleMission.PLACE_HANAN_PACHA, hold);
 		if (mission == null) {
+			battleSpawned = false;
 			AntebellumModPlugin.log.warn("Antebellum: Hanan Pacha destruction battle did not spawn.");
+			return;
 		}
+		mission.markHananDestruction();
+		destructionBattle = mission;
+	}
+
+	protected void holdBattleThroughSequence() {
+		SAWBattleMission mission = destructionBattle();
+		if (mission == null) return;
+		float hold = BATTLE_WAIT_DAYS + BOMBARD_DAYS - daysSinceStart();
+		if (hold < BOMBARD_DAYS) hold = BOMBARD_DAYS;
+		mission.holdFightingFor(hold);
+	}
+
+	/**
+	 * While waiting, look only at the two lead fleets of this destruction battle.
+	 * Does not scan the sector.
+	 */
+	protected boolean destructionBattleEngaged() {
+		SAWBattleMission mission = destructionBattle();
+		return mission != null && mission.destructionFightStarted();
+	}
+
+	protected SAWBattleMission destructionBattle() {
+		if (destructionBattle != null && !destructionBattle.isDone()) return destructionBattle;
+		destructionBattle = SAWBattleMission.findHananDestructionBattle();
+		return destructionBattle;
+	}
+
+	protected boolean failsafeDue() {
+		Long wait = waitTimestamp();
+		if (wait == null) return false;
+		return Global.getSector().getClock().getElapsedDaysSince(wait.longValue()) >= FAILSAFE_DAYS;
 	}
 
 	protected float daysSinceStart() {
@@ -134,8 +226,16 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		return Global.getSector().getClock().getElapsedDaysSince(start.longValue());
 	}
 
+	protected Long waitTimestamp() {
+		return timestamp(MEM_WAIT);
+	}
+
 	protected Long startTimestamp() {
-		Object raw = Global.getSector().getMemoryWithoutUpdate().get(MEM_START);
+		return timestamp(MEM_START);
+	}
+
+	protected Long timestamp(String key) {
+		Object raw = Global.getSector().getMemoryWithoutUpdate().get(key);
 		if (raw instanceof Long) return (Long) raw;
 		if (raw instanceof Number) return Long.valueOf(((Number) raw).longValue());
 		if (raw instanceof String) {

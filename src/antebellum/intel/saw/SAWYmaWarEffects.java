@@ -37,15 +37,24 @@ public class SAWYmaWarEffects {
 	/**
 	 * A save that already shows the ruined world is left alone.
 	 * A save that crossed 200 before the sequence finished gets the script back,
-	 * keeping the start time so the two-week wait continues.
+	 * keeping the battle wait or the sequence start time.
 	 */
 	public static void ensureHananSequence() {
 		beginHananSequence(false);
 	}
 
+	/** Starts the destruction sequence when the Hanan battle fleets engage. */
+	public static void startHananSequenceFromBattle() {
+		for (com.fs.starfarer.api.EveryFrameScript script : Global.getSector().getScripts()) {
+			if (script instanceof SAWHananPachaOutcomeScript && !script.isDone()) {
+				((SAWHananPachaOutcomeScript) script).startFromBattle();
+			}
+		}
+	}
+
 	/**
-	 * A fresh crossing of 200 starts the wait now. An older start time left in memory
-	 * would otherwise make the destruction happen at once, which is the old sequence.
+	 * A fresh crossing of 200 sends the Hanan battle and starts waiting for that fight.
+	 * An older start time left in memory would otherwise make the destruction happen at once.
 	 */
 	protected static void beginHananSequence(boolean fresh) {
 		SectorEntityToken hananToken = Global.getSector().getEntityById(ENTITY_HANAN);
@@ -61,6 +70,7 @@ public class SAWYmaWarEffects {
 		if (fresh) {
 			stopHananSequence();
 			Global.getSector().getMemoryWithoutUpdate().unset(SAWHananPachaOutcomeScript.MEM_START);
+			Global.getSector().getMemoryWithoutUpdate().unset(SAWHananPachaOutcomeScript.MEM_WAIT);
 			Global.getSector().getMemoryWithoutUpdate().unset(MEM_HANAN_PK_DONE);
 		} else if (sequenceRunning()) {
 			return;

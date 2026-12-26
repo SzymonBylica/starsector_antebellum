@@ -119,6 +119,8 @@ public class SAWBattleMission implements EveryFrameScript {
 	}
 
 	protected String placeId;
+	/** True for the Hanan Pacha destruction battle spawned at devastation 200. */
+	protected boolean hananDestruction;
 	protected Force triTachyon;
 	protected Force hegemony;
 	protected long startTimestamp;
@@ -181,6 +183,45 @@ public class SAWBattleMission implements EveryFrameScript {
 	public void holdFightingFor(float days) {
 		holdDays = days;
 		holdStarted = Global.getSector().getClock().getTimestamp();
+	}
+
+	public void markHananDestruction() {
+		hananDestruction = true;
+	}
+
+	public static SAWBattleMission findHananDestructionBattle() {
+		for (EveryFrameScript script : Global.getSector().getScripts()) {
+			if (!(script instanceof SAWBattleMission) || script.isDone()) continue;
+			SAWBattleMission mission = (SAWBattleMission) script;
+			if (mission.hananDestruction) return mission;
+		}
+		return null;
+	}
+
+	/**
+	 * True when both destruction-battle lead fleets are at Hanan Pacha and their orders
+	 * have changed to engage, or those fleets are already in a battle there.
+	 */
+	public boolean destructionFightStarted() {
+		if (!hananDestruction || !bothArrived()) return false;
+		CampaignFleetAPI tt = lead(triTachyon);
+		CampaignFleetAPI heg = lead(hegemony);
+		if (!fleetNearHanan(tt) || !fleetNearHanan(heg)) return false;
+		return fleetEngaging(tt, heg) && fleetEngaging(heg, tt);
+	}
+
+	protected boolean fleetNearHanan(CampaignFleetAPI fleet) {
+		SectorEntityToken destination = place();
+		if (destination == null || !fleetAlive(fleet) || fleet.isEmpty()) return false;
+		if (fleet.getContainingLocation() != destination.getContainingLocation()) return false;
+		float reach = destination.getRadius() + fleet.getRadius() + HOLD_MARGIN;
+		return Misc.getDistance(fleet, destination) <= reach;
+	}
+
+	protected boolean fleetEngaging(CampaignFleetAPI fleet, CampaignFleetAPI enemy) {
+		if (fleet == null || enemy == null) return false;
+		if (fleet.getBattle() != null) return true;
+		return assignmentIs(fleet, FleetAssignment.INTERCEPT, enemy);
 	}
 
 	protected boolean holdingFight() {
@@ -1327,6 +1368,9 @@ public class SAWBattleMission implements EveryFrameScript {
 			postMessage(fight, false);
 			engageEnemy(triTachyon, hegemony);
 			engageEnemy(hegemony, triTachyon);
+			if (hananDestruction && destructionFightStarted()) {
+				SAWYmaWarEffects.startHananSequenceFromBattle();
+			}
 		}
 	}
 
