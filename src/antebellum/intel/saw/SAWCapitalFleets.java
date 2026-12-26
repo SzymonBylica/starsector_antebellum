@@ -87,10 +87,17 @@ public class SAWCapitalFleets implements EveryFrameScript {
 
 	protected static void ensureCapitalPatrol(String marketId, String factionId, String displayName) {
 		MarketAPI capital = Global.getSector().getEconomy().getMarket(marketId);
+		String missingKey = "$ante_saw_capitalMissing_" + marketId;
 		if (capital == null || capital.getPrimaryEntity() == null) {
-			AntebellumModPlugin.log.info("Antebellum: capital market " + displayName + " (" + marketId
-					+ ") was not found. No substitute world used.");
+			if (!Global.getSector().getMemoryWithoutUpdate().getBoolean(missingKey)) {
+				Global.getSector().getMemoryWithoutUpdate().set(missingKey, true);
+				AntebellumModPlugin.log.info("Antebellum: capital market " + displayName + " (" + marketId
+						+ ") was not found. No substitute world used.");
+			}
 			return;
+		}
+		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(missingKey)) {
+			Global.getSector().getMemoryWithoutUpdate().unset(missingKey);
 		}
 		if (!factionId.equals(capital.getFactionId())) {
 			AntebellumModPlugin.log.info("Antebellum: " + capital.getName() + " is owned by " + capital.getFactionId()

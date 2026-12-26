@@ -71,6 +71,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 	protected long raidTimestamp;
 	protected long returnTimestamp;
 	protected boolean done;
+	protected boolean missingLogged;
 
 	public static String spawn(String args) {
 		if (!SecondAIWar.isActive()) {
@@ -433,6 +434,19 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 			maybeFinish();
 			return;
 		}
+		if (!sourcePresent() || huntSystem() == null
+				|| raidTarget == null || raidTarget.getContainingLocation() == null) {
+			if (!missingLogged) {
+				missingLogged = true;
+				AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure "
+						+ (!sourcePresent()
+								? "The source market disappeared."
+								: "The raid system or raid point disappeared."));
+			}
+			giveReturn();
+			maybeFinish();
+			return;
+		}
 		if (!fleetAlive(raider) || raider.isEmpty() || raiderDamaged()) {
 			AntebellumModPlugin.log.info("Antebellum: mercenary-raid failure "
 					+ (raiderDamaged() ? "The mercenary raider was heavily damaged." : "The mercenary raider was destroyed."));
@@ -495,8 +509,12 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 			return;
 		}
 		if (raider.getBattle() != null) return;
-		if (source != null && source.getPrimaryEntity() != null
-				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
+		if (source == null || source.getPrimaryEntity() == null) {
+			despawnFleet(raider);
+			finishRaid();
+			return;
+		}
+		if (!assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 			giveReturn();
 		}
 	}
@@ -614,6 +632,11 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 
 	protected MarketAPI market(String id) {
 		return Global.getSector().getEconomy().getMarket(id);
+	}
+
+	protected boolean sourcePresent() {
+		MarketAPI source = market(sourceId);
+		return source != null && source.getPrimaryEntity() != null;
 	}
 
 	protected SectorEntityToken sourceEntity() {

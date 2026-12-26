@@ -463,9 +463,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 
 		MarketAPI source = market(sourceId);
 		MarketAPI target = market(targetId);
-		if (source == null || target == null || source.getPrimaryEntity() == null || target.getPrimaryEntity() == null) {
-			fail("Target or source market disappeared.");
-			finishFleets(source);
+		if (!marketPresent(source) || !marketPresent(target)) {
+			endBecauseMarketsGone(source, target);
 			return;
 		}
 		if (phase != Phase.DONE && phase != Phase.RETURN) {
@@ -539,6 +538,8 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 		case RETURN:
 			if (SAWFleetDespawn.finished(attacker)) {
 				completeReturn();
+			} else if (!marketPresent(source)) {
+				despawnFleet(attacker);
 			} else if (attackerNeedsOrder(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 				giveReturnAssignments(source, true);
 			}
@@ -556,14 +557,19 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 			defender = null;
 			return;
 		}
-		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
-			MarketAPI defended = market(targetId);
-			SAWFleetDespawn.into(defender, defended != null ? defended.getPrimaryEntity() : null);
+		MarketAPI defended = market(targetId);
+		if (!marketPresent(defended)) {
+			despawnFleet(defender);
 			defender = null;
 			return;
 		}
-		MarketAPI target = market(targetId);
-		if (target == null || target.getPrimaryEntity() == null || defender.getBattle() != null) return;
+		if (Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS) {
+			SAWFleetDespawn.into(defender, defended.getPrimaryEntity());
+			defender = null;
+			return;
+		}
+		MarketAPI target = defended;
+		if (defender.getBattle() != null) return;
 		holdMissionCourse(defender);
 		if (isResupplying(defender)) return;
 		if (!assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
@@ -715,11 +721,40 @@ public class SAWTacticalAttackMission implements EveryFrameScript {
 	}
 
 	protected void fail(String reason) {
+		if (failed) return;
 		failed = true;
 		succeeded = false;
 		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		postMessage(outcome, true);
+	}
+
+	protected boolean marketPresent(MarketAPI market) {
+		return market != null && market.getPrimaryEntity() != null;
+	}
+
+	/**
+	 * A missing source or target must end the attack once. Surviving attackers return when the
+	 * source still exists, and despawn when it does not. A destroyed target stands the defender down.
+	 */
+	protected void endBecauseMarketsGone(MarketAPI source, MarketAPI target) {
+		if (!succeeded) fail("Target or source market disappeared.");
+		if (!marketPresent(target) && fleetAlive(defender)) {
+			despawnFleet(defender);
+			defender = null;
+		}
+		if (phase != Phase.DONE) {
+			phase = Phase.RETURN;
+			if (marketPresent(source) && fleetAlive(attacker) && !attacker.isEmpty()) {
+				giveReturnAssignments(source, true);
+			} else {
+				despawnFleet(attacker);
+			}
+		}
+		if (SAWFleetDespawn.finished(attacker) || !fleetAlive(attacker)) {
+			completeReturn();
+		}
+		maybeFinish();
 	}
 
 	protected String targetPlanetName() {

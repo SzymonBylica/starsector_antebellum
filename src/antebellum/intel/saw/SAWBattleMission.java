@@ -105,6 +105,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		boolean defeated;
 		boolean fightLogged;
 		boolean retreated;
+		boolean sourceGone;
 		/** True when this force spawned with more than one fleet and gathers before entering. */
 		boolean gatherTrip;
 		boolean gatherTimedOut;
@@ -945,6 +946,7 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (lead == null || source == null) {
 			despawnForce(force);
 			force.phase = Phase.DONE;
+			force.retreated = true;
 			return;
 		}
 		orderLead(lead, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source, 1000f,
@@ -1140,6 +1142,8 @@ public class SAWBattleMission implements EveryFrameScript {
 
 		refreshForceHostility(triTachyon);
 		refreshForceHostility(hegemony);
+		standDownMissingSource(triTachyon);
+		standDownMissingSource(hegemony);
 		tickForce(triTachyon, hegemony);
 		tickForce(hegemony, triTachyon);
 		resolveDefeats();
@@ -1445,15 +1449,32 @@ public class SAWBattleMission implements EveryFrameScript {
 		return fp;
 	}
 
+	protected void standDownMissingSource(Force force) {
+		if (force == null || force.phase == Phase.DONE) return;
+		if (sourceEntity(force) != null) return;
+		if (!force.sourceGone) {
+			force.sourceGone = true;
+			AntebellumModPlugin.log.info("Antebellum: battle " + factionName(force.factionId)
+					+ " source " + sourceName(force.sourceId)
+					+ " disappeared. The force is standing down. No substitute world used.");
+		}
+		giveRetreat(force);
+	}
+
 	protected void tickRetreat(Force force) {
 		boolean any = false;
 		SectorEntityToken source = sourceEntity(force);
+		if (source == null) {
+			despawnForce(force);
+			force.phase = Phase.DONE;
+			return;
+		}
 		for (int i = 0; i < force.fleets.size(); i++) {
 			CampaignFleetAPI fleet = force.fleets.get(i);
 			if (!fleetAlive(fleet)) continue;
 			any = true;
 			if (fleet.getBattle() != null || isResupplying(fleet)) continue;
-			if (source != null && !assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source)) {
+			if (!assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source)) {
 				if (fleet.getOrbit() != null) fleet.setOrbit(null);
 				fleet.clearAssignments();
 				holdMissionCourse(fleet);

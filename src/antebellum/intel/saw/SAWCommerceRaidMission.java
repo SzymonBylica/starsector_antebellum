@@ -394,6 +394,14 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 			maybeFinish();
 			return;
 		}
+		if (!sourcePresent() || huntSystem() == null) {
+			fail(!sourcePresent()
+					? "The source market disappeared."
+					: "The hunt system disappeared.");
+			giveReturn();
+			maybeFinish();
+			return;
+		}
 
 		noteBattle();
 		if (succeeded) {
@@ -867,8 +875,12 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 		}
 		if (raider.getBattle() != null) return;
 		limitTargetsToTradeFleets(raider);
-		if (source != null && source.getPrimaryEntity() != null
-				&& !assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
+		if (source == null || source.getPrimaryEntity() == null) {
+			despawnFleet(raider);
+			finishRaid();
+			return;
+		}
+		if (!assignmentIs(FleetAssignment.GO_TO_LOCATION_AND_DESPAWN, source.getPrimaryEntity())) {
 			giveReturn();
 		}
 	}
@@ -1034,6 +1046,11 @@ public class SAWCommerceRaidMission implements EveryFrameScript {
 
 	protected MarketAPI market(String id) {
 		return Global.getSector().getEconomy().getMarket(id);
+	}
+
+	protected boolean sourcePresent() {
+		MarketAPI source = market(sourceId);
+		return source != null && source.getPrimaryEntity() != null;
 	}
 
 	protected SectorEntityToken sourceEntity() {

@@ -1515,9 +1515,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 			maybeFinish();
 			return;
 		}
-		if (source == null || target == null || source.getPrimaryEntity() == null || target.getPrimaryEntity() == null) {
-			fail("Target or source market disappeared.");
-			finishFleets(source);
+		if (!marketPresent(source) || !marketPresent(target)) {
+			endBecauseMarketsGone(source, target);
 			return;
 		}
 		if (phase != Phase.DONE && phase != Phase.RETURN && phase != Phase.OCCUPY
@@ -1688,6 +1687,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		case RETURN:
 			if (!forcePresent()) {
 				completeReturn();
+			} else if (!marketPresent(source)) {
+				despawnAttackers();
 			} else {
 				giveReturnAssignments(source);
 			}
@@ -1733,7 +1734,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void tickDefenders(float days) {
-		MarketAPI target = market(targetId);
+		MarketAPI target = findMarket(targetId);
 		boolean expired = Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS;
 		for (int i = 0; i < defenders.size(); i++) {
 			CampaignFleetAPI fleet = defenders.get(i);
@@ -1741,12 +1742,17 @@ public class SAWInvasionMission implements EveryFrameScript {
 				defenders.set(i, null);
 				continue;
 			}
-			if (expired) {
-				SAWFleetDespawn.into(fleet, target != null ? target.getPrimaryEntity() : null);
+			if (!marketPresent(target)) {
+				despawnFleet(fleet);
 				defenders.set(i, null);
 				continue;
 			}
-			if (target == null || target.getPrimaryEntity() == null || fleet.getBattle() != null) continue;
+			if (expired) {
+				SAWFleetDespawn.into(fleet, target.getPrimaryEntity());
+				defenders.set(i, null);
+				continue;
+			}
+			if (fleet.getBattle() != null) continue;
 			holdMissionCourse(fleet);
 			if (isResupplying(fleet)) continue;
 			if (!defenderNearTarget(fleet, target)) {
@@ -2094,6 +2100,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void fail(String reason) {
+		if (failed) return;
 		failed = true;
 		succeeded = false;
 		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
@@ -2148,6 +2155,29 @@ public class SAWInvasionMission implements EveryFrameScript {
 		} else {
 			completeReturn();
 		}
+	}
+
+	protected boolean marketPresent(MarketAPI market) {
+		return market != null && market.getPrimaryEntity() != null;
+	}
+
+	/**
+	 * A missing source or target must end the invasion once. Surviving attackers return when the
+	 * source still exists, and despawn when it does not. A destroyed target stands defenders down.
+	 */
+	protected void endBecauseMarketsGone(MarketAPI source, MarketAPI target) {
+		if (!succeeded) fail("Target or source market disappeared.");
+		if (!marketPresent(target)) despawnDefenders();
+		if (phase != Phase.DONE) {
+			phase = Phase.RETURN;
+			if (marketPresent(source) && forceAlive()) {
+				giveReturnAssignments(source);
+			} else {
+				despawnAttackers();
+			}
+		}
+		if (!forcePresent()) completeReturn();
+		maybeFinish();
 	}
 
 	protected void completeReturn() {

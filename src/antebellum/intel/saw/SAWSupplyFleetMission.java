@@ -390,7 +390,12 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 				return;
 			}
 			MarketAPI dest = market(destId);
-			if (dest != null && SAWFleetDespawn.needsLandingOrder(fleet, dest.getPrimaryEntity())) {
+			if (dest == null || dest.getPrimaryEntity() == null) {
+				despawnFleet(fleet);
+				done = true;
+				return;
+			}
+			if (SAWFleetDespawn.needsLandingOrder(fleet, dest.getPrimaryEntity())) {
 				SAWFleetDespawn.into(fleet, dest.getPrimaryEntity());
 			}
 			return;
@@ -403,7 +408,11 @@ public class SAWSupplyFleetMission implements EveryFrameScript {
 			return;
 		}
 		MarketAPI dest = market(destId);
-		if (dest == null || !factionId.equals(dest.getFactionId())) {
+		if (dest == null || dest.getPrimaryEntity() == null) {
+			lose("The destination market disappeared.");
+			return;
+		}
+		if (!factionId.equals(dest.getFactionId())) {
 			lose("The destination is no longer owned by " + factionName(factionId) + ".");
 			return;
 		}
