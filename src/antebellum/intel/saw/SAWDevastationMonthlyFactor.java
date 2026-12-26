@@ -10,8 +10,8 @@ import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipCreator;
 import com.fs.starfarer.api.util.Misc;
 
 /**
- * Monthly unrestricted-warfare devastation. +14 before Hanan Pacha is destroyed,
- * +6 after that, and 0 while the temporary ceasefire is active.
+ * Monthly unrestricted-warfare devastation. +12 before Hanan Pacha is destroyed,
+ * +4 after that, and 0 while the temporary ceasefire is active.
  */
 public class SAWDevastationMonthlyFactor extends BaseEventFactor {
 
