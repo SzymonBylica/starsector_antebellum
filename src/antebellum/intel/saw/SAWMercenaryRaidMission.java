@@ -24,10 +24,13 @@ import com.fs.starfarer.api.util.Misc;
 import antebellum.AntebellumModPlugin;
 
 /**
- * Second AI War mercenary raider proof of concept. A fleet is created as the Persean League
+ * Second AI War mercenary raider. A fleet is created as the Persean League
  * or the Luddic Church from a world that faction still owns, so the hulls are local. The fleet
  * faction is then set to the Hegemony or Tri-Tachyon. The fleet travels to a system and fights
  * whoever its faction is hostile to. After 60 days in that system it returns home and despawns.
+ *
+ * Scheduled raids use the wartime lean: Church hulls fight as the Hegemony, and League hulls
+ * fight as Tri-Tachyon. Debug {@code AnteWarMercenary} can still pick the warring faction.
  *
  * Church worlds are often patrolled by the Knights of Ludd. This mission does not rewrite
  * Knights relations and does not keep the fleet clear of those patrols. A Church fleet set to
@@ -38,7 +41,7 @@ import antebellum.AntebellumModPlugin;
 public class SAWMercenaryRaidMission implements EveryFrameScript {
 
 	/** Medium-to-high combat fleet points. One value is rolled at spawn. */
-	public static final float[] SIZE_FP = {120f, 150f, 180f, 210f};
+	public static final float[] SIZE_FP = {110f, 140f, 170f, 200f};
 	public static final float PREP_DAYS = SAWDisruptPlanetMission.PREP_DAYS;
 	/** Two campaign months, matching the commerce-raid hunt. */
 	public static final float RAID_DAYS = SAWCommerceRaidMission.HUNT_DAYS;
@@ -91,6 +94,52 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		if (error != null) return spawnFailure(error);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
+	}
+
+	/**
+	 * Scheduled spawn for one local faction. Church hulls fight as the Hegemony.
+	 * League hulls fight as Tri-Tachyon. Source world and target system are random.
+	 */
+	public static String spawnForLocalFaction(String localFactionId) {
+		if (!SecondAIWar.isActive()) {
+			return spawnFailure("The Second AI War event is not running. Use AnteWarStart first.");
+		}
+		if (SAWCeasefire.blocksCombatSpawns()) {
+			return spawnFailure(SAWCeasefire.BLOCK_MESSAGE);
+		}
+		if (activeCount() >= MAX_ACTIVE) {
+			return spawnFailure("Ten mercenary raids are already active.");
+		}
+		String warFactionId = warFactionForLocal(localFactionId);
+		if (warFactionId == null) {
+			return spawnFailure("Scheduled mercenary raids need a League or Church source faction.");
+		}
+		Random random = new Random();
+		MarketAPI source = pickSourceForFaction(random, localFactionId);
+		if (source == null) {
+			return spawnFailure("No " + localFactionName(localFactionId) + " world is available as a mercenary source.");
+		}
+		StarSystemAPI system = pickSystem(random, source);
+		if (system == null) {
+			return spawnFailure("No star system is available for the mercenary raid.");
+		}
+		ResolveResult resolved = new ResolveResult();
+		resolved.ok = true;
+		resolved.sourceId = source.getId();
+		resolved.warFactionId = warFactionId;
+		resolved.systemId = system.getId();
+
+		SAWMercenaryRaidMission mission = new SAWMercenaryRaidMission();
+		String error = mission.begin(resolved);
+		if (error != null) return spawnFailure(error);
+		Global.getSector().addScript(mission);
+		return mission.describeSpawn();
+	}
+
+	public static String warFactionForLocal(String localFactionId) {
+		if (Factions.LUDDIC_CHURCH.equals(localFactionId)) return Factions.HEGEMONY;
+		if (Factions.PERSEAN.equals(localFactionId)) return Factions.TRITACHYON;
+		return null;
 	}
 
 	public static boolean isActive() {
@@ -267,6 +316,23 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		List<MarketAPI> sources = localSources();
 		if (sources.isEmpty()) return null;
 		return sources.get(random.nextInt(sources.size()));
+	}
+
+	protected static MarketAPI pickSourceForFaction(Random random, String factionId) {
+		List<MarketAPI> sources = new ArrayList<MarketAPI>();
+		List<MarketAPI> all = localSources();
+		for (int i = 0; i < all.size(); i++) {
+			MarketAPI market = all.get(i);
+			if (factionId != null && factionId.equals(market.getFactionId())) sources.add(market);
+		}
+		if (sources.isEmpty()) return null;
+		return sources.get(random.nextInt(sources.size()));
+	}
+
+	protected static String localFactionName(String localFactionId) {
+		if (Factions.LUDDIC_CHURCH.equals(localFactionId)) return "Church";
+		if (Factions.PERSEAN.equals(localFactionId)) return "League";
+		return localFactionId;
 	}
 
 	protected static StarSystemAPI pickSystem(Random random, MarketAPI source) {
@@ -658,8 +724,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 	}
 
 	protected String localFactionName() {
-		if (Factions.LUDDIC_CHURCH.equals(localFactionId)) return "Church";
-		return "League";
+		return localFactionName(localFactionId);
 	}
 
 	protected String warFactionName() {
