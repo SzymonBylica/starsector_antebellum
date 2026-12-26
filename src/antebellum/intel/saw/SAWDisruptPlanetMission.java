@@ -639,25 +639,36 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 				+ " at " + target.getName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: disrupt-planet " + outcome
 				+ " Disruption lasts " + duration + ".");
-		awardVictoryPoints(target, raidTarget, duration);
-		SAWWarScoreListener.scoreDisruptRaid(target);
-		postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
-				+ " war-balance points.", false);
+		boolean scored = SAWWarScoreListener.scoreDisruptRaid(target, raidTarget);
+		if (scored) {
+			awardVictoryPoints(target, raidTarget, duration);
+			postMessage(outcome + " " + attackerFactionName() + " gains " + victoryPointsFor(target)
+					+ " war-balance points.", false);
+		} else {
+			postMessage(outcome + " No mission points: " + raidTarget.getCurrentName()
+					+ " at " + target.getName() + " was already raided this war.", false);
+		}
 		phase = Phase.RETURN;
 		giveReturnAssignments(source, true);
+	}
+
+	/** True when at least one raidable industry on this market has not already awarded points this war. */
+	public static boolean hasUnscoredRaidIndustry(MarketAPI market) {
+		return pickRaidIndustry(market) != null;
 	}
 
 	/**
 	 * Even chance between the port and one other functional industry when both exist.
 	 * A disrupted industry is used only when no undisrupted choice remains.
+	 * An industry that already awarded raid points this war is skipped.
 	 */
-	protected Industry pickRaidIndustry(MarketAPI market) {
+	protected static Industry pickRaidIndustry(MarketAPI market) {
 		Industry picked = pickRaidIndustry(market, true);
 		if (picked != null) return picked;
 		return pickRaidIndustry(market, false);
 	}
 
-	protected Industry pickRaidIndustry(MarketAPI market, boolean functionalOnly) {
+	protected static Industry pickRaidIndustry(MarketAPI market, boolean functionalOnly) {
 		Random random = new Random();
 		Industry port = findPort(market, functionalOnly);
 		List<Industry> others = otherRaidIndustries(market, functionalOnly);
@@ -670,7 +681,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		return null;
 	}
 
-	protected Industry findPort(MarketAPI market, boolean functionalOnly) {
+	protected static Industry findPort(MarketAPI market, boolean functionalOnly) {
 		Industry spaceport = firstRaidIndustry(market, Industries.SPACEPORT, functionalOnly);
 		if (spaceport != null) return spaceport;
 		Industry megaport = firstRaidIndustry(market, Industries.MEGAPORT, functionalOnly);
@@ -681,7 +692,7 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		return null;
 	}
 
-	protected List<Industry> otherRaidIndustries(MarketAPI market, boolean functionalOnly) {
+	protected static List<Industry> otherRaidIndustries(MarketAPI market, boolean functionalOnly) {
 		List<Industry> others = new ArrayList<Industry>();
 		for (Industry industry : market.getIndustries()) {
 			if (isPort(industry)) continue;
@@ -690,13 +701,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		return others;
 	}
 
-	protected Industry firstRaidIndustry(MarketAPI market, String id, boolean functionalOnly) {
+	protected static Industry firstRaidIndustry(MarketAPI market, String id, boolean functionalOnly) {
 		if (!market.hasIndustry(id)) return null;
 		Industry industry = market.getIndustry(id);
 		return usableRaidIndustry(industry, functionalOnly) ? industry : null;
 	}
 
-	protected boolean usableRaidIndustry(Industry industry, boolean functionalOnly) {
+	protected static boolean usableRaidIndustry(Industry industry, boolean functionalOnly) {
 		if (industry == null || !industry.canBeDisrupted()) return false;
 		if (industry.getSpec() != null) {
 			if (industry.getSpec().hasTag(Industries.TAG_STATION)) return false;
@@ -704,10 +715,13 @@ public class SAWDisruptPlanetMission implements EveryFrameScript {
 		}
 		if (Industries.POPULATION.equals(industry.getId())) return false;
 		if (functionalOnly && (!industry.isFunctional() || industry.isDisrupted())) return false;
+		if (industry.getMarket() != null && SAWHostileActRecord.alreadyRaided(industry.getMarket(), industry)) {
+			return false;
+		}
 		return true;
 	}
 
-	protected boolean isPort(Industry industry) {
+	protected static boolean isPort(Industry industry) {
 		if (industry == null) return false;
 		if (Industries.SPACEPORT.equals(industry.getId()) || Industries.MEGAPORT.equals(industry.getId())) return true;
 		return industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT);

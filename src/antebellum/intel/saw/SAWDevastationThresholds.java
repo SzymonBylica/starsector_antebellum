@@ -6,7 +6,11 @@ package antebellum.intel.saw;
  */
 public class SAWDevastationThresholds {
 
-	/** Epiphany taken by the Pathers. Presentation only in this pass. */
+	/**
+	 * Epiphany taken by the Pathers.
+	 * Same kind of war threshold as the later pirate takeovers: crossing this value
+	 * changes who owns the world. Epiphany becomes a Luddic Path planet, not a free port.
+	 */
 	public static final int EPIPHANY_PATHERS = 50;
 
 	/**

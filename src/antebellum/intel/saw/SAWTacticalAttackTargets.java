@@ -125,6 +125,10 @@ public class SAWTacticalAttackTargets {
 					+ "; this tactical attack needs " + defender + " to still own the target.";
 			return result;
 		}
+		if (SAWHostileActRecord.alreadyBombarded(result.target)) {
+			result.error = result.target.getName() + " has already been tactically bombarded this war.";
+			return result;
+		}
 
 		result.attackerFactionId = attacker;
 		result.ok = true;

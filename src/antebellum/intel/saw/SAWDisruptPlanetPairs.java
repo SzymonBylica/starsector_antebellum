@@ -162,6 +162,11 @@ public class SAWDisruptPlanetPairs {
 					+ "; this raid needs " + defender + " to still own the target.";
 			return result;
 		}
+		if (!SAWDisruptPlanetMission.hasUnscoredRaidIndustry(result.target)) {
+			result.error = result.target.getName()
+					+ " has no industry left that can be raided again this war.";
+			return result;
+		}
 
 		result.attackerFactionId = attacker;
 		result.ok = true;

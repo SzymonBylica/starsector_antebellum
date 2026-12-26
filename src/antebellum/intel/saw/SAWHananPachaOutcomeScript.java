@@ -44,6 +44,9 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected SAWBattleMission destructionBattle;
 	protected float dialogDelayDays = 1f;
 	protected Boolean dialogDone;
+	protected boolean dialogShown;
+	protected boolean musicHeld;
+	public static final String HANAN_MUSIC = "music_encounter_tense";
 
 	public SAWHananPachaOutcomeScript(PlanetAPI hanan) {
 		this.hanan = hanan;
@@ -56,13 +59,25 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	@Override
 	public boolean runWhilePaused() {
-		return false;
+		return dialogShown;
 	}
 
 	@Override
 	public void advance(float amount) {
 		if (isDone()) return;
 		if (hanan == null) {
+			releaseHananMusic();
+			dialogDone = true;
+			return;
+		}
+
+		if (dialogShown) {
+			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
+			if (openUi != null && openUi.isShowingDialog()) {
+				holdHananMusic();
+				return;
+			}
+			releaseHananMusic();
 			dialogDone = true;
 			return;
 		}
@@ -129,9 +144,38 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (shown) {
 			Global.getSector().getMemoryWithoutUpdate().set(SAWYmaWarEffects.MEM_HANAN_PK_DONE, true);
 			SAWCeasefire.markHananDialogShown();
-			dialogDone = true;
+			dialogShown = true;
+			holdHananMusic();
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();
+		}
+	}
+
+	/**
+	 * The outcome rule already calls PlayCustomMusic. Docked independent-market music
+	 * can replace that track, so the script holds {@link #HANAN_MUSIC} until the dialog closes.
+	 */
+	protected void holdHananMusic() {
+		if (Global.getSoundPlayer() == null) return;
+		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
+		// getCurrentMusicId returns the file name, not the music-set id.
+		String current = Global.getSoundPlayer().getCurrentMusicId();
+		boolean tensePlaying = current != null && current.contains("campaign_tense_encounter");
+		if (!tensePlaying) {
+			Global.getSoundPlayer().playCustomMusic(1, 1, HANAN_MUSIC, true);
+			if (!musicHeld) {
+				AntebellumModPlugin.log.info("Antebellum: Hanan Pacha outcome is playing " + HANAN_MUSIC + ".");
+			}
+			musicHeld = true;
+		}
+	}
+
+	protected void releaseHananMusic() {
+		if (!musicHeld) return;
+		musicHeld = false;
+		if (Global.getSoundPlayer() != null) {
+			Global.getSoundPlayer().setSuspendDefaultMusicPlayback(false);
+			Global.getSoundPlayer().restartCurrentMusic();
 		}
 	}
 

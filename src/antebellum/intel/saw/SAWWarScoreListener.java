@@ -295,13 +295,13 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	@Override
 	public void reportRaidForValuablesFinishedBeforeCargoShown(InteractionDialogAPI dialog, MarketAPI market,
 			TempData actionData, com.fs.starfarer.api.campaign.CargoAPI loot) {
-		scoreHostileAct(market, RAID_POINTS, "raid");
+		scoreRaid(market, null);
 	}
 
 	@Override
 	public void reportRaidToDisruptFinished(InteractionDialogAPI dialog, MarketAPI market, TempData actionData,
 			Industry industry) {
-		scoreHostileAct(market, RAID_POINTS, "raid");
+		scoreRaid(market, industry);
 	}
 
 	@Override
@@ -313,20 +313,28 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	 * Player bombardments arrive through the hostile-act listener. Scripted bombardments, such as an
 	 * invasion fleet or a tactical attack, call this directly. The score follows the market's current owner.
 	 */
-	public static void scoreTacticalBombardment(MarketAPI market) {
-		new SAWWarScoreListener().scoreHostileAct(market, TACTICAL_BOMBARD_POINTS, "tactical bombardment");
+	public static boolean scoreTacticalBombardment(MarketAPI market) {
+		return new SAWWarScoreListener().scoreBombardment(market);
 	}
 
 	/**
 	 * A successful scripted disrupt raid awards victory points in the mission.
 	 * That same success adds the small raid devastation. Player raids arrive through
-	 * the hostile-act listener instead.
+	 * the hostile-act listener instead. Returns false when this industry already
+	 * awarded raid points this war.
 	 */
-	public static void scoreDisruptRaid(MarketAPI market) {
-		if (!SecondAIWar.isActive() || market == null) return;
+	public static boolean scoreDisruptRaid(MarketAPI market, Industry industry) {
+		if (!SecondAIWar.isActive() || market == null || industry == null) return false;
 		SAWWarScoreListener listener = new SAWWarScoreListener();
-		if (!listener.isBelligerent(market.getFactionId())) return;
-		SAWDevastationScore.addRaid(market);
+		if (!listener.isBelligerent(market.getFactionId())) return false;
+		if (SAWHostileActRecord.alreadyRaided(market, industry)) {
+			AntebellumModPlugin.log.info("Antebellum: no raid points at " + market.getName()
+					+ "; " + industry.getCurrentName() + " was already raided this war.");
+			return false;
+		}
+		SAWHostileActRecord.markRaided(market, industry);
+		SAWDevastationScore.addRaid(market, industry);
+		return true;
 	}
 
 	/**
@@ -382,11 +390,57 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		String place = market.getName() != null ? market.getName() : market.getId();
 		award(factionId, magnitude, place,
 				factionName(factionId) + " suffered a " + act + " at " + place + ".", null);
-		if ("raid".equals(act)) {
-			SAWDevastationScore.addRaid(market);
-		} else if ("tactical bombardment".equals(act)) {
-			SAWDevastationScore.addTacticalBombardment(market);
+		if ("saturation bombardment".equals(act)) {
+			SAWDevastationScore.addSaturationBombardment(market);
 		}
+	}
+
+	/**
+	 * A tactical bombardment awards points only the first time that market is
+	 * bombarded this war. Later bombardments of the same market add nothing.
+	 */
+	protected boolean scoreBombardment(MarketAPI market) {
+		if (!SecondAIWar.isActive() || market == null) return false;
+		String factionId = market.getFactionId();
+		if (!isBelligerent(factionId)) return false;
+		if (SAWHostileActRecord.alreadyBombarded(market)) {
+			AntebellumModPlugin.log.info("Antebellum: no tactical bombardment points at "
+					+ market.getName() + "; that place was already bombarded this war.");
+			return false;
+		}
+		SAWHostileActRecord.markBombarded(market);
+		scoreHostileAct(market, TACTICAL_BOMBARD_POINTS, "tactical bombardment");
+		SAWDevastationScore.addTacticalBombardment(market);
+		return true;
+	}
+
+	/**
+	 * A disrupt raid awards points only for an industry that has not already been
+	 * raided this war. A valuables raid awards points only once per market.
+	 */
+	protected void scoreRaid(MarketAPI market, Industry industry) {
+		if (!SecondAIWar.isActive() || market == null) return;
+		String factionId = market.getFactionId();
+		if (!isBelligerent(factionId)) return;
+		if (industry == null) {
+			if (SAWHostileActRecord.alreadyValuables(market)) {
+				AntebellumModPlugin.log.info("Antebellum: no valuables-raid points at "
+						+ market.getName() + "; that place was already raided for valuables this war.");
+				return;
+			}
+			SAWHostileActRecord.markValuables(market);
+			scoreHostileAct(market, RAID_POINTS, "raid");
+			SAWDevastationScore.addRaid(market);
+			return;
+		}
+		if (SAWHostileActRecord.alreadyRaided(market, industry)) {
+			AntebellumModPlugin.log.info("Antebellum: no raid points at " + market.getName()
+					+ "; " + industry.getCurrentName() + " was already raided this war.");
+			return;
+		}
+		SAWHostileActRecord.markRaided(market, industry);
+		scoreHostileAct(market, RAID_POINTS, "raid");
+		SAWDevastationScore.addRaid(market, industry);
 	}
 
 	/**

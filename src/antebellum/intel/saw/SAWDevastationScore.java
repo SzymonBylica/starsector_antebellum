@@ -8,19 +8,22 @@ import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
+import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.ids.Industries;
 import com.fs.starfarer.api.util.Misc;
 
 import antebellum.AntebellumModPlugin;
 
 /**
  * One-time Second AI War devastation. A single raid stays below one post-Hanan
- * monthly tick, a typical merchant loss matches that tick, and a tactical
+ * monthly tick, a typical merchant loss is a little above that tick, and a tactical
  * bombardment is larger than one pre-Hanan monthly tick. Merchant losses scale
- * slightly from the old +4 baseline by lost fleet points. Tactical bombardments
- * scale by market size: size 3 stays at 15, and size 8 is 30. Size 5 is 21.
+ * by lost fleet points. A spaceport raid adds 2 more than another raid.
+ * Strategic bombing adds 100. Tactical bombardments scale by market size:
+ * size 3 stays at 15, and size 8 is 30. Size 5 is 21.
  */
 public class SAWDevastationScore {
 
@@ -28,10 +31,14 @@ public class SAWDevastationScore {
 	public static final int MONTHLY_AFTER_HANAN = 4;
 	/** Small. A single raid stays below one monthly tick, including after Hanan Pacha. */
 	public static final int RAID_POINTS = 2;
+	/** Extra devastation when the raided industry is a spaceport or megaport. */
+	public static final int SPACEPORT_RAID_EXTRA = 2;
+	/** Strategic, saturation bombardment. */
+	public static final int SATURATION_POINTS = 100;
 	/** Baseline ordinary merchant loss. A typical destroyed convoy stays at this amount. */
-	public static final int MERCHANT_POINTS = 4;
-	public static final int MERCHANT_POINTS_SMALL = 3;
-	public static final int MERCHANT_POINTS_LARGE = 5;
+	public static final int MERCHANT_POINTS = 5;
+	public static final int MERCHANT_POINTS_SMALL = 4;
+	public static final int MERCHANT_POINTS_LARGE = 6;
 	/** Lost fleet points for a small ordinary merchant. At or below this awards {@link #MERCHANT_POINTS_SMALL}. */
 	public static final float MERCHANT_FP_SMALL = 20f;
 	/** Lost fleet points for a typical ordinary merchant. This awards {@link #MERCHANT_POINTS}. */
@@ -67,9 +74,36 @@ public class SAWDevastationScore {
 	}
 
 	public static void addRaid(MarketAPI market) {
+		addRaid(market, null);
+	}
+
+	public static void addRaid(MarketAPI market, Industry industry) {
 		if (market == null) return;
 		String place = market.getName() != null ? market.getName() : market.getId();
-		add(RAID_POINTS, "Raid at " + place, "A raid at " + place + " added devastation.");
+		int points = RAID_POINTS;
+		String desc = "Raid at " + place;
+		String tooltip = "A raid at " + place + " added devastation.";
+		if (isPort(industry)) {
+			points += SPACEPORT_RAID_EXTRA;
+			desc = "Spaceport raid at " + place;
+			tooltip = "A spaceport raid at " + place + " added devastation.";
+		}
+		add(points, desc, tooltip);
+	}
+
+	public static void addSaturationBombardment(MarketAPI market) {
+		if (market == null) return;
+		String place = market.getName() != null ? market.getName() : market.getId();
+		add(SATURATION_POINTS, "Strategic bombing of " + place,
+				"Strategic bombing of " + place + " added devastation.");
+	}
+
+	protected static boolean isPort(Industry industry) {
+		if (industry == null) return false;
+		if (Industries.SPACEPORT.equals(industry.getId()) || Industries.MEGAPORT.equals(industry.getId())) {
+			return true;
+		}
+		return industry.getSpec() != null && industry.getSpec().hasTag(Industries.TAG_SPACEPORT);
 	}
 
 	public static void addTacticalBombardment(MarketAPI market) {
@@ -116,7 +150,7 @@ public class SAWDevastationScore {
 	}
 
 	/**
-	 * Lost fleet points at or below 20 award 3. Lost fleet points at or above 80 award 5.
+	 * Lost fleet points at or below 20 award 4. Lost fleet points at or above 80 award 6.
 	 * A typical destroyed convoy of about 50 fleet points stays at {@link #MERCHANT_POINTS}.
 	 * Same lost-fleet-point input as {@link SAWWarScoreListener#pointsForLoss(float)}.
 	 */
