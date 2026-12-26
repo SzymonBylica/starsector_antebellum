@@ -16,16 +16,16 @@ import com.fs.starfarer.api.util.Misc;
 import antebellum.AntebellumModPlugin;
 
 /**
- * One-time Second AI War devastation. Amounts stay below one post-Hanan monthly tick
- * for a single raid or merchant loss, and a tactical bombardment is larger than one
- * pre-Hanan monthly tick. Merchant losses scale slightly from the old +4 baseline
- * by lost fleet points. Tactical bombardments scale by market size: size 3 stays
- * at 15, and size 8 is 30. Size 5 is 21.
+ * One-time Second AI War devastation. A single raid stays below one post-Hanan
+ * monthly tick, a typical merchant loss matches that tick, and a tactical
+ * bombardment is larger than one pre-Hanan monthly tick. Merchant losses scale
+ * slightly from the old +4 baseline by lost fleet points. Tactical bombardments
+ * scale by market size: size 3 stays at 15, and size 8 is 30. Size 5 is 21.
  */
 public class SAWDevastationScore {
 
-	public static final int MONTHLY_BEFORE_HANAN = 14;
-	public static final int MONTHLY_AFTER_HANAN = 6;
+	public static final int MONTHLY_BEFORE_HANAN = 12;
+	public static final int MONTHLY_AFTER_HANAN = 4;
 	/** Small. A single raid stays below one monthly tick, including after Hanan Pacha. */
 	public static final int RAID_POINTS = 2;
 	/** Baseline ordinary merchant loss. A typical destroyed convoy stays at this amount. */
