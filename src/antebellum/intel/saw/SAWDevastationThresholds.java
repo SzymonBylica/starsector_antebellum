@@ -51,6 +51,12 @@ public class SAWDevastationThresholds {
 	/** Derinkuyu Mining Station unrest and rebellion. Presentation only in this pass. */
 	public static final int DERINKUYU_REBELLION = 400;
 
+	/**
+	 * Port Tse taken over by mercenaries.
+	 * Port Tse becomes a pirate free port, using the same flip as Garnir, Donn, and Kanni.
+	 */
+	public static final int PORT_TSE_MERCENARIES = 450;
+
 	/** Kanta invades Tibicena. Launches the existing pirate invasion mission. */
 	public static final int KANTA_TIBICENA = 500;
 

@@ -47,6 +47,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		LEVEL_3,
 		KANNI,
 		LEVEL_4,
+		PORT_TSE,
 		KANTA,
 		NACHIKETA,
 		FINAL,
@@ -85,6 +86,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		addStage(Stage.LEVEL_3, SAWDevastationThresholds.SUN_STEPS_DOWN, StageIconSize.LARGE);
 		addStage(Stage.KANNI, SAWDevastationThresholds.KANNI_MERCENARIES, StageIconSize.SMALL);
 		addStage(Stage.LEVEL_4, SAWDevastationThresholds.DERINKUYU_REBELLION, StageIconSize.SMALL);
+		addStage(Stage.PORT_TSE, SAWDevastationThresholds.PORT_TSE_MERCENARIES, StageIconSize.SMALL);
 		addStage(Stage.KANTA, SAWDevastationThresholds.KANTA_TIBICENA, StageIconSize.SMALL);
 		addStage(Stage.NACHIKETA, SAWDevastationThresholds.NACHIKETA_BOMBING, StageIconSize.SMALL);
 		addStage(Stage.FINAL, SAWDevastationThresholds.EOCHU_BRES_ATTACKED, StageIconSize.LARGE);
@@ -115,6 +117,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 				&& getDataFor(Stage.KANNI) != null
 				&& derinkuyu != null
 				&& derinkuyu.iconSize == StageIconSize.SMALL
+				&& getDataFor(Stage.PORT_TSE) != null
 				&& getDataFor(Stage.KANTA) != null
 				&& getDataFor(Stage.NACHIKETA) != null
 				&& end != null
@@ -238,6 +241,10 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			info.addPara("Stations and mining habitats grow restless. Work crews speak of rebellion, and the fleets "
 					+ "that once held them in place are thinner every week.", initPad);
 			addWhitePeaceNote(info);
+		} else if (stageId == Stage.PORT_TSE) {
+			info.addPara("Hired guns on a company station have stopped waiting for the next contract. Where the war "
+					+ "has thinned the old garrison, the people with the guns are starting to decide who the docks "
+					+ "belong to.", initPad);
 		} else if (stageId == Stage.KANTA) {
 			info.addPara("Raiders no longer wait on the edge of the war. Whole fleets move against worlds that still "
 					+ "thought themselves defended.", initPad);
@@ -274,6 +281,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "Frontier worlds are starting to fall to whoever can hold them.";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "Stations and mining habitats are turning against their masters.";
+		} else if (stageId == Stage.PORT_TSE) {
+			return "A frontier station is falling to whoever can hold it.";
 		} else if (stageId == Stage.KANTA) {
 			return "Raider fleets are moving against defended worlds.";
 		} else if (stageId == Stage.NACHIKETA) {
@@ -293,6 +302,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_3) return "War drags on; Artemisia Sun steps down";
 		if (stageId == Stage.KANNI) return "Kanni becomes pirate owned";
 		if (stageId == Stage.LEVEL_4) return "Derinkuyu Mining Station unrest and rebellion";
+		if (stageId == Stage.PORT_TSE) return "Port Tse taken over by mercenaries";
 		if (stageId == Stage.KANTA) return "Kanta invades Tibicena";
 		if (stageId == Stage.NACHIKETA) return "Nachiketa bombing";
 		if (stageId == Stage.FINAL) return "Eochu Bres attacked";
@@ -309,6 +319,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_3) return "Widespread Destruction";
 		if (stageId == Stage.KANNI) return "Hired Guns";
 		if (stageId == Stage.LEVEL_4) return "Station Rebellion";
+		if (stageId == Stage.PORT_TSE) return "Mercenary Takeover";
 		if (stageId == Stage.KANTA) return "Raider Fleets";
 		if (stageId == Stage.NACHIKETA) return "Spreading Bombardment";
 		if (stageId == Stage.FINAL) return "Ruin";
@@ -333,6 +344,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 			return "TEMPORARY DEBUG, remove later: Kanni becomes pirate owned here!";
 		} else if (stageId == Stage.LEVEL_4) {
 			return "TEMPORARY DEBUG, remove later: Derinkuyu Mining Station unrest and rebellion here!";
+		} else if (stageId == Stage.PORT_TSE) {
+			return "TEMPORARY DEBUG, remove later: Port Tse is taken over by mercenaries here!";
 		} else if (stageId == Stage.KANTA) {
 			return "TEMPORARY DEBUG, remove later: Kanta invades Tibicena here!";
 		} else if (stageId == Stage.NACHIKETA) {
@@ -404,7 +417,7 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stage == Stage.EPIPHANY || stage == Stage.DONN) return Stage.LEVEL_1.name();
 		if (stage == Stage.QARAS) return Stage.LEVEL_2.name();
 		if (stage == Stage.KANNI) return Stage.LEVEL_3.name();
-		if (stage == Stage.KANTA || stage == Stage.NACHIKETA) return Stage.LEVEL_4.name();
+		if (stage == Stage.PORT_TSE || stage == Stage.KANTA || stage == Stage.NACHIKETA) return Stage.LEVEL_4.name();
 		return stage.name();
 	}
 

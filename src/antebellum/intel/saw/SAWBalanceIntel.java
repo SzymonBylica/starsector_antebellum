@@ -1,6 +1,9 @@
 package antebellum.intel.saw;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 
 import com.fs.starfarer.api.Global;
@@ -12,9 +15,13 @@ import com.fs.starfarer.api.impl.campaign.intel.events.BaseEventIntel;
 import com.fs.starfarer.api.impl.campaign.intel.events.BaseFactorTooltip;
 import com.fs.starfarer.api.impl.campaign.intel.events.EventFactor;
 import com.fs.starfarer.api.ui.Alignment;
+import com.fs.starfarer.api.ui.CustomPanelAPI;
+import com.fs.starfarer.api.ui.EventProgressBarAPI;
 import com.fs.starfarer.api.ui.SectorMapAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipCreator;
+import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipLocation;
+import com.fs.starfarer.api.ui.UIComponentAPI;
 import com.fs.starfarer.api.util.Misc;
 
 /**
@@ -241,11 +248,164 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	}
 
 	/**
-	 * Sits under the victory-points bar and stage text, above the monthly and one-time factor tables.
-	 * Uses the same two-column table style as those factor panels.
+	 * Same layout as BaseEventIntel, except the war-resource panel sits under the monthly and
+	 * one-time factor tables instead of between the stage text and those tables.
 	 */
 	@Override
-	public void afterStageDescriptions(TooltipMakerAPI main) {
+	public void createLargeDescription(CustomPanelAPI panel, float width, float height) {
+		float opad = 10f;
+		uiWidth = width;
+
+		TooltipMakerAPI main = panel.createUIElement(width, height, true);
+
+		main.setTitleOrbitronVeryLarge();
+		main.addTitle(getName(), Misc.getBasePlayerColor());
+
+		float extraXOff = getBarXOffset();
+		EventProgressBarAPI bar = main.addEventProgressBar(this, 100f);
+		if (extraXOff != 0) {
+			bar.getPosition().setXAlignOffset(extraXOff);
+			main.addSpacer(0f).getPosition().setXAlignOffset(-extraXOff);
+		}
+		TooltipCreator barTC = getBarTooltip();
+		if (barTC != null) {
+			main.addTooltipToPrevious(barTC, TooltipLocation.BELOW, false);
+		}
+
+		for (EventStageData curr : stages) {
+			if (curr.progress <= 0 && !curr.showIconIfFirstStage) continue;
+			if (RANDOM_EVENT_NONE.equals(curr.rollData)) continue;
+			if (curr.wasEverReached && curr.isOneOffEvent && !curr.isRepeatable) continue;
+
+			if (curr.hideIconWhenPastStageUnlessLastActive
+					&& curr.progress <= progress
+					&& getLastActiveStage(true) != curr) {
+				continue;
+			}
+
+			EventStageDisplayData data = createDisplayData(curr.id);
+			UIComponentAPI marker = main.addEventStageMarker(data);
+			float xOff = bar.getXCoordinateForProgress(curr.progress) - bar.getPosition().getX();
+			xOff += extraXOff;
+			marker.getPosition().aboveLeft(bar, data.downLineLength).setXAlignOffset(xOff - data.size / 2f - 1);
+
+			TooltipCreator tc = getStageTooltip(curr.id);
+			if (tc != null) {
+				main.addTooltipTo(tc, marker, TooltipLocation.LEFT, false);
+			}
+		}
+
+		{
+			UIComponentAPI marker = main.addEventProgressMarker(this);
+			float xOff = bar.getXCoordinateForProgress(progress) - bar.getPosition().getX();
+			marker.getPosition().belowLeft(bar, -getBarProgressIndicatorHeight() * 0.5f - 2)
+					.setXAlignOffset(xOff - getBarProgressIndicatorWidth() / 2 - 1);
+		}
+
+		main.addSpacer(opad);
+		main.addSpacer(opad);
+		for (EventStageData curr : stages) {
+			if (curr.wasEverReached && curr.isOneOffEvent && !curr.isRepeatable) continue;
+			addStageDescriptionWithImage(main, curr.id);
+		}
+
+		afterStageDescriptions(main);
+
+		float barW = getBarWidth();
+		float factorWidth = (barW - opad) / 2f;
+
+		if (withMonthlyFactors() != withOneTimeFactors()) {
+			factorWidth = (int) (barW * 0.6f);
+		}
+
+		TooltipMakerAPI mFac = main.beginSubTooltip(factorWidth);
+
+		Color c = getFactionForUIColors().getBaseUIColor();
+		Color bg = getFactionForUIColors().getDarkUIColor();
+		mFac.addSectionHeading("Monthly factors", c, bg, Alignment.MID, opad).getPosition().setXAlignOffset(0);
+
+		float strW = 40f;
+		float rh = 20f;
+		mFac.beginTable2(getFactionForUIColors(), rh, false, false,
+				"Monthly factors", factorWidth - strW - 3,
+				"Progress", strW);
+
+		for (EventFactor factor : factors) {
+			if (factor.isOneTime()) continue;
+			if (!factor.shouldShow(this)) continue;
+
+			String desc = factor.getDesc(this);
+			if (desc != null) {
+				mFac.addRowWithGlow(Alignment.LMID, factor.getDescColor(this), desc,
+						Alignment.RMID, factor.getProgressColor(this), factor.getProgressStr(this));
+				TooltipCreator t = factor.getMainRowTooltip(this);
+				if (t != null) {
+					mFac.addTooltipToAddedRow(t, TooltipLocation.RIGHT, false);
+				}
+			}
+			factor.addExtraRows(mFac, this);
+		}
+
+		mFac.addTable("None", -1, opad);
+		mFac.getPrev().getPosition().setXAlignOffset(-5);
+
+		main.endSubTooltip();
+
+		TooltipMakerAPI oFac = main.beginSubTooltip(factorWidth);
+
+		oFac.addSectionHeading("Recent one-time factors", c, bg, Alignment.MID, opad).getPosition().setXAlignOffset(0);
+
+		oFac.beginTable2(getFactionForUIColors(), 20f, false, false,
+				"One-time factors", factorWidth - strW - 3,
+				"Progress", strW);
+
+		List<EventFactor> reversed = new ArrayList<EventFactor>(factors);
+		Collections.reverse(reversed);
+		for (EventFactor factor : reversed) {
+			if (!factor.isOneTime()) continue;
+			if (!factor.shouldShow(this)) continue;
+
+			String desc = factor.getDesc(this);
+			if (desc != null) {
+				oFac.addRowWithGlow(Alignment.LMID, factor.getDescColor(this), desc,
+						Alignment.RMID, factor.getProgressColor(this), factor.getProgressStr(this));
+				TooltipCreator t = factor.getMainRowTooltip(this);
+				if (t != null) {
+					oFac.addTooltipToAddedRow(t, TooltipLocation.LEFT);
+				}
+			}
+			factor.addExtraRows(oFac, this);
+		}
+
+		oFac.addTable("None", -1, opad);
+		oFac.getPrev().getPosition().setXAlignOffset(-5);
+		main.endSubTooltip();
+
+		float factorHeight = Math.max(mFac.getHeightSoFar(), oFac.getHeightSoFar());
+		mFac.getPosition().setHeight(factorHeight);
+		oFac.getPosition().setHeight(factorHeight);
+		mFac.setHeightSoFar(factorHeight);
+		oFac.setHeightSoFar(factorHeight);
+
+		if (withMonthlyFactors() && withOneTimeFactors()) {
+			main.addCustom(mFac, opad * 2f);
+			main.addCustomDoNotSetPosition(oFac).getPosition().rightOfTop(mFac, opad);
+		} else if (withMonthlyFactors()) {
+			main.addCustom(mFac, opad * 2f);
+		} else if (withOneTimeFactors()) {
+			main.addCustom(oFac, opad * 2f);
+		}
+
+		addWarResourcesPanel(main);
+
+		panel.addUIElement(main).inTL(0, 0);
+	}
+
+	/**
+	 * Sits under the monthly and one-time factor tables.
+	 * Uses the same two-column table style as those factor panels.
+	 */
+	protected void addWarResourcesPanel(TooltipMakerAPI main) {
 		float opad = 10f;
 		float barW = getBarWidth();
 		Color heading = getFactionForUIColors().getBaseUIColor();

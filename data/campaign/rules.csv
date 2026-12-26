@@ -78,7 +78,8 @@ ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tens
 SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
 ,,,,,,
 # Second AI War: start and ending. Short generic text; the rest will be written later.
-ante_sawWarStarted,ante_sawWarStarted,,"PlayCustomMusic music_encounter_tense
+ante_sawWarStarted,ante_sawWarStarted,,"ShowImageVisual illustrations bombard_prepare
+PlayCustomMusic music_combat
 SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: The Second AI War has begun. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
 ,,,,,,
 ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense

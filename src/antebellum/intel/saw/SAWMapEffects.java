@@ -1,5 +1,7 @@
 package antebellum.intel.saw;
 
+import java.awt.Color;
+
 import antebellum.AntebellumModPlugin;
 
 import com.fs.starfarer.api.Global;
@@ -12,7 +14,7 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * Applies Second AI War map changes at devastation thresholds.
- * Garnir at 100, Donn at 150, and Kanni at 350 become pirate free ports.
+ * Garnir at 100, Donn at 150, Kanni at 350, and Port Tse at 450 become pirate free ports.
  * Hanan Pacha and Killa change at 200. Qaras at 250 gets unrest and a stability penalty,
  * and stays under its current owner. Devastation 300 shows a placeholder dialog that
  * Artemisia Sun is stepping down. Devastation 500 launches the existing pirate invasion
@@ -23,6 +25,7 @@ public class SAWMapEffects {
 	public static final String MEM_GARNIR_PIRATES = "$ante_garnir_pirate_flip_done";
 	public static final String MEM_DONN_PIRATES = "$ante_donn_pirate_flip_done";
 	public static final String MEM_KANNI_PIRATES = "$ante_kanni_pirate_flip_done";
+	public static final String MEM_PORT_TSE_PIRATES = "$ante_port_tse_pirate_flip_done";
 	/** Set once devastation 500 has launched or skipped the Tibicena invasion. */
 	public static final String MEM_KANTA_TIBICENA = "$ante_kanta_tibicena_invasion_done";
 
@@ -30,6 +33,7 @@ public class SAWMapEffects {
 	public static final String MARKET_GARNIR = "corvus_IIIa";
 	public static final String MARKET_DONN = "donn";
 	public static final String MARKET_KANNI = "kanni";
+	public static final String MARKET_PORT_TSE = "port_tse";
 
 	public static void applyThresholds(int progressBefore, int progressAfter) {
 		if (progressBefore < SAWDevastationThresholds.PLAYTEST_GARNIR_PIRATE_FLIP
@@ -56,6 +60,10 @@ public class SAWMapEffects {
 				&& progressAfter >= SAWDevastationThresholds.KANNI_MERCENARIES) {
 			applyKanniPirateFlip();
 		}
+		if (progressBefore < SAWDevastationThresholds.PORT_TSE_MERCENARIES
+				&& progressAfter >= SAWDevastationThresholds.PORT_TSE_MERCENARIES) {
+			applyPortTsePirateFlip();
+		}
 		if (progressBefore < SAWDevastationThresholds.KANTA_TIBICENA
 				&& progressAfter >= SAWDevastationThresholds.KANTA_TIBICENA) {
 			applyKantaTibicenaInvasion();
@@ -78,7 +86,7 @@ public class SAWMapEffects {
 		}
 	}
 
-	/** A save already past 150 or 350 still needs the pirate flips if they have not been applied. */
+	/** A save already past 150, 350, or 450 still needs the pirate flips if they have not been applied. */
 	public static void ensurePirateFlips(int progress) {
 		if (progress >= SAWDevastationThresholds.GARNIR_PIRATES) {
 			applyPlaytestGarnirPirateFlip();
@@ -88,6 +96,9 @@ public class SAWMapEffects {
 		}
 		if (progress >= SAWDevastationThresholds.KANNI_MERCENARIES) {
 			applyKanniPirateFlip();
+		}
+		if (progress >= SAWDevastationThresholds.PORT_TSE_MERCENARIES) {
+			applyPortTsePirateFlip();
 		}
 	}
 
@@ -130,8 +141,11 @@ public class SAWMapEffects {
 
 	protected static MarketAPI findMarket(String key) {
 		if (key == null || key.length() == 0) return null;
-		MarketAPI market = Global.getSector().getEconomy().getMarket(key);
-		if (market != null) return market;
+		if (Global.getSector() == null) return null;
+		if (Global.getSector().getEconomy() != null) {
+			MarketAPI market = Global.getSector().getEconomy().getMarket(key);
+			if (market != null) return market;
+		}
 		SectorEntityToken entity = Global.getSector().getEntityById(key);
 		if (entity != null && entity.getMarket() != null) return entity.getMarket();
 		return null;
@@ -155,32 +169,56 @@ public class SAWMapEffects {
 						+ "Brigands now run the world as a free port.");
 	}
 
+	public static void applyPortTsePirateFlip() {
+		applyPirateFlip(MARKET_PORT_TSE, MEM_PORT_TSE_PIRATES, "Port Tse",
+				"War chaos on the fringes: the company station at Port Tse has been swept aside. "
+						+ "Brigands now run the station as a free port.");
+	}
+
 	protected static void applyPirateFlip(String marketId, String memoryKey, String worldName, String message) {
-		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(memoryKey)) return;
+		try {
+			if (Global.getSector() == null || Global.getSector().getMemoryWithoutUpdate() == null) return;
+			if (Global.getSector().getMemoryWithoutUpdate().getBoolean(memoryKey)) return;
 
-		MarketAPI market = Global.getSector().getEconomy().getMarket(marketId);
-		if (market == null) {
-			AntebellumModPlugin.log.warn("Antebellum: " + worldName + " market " + marketId + " not found for pirate flip");
-			return;
+			MarketAPI market = findMarket(marketId);
+			if (market == null) {
+				AntebellumModPlugin.log.warn("Antebellum: " + worldName + " market " + marketId + " not found for pirate flip");
+				return;
+			}
+			if (Factions.PIRATES.equals(market.getFactionId())) {
+				Global.getSector().getMemoryWithoutUpdate().set(memoryKey, true);
+				AntebellumModPlugin.log.info("Antebellum: " + worldName + " is already pirate owned; pirate flip skipped.");
+				return;
+			}
+
+			SDResolution.changeFaction(market, Factions.PIRATES, null, 0);
+			market.setFreePort(true);
+			SectorEntityToken entity = market.getPrimaryEntity();
+			if (entity != null) {
+				entity.setFaction(Factions.PIRATES);
+			}
+
+			Global.getSector().getMemoryWithoutUpdate().set(memoryKey, true);
+
+			MessageIntel intel = new MessageIntel();
+			Color pirateColor = Misc.getNegativeHighlightColor();
+			if (Global.getSector().getFaction(Factions.PIRATES) != null) {
+				pirateColor = Global.getSector().getFaction(Factions.PIRATES).getColor();
+			}
+			intel.addLine(
+					message,
+					Misc.getNegativeHighlightColor(),
+					new String[] {worldName, "free port"},
+					Misc.getHighlightColor(),
+					pirateColor);
+			if (Global.getSettings() != null) {
+				intel.setIcon(Global.getSettings().getSpriteName("events", "sd_devastation"));
+			}
+			if (Global.getSector().getIntelManager() != null) {
+				Global.getSector().getIntelManager().addIntel(intel);
+			}
+		} catch (RuntimeException ex) {
+			AntebellumModPlugin.log.warn("Antebellum: " + worldName + " pirate flip failed", ex);
 		}
-
-		SDResolution.changeFaction(market, Factions.PIRATES, null, 0);
-		market.setFreePort(true);
-		SectorEntityToken entity = market.getPrimaryEntity();
-		if (entity != null) {
-			entity.setFaction(Factions.PIRATES);
-		}
-
-		Global.getSector().getMemoryWithoutUpdate().set(memoryKey, true);
-
-		MessageIntel intel = new MessageIntel();
-		intel.addLine(
-				message,
-				Misc.getNegativeHighlightColor(),
-				new String[] {worldName, "free port"},
-				Misc.getHighlightColor(),
-				Global.getSector().getFaction(Factions.PIRATES).getColor());
-		intel.setIcon(Global.getSettings().getSpriteName("events", "sd_devastation"));
-		Global.getSector().getIntelManager().addIntel(intel);
 	}
 }
