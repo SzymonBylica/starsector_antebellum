@@ -4,12 +4,14 @@ import java.awt.Color;
 import java.util.Set;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.FactionAPI;
 import com.fs.starfarer.api.campaign.TextPanelAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.intel.events.BaseEventIntel;
 import com.fs.starfarer.api.impl.campaign.intel.events.BaseFactorTooltip;
 import com.fs.starfarer.api.impl.campaign.intel.events.EventFactor;
+import com.fs.starfarer.api.ui.Alignment;
 import com.fs.starfarer.api.ui.SectorMapAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI.TooltipCreator;
@@ -40,6 +42,8 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static final String KEY = "$ante_sawBalance_ref";
 	public static final String MEM_HEGEMONY_DESPERATE = "$ante_saw_hegemonyDesperate";
 	public static final String MEM_TRITACHYON_DESPERATE = "$ante_saw_tritachyonDesperate";
+	/** Placeholder daily war-resource income. Production, spending, and raid disruption come later. */
+	public static final int WAR_RESOURCE_DAILY_INCOME = 20;
 
 	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
 	public static enum Stage {
@@ -61,6 +65,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	protected boolean tritachyonDesperate = false;
 	protected boolean hegemonyWon = false;
 	protected boolean tritachyonWon = false;
+	/** Unspent war-resource counters. A new war starts both at 0. Saved with this intel. */
+	protected int hegemonyWarResources = 0;
+	protected int tritachyonWarResources = 0;
+	/** Campaign days accumulated toward the next daily income tick. */
+	protected float warResourceDayProgress = 0f;
 
 	public SAWBalanceIntel(TextPanelAPI text, boolean withIntelNotification) {
 		super();
@@ -161,7 +170,26 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	@Override
 	protected void advanceImpl(float amount) {
 		super.advanceImpl(amount);
+		advanceWarResources(amount);
 		checkThresholds(getTextPanelForStageChange());
+	}
+
+	/**
+	 * While the war intel is running, each side gains the hardcoded daily income once per campaign day.
+	 * Points are not spent yet, so fleet missions keep spawning as they do now.
+	 */
+	protected void advanceWarResources(float amount) {
+		if (isEnding() || isEnded() || !SecondAIWar.isActive()) return;
+		if (Global.getSector() == null || Global.getSector().getClock() == null) return;
+		float days = Global.getSector().getClock().convertToDays(amount);
+		if (days <= 0f) return;
+		warResourceDayProgress += days;
+		int completed = (int) warResourceDayProgress;
+		if (completed <= 0) return;
+		warResourceDayProgress -= completed;
+		int gain = completed * WAR_RESOURCE_DAILY_INCOME;
+		hegemonyWarResources += gain;
+		tritachyonWarResources += gain;
 	}
 
 	/** Called every frame and right after debug adjustments, so changes made in a paused dialog apply at once. */
@@ -210,6 +238,56 @@ public class SAWBalanceIntel extends BaseEventIntel {
 					+ "inspect for illegal AI development. Neither side can afford to lose, and neither can quite afford "
 					+ "to win.", 0f);
 		}
+	}
+
+	/**
+	 * Sits under the victory-points bar and stage text, above the monthly and one-time factor tables.
+	 * Uses the same two-column table style as those factor panels.
+	 */
+	@Override
+	public void afterStageDescriptions(TooltipMakerAPI main) {
+		float opad = 10f;
+		float barW = getBarWidth();
+		Color heading = getFactionForUIColors().getBaseUIColor();
+		Color headingBg = getFactionForUIColors().getDarkUIColor();
+		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, opad);
+
+		float colW = (barW - opad) / 2f;
+		TooltipMakerAPI heg = main.beginSubTooltip(colW);
+		addWarResourceColumn(heg, Factions.HEGEMONY, hegemonyWarResources, colW);
+		main.endSubTooltip();
+
+		TooltipMakerAPI tt = main.beginSubTooltip(colW);
+		addWarResourceColumn(tt, Factions.TRITACHYON, tritachyonWarResources, colW);
+		main.endSubTooltip();
+
+		float colH = Math.max(heg.getHeightSoFar(), tt.getHeightSoFar());
+		heg.getPosition().setHeight(colH);
+		tt.getPosition().setHeight(colH);
+		heg.setHeightSoFar(colH);
+		tt.setHeightSoFar(colH);
+
+		main.addCustom(heg, opad);
+		main.addCustomDoNotSetPosition(tt).getPosition().rightOfTop(heg, opad);
+	}
+
+	protected void addWarResourceColumn(TooltipMakerAPI info, String factionId, int points, float width) {
+		FactionAPI faction = Global.getSector().getFaction(factionId);
+		if (faction == null) return;
+		Color c = faction.getBaseUIColor();
+		Color bg = faction.getDarkUIColor();
+		info.addSectionHeading(faction.getDisplayName(), c, bg, Alignment.MID, 0f);
+
+		float valueW = 48f;
+		info.beginTable2(faction, 20f, false, false,
+				"War resources", width - valueW - 3f,
+				"Points", valueW);
+		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Daily income",
+				Alignment.RMID, Misc.getPositiveHighlightColor(), "+" + WAR_RESOURCE_DAILY_INCOME);
+		info.addRowWithGlow(Alignment.LMID, Misc.getTextColor(), "Points",
+				Alignment.RMID, Misc.getHighlightColor(), "" + points);
+		info.addTable("", -1, 3f);
+		info.getPrev().getPosition().setXAlignOffset(-5f);
 	}
 
 	@Override
