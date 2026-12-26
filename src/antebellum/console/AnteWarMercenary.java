@@ -27,7 +27,7 @@ public class AnteWarMercenary extends AnteWarCommand {
 				|| result.contains("already active") || result.contains("The Second AI War")
 				|| result.contains("is missing") || result.contains("is not a League")
 				|| result.contains("Two ") || result.contains("No League")
-				|| result.contains("No star system"))) {
+				|| result.contains("No enemy star system") || result.contains("is not enemy space"))) {
 			return CommandResult.ERROR;
 		}
 		return CommandResult.SUCCESS;
