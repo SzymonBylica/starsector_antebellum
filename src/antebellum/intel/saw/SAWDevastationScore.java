@@ -1,5 +1,7 @@
 package antebellum.intel.saw;
 
+import java.util.List;
+
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.LocationAPI;
@@ -7,6 +9,7 @@ import com.fs.starfarer.api.campaign.PlanetAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.util.Misc;
 
@@ -15,7 +18,9 @@ import antebellum.AntebellumModPlugin;
 /**
  * One-time Second AI War devastation. Amounts stay below one post-Hanan monthly tick
  * for a single raid or merchant loss, and a tactical bombardment is larger than one
- * pre-Hanan monthly tick.
+ * pre-Hanan monthly tick. Merchant losses and tactical bombardments scale slightly
+ * from those baseline amounts, using the same inputs as the victory-point scale:
+ * lost fleet points for a merchant, and market size for a bombardment.
  */
 public class SAWDevastationScore {
 
@@ -23,10 +28,20 @@ public class SAWDevastationScore {
 	public static final int MONTHLY_AFTER_HANAN = 6;
 	/** Small. A single raid stays below one monthly tick, including after Hanan Pacha. */
 	public static final int RAID_POINTS = 2;
-	/** Medium. A single ordinary merchant loss stays below one monthly tick. */
+	/** Baseline ordinary merchant loss. A typical destroyed convoy stays at this amount. */
 	public static final int MERCHANT_POINTS = 4;
-	/** Large. One tactical bombardment is larger than one monthly tick before Hanan Pacha. */
+	public static final int MERCHANT_POINTS_SMALL = 3;
+	public static final int MERCHANT_POINTS_LARGE = 5;
+	/** Lost fleet points for a small ordinary merchant. At or below this awards {@link #MERCHANT_POINTS_SMALL}. */
+	public static final float MERCHANT_FP_SMALL = 20f;
+	/** Lost fleet points for a typical ordinary merchant. This awards {@link #MERCHANT_POINTS}. */
+	public static final float MERCHANT_FP_TYPICAL = 50f;
+	/** Lost fleet points for a large ordinary merchant. At or above this awards {@link #MERCHANT_POINTS_LARGE}. */
+	public static final float MERCHANT_FP_LARGE = 80f;
+	/** Baseline tactical bombardment of a size-5 market. */
 	public static final int TACTICAL_POINTS = 16;
+	public static final int TACTICAL_POINTS_SMALL = 15;
+	public static final int TACTICAL_POINTS_LARGE = 18;
 
 	private SAWDevastationScore() {
 	}
@@ -60,8 +75,28 @@ public class SAWDevastationScore {
 	public static void addTacticalBombardment(MarketAPI market) {
 		if (market == null) return;
 		String place = market.getName() != null ? market.getName() : market.getId();
-		add(TACTICAL_POINTS, "Tactical bombardment of " + place,
+		int points = tacticalPointsFor(market);
+		add(points, "Tactical bombardment of " + place,
 				"A tactical bombardment of " + place + " added devastation.");
+	}
+
+	/**
+	 * Size 3 awards 15 and size 8 awards 18. Sizes in between are interpolated and rounded.
+	 * Size 5, the usual tactical-attack target, stays at {@link #TACTICAL_POINTS}.
+	 * Sizes outside that range clamp to the nearest end. Same size input as
+	 * {@link SAWDisruptPlanetMission#victoryPointsFor(MarketAPI)}.
+	 */
+	public static int tacticalPointsFor(MarketAPI market) {
+		if (market == null) return TACTICAL_POINTS;
+		int size = market.getSize();
+		int smallSize = SAWDisruptPlanetMission.MARKET_SIZE_SMALL;
+		int largeSize = SAWDisruptPlanetMission.MARKET_SIZE_LARGE;
+		if (size <= smallSize) return TACTICAL_POINTS_SMALL;
+		if (size >= largeSize) return TACTICAL_POINTS_LARGE;
+		float span = largeSize - smallSize;
+		float points = TACTICAL_POINTS_SMALL
+				+ (size - smallSize) * (TACTICAL_POINTS_LARGE - TACTICAL_POINTS_SMALL) / span;
+		return Math.round(points);
 	}
 
 	/**
@@ -74,8 +109,36 @@ public class SAWDevastationScore {
 		if (!isOrdinaryMerchant(fleet)) return;
 		String name = fleetName != null && fleetName.length() > 0 ? fleetName : "merchant fleet";
 		String lost = state != null ? state : "destroyed";
-		add(MERCHANT_POINTS, "Merchant fleet " + name + " " + lost,
+		int points = merchantPointsFor(fleetPointsLost(fleet));
+		add(points, "Merchant fleet " + name + " " + lost,
 				"A merchant fleet was " + lost + ".");
+	}
+
+	/**
+	 * Lost fleet points at or below 20 award 3. Lost fleet points at or above 80 award 5.
+	 * A typical destroyed convoy of about 50 fleet points stays at {@link #MERCHANT_POINTS}.
+	 * Same lost-fleet-point input as {@link SAWWarScoreListener#pointsForLoss(float)}.
+	 */
+	public static int merchantPointsFor(float fleetPointsLost) {
+		if (fleetPointsLost <= 0f) return MERCHANT_POINTS;
+		if (fleetPointsLost <= MERCHANT_FP_SMALL) return MERCHANT_POINTS_SMALL;
+		if (fleetPointsLost >= MERCHANT_FP_LARGE) return MERCHANT_POINTS_LARGE;
+		float span = MERCHANT_FP_LARGE - MERCHANT_FP_SMALL;
+		float points = MERCHANT_POINTS_SMALL
+				+ (fleetPointsLost - MERCHANT_FP_SMALL) * (MERCHANT_POINTS_LARGE - MERCHANT_POINTS_SMALL) / span;
+		return Math.round(points);
+	}
+
+	protected static float fleetPointsLost(CampaignFleetAPI fleet) {
+		if (fleet == null || fleet.getFleetData() == null) return 0f;
+		float lost = 0f;
+		List<FleetMemberAPI> members = Misc.getSnapshotMembersLost(fleet);
+		if (members == null) return 0f;
+		for (int i = 0; i < members.size(); i++) {
+			FleetMemberAPI member = members.get(i);
+			if (member != null) lost += member.getFleetPointCost();
+		}
+		return lost;
 	}
 
 	public static boolean isWarSupplyFleet(CampaignFleetAPI fleet) {
