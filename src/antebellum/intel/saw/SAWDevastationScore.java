@@ -144,9 +144,11 @@ public class SAWDevastationScore {
 	public static boolean isWarSupplyFleet(CampaignFleetAPI fleet) {
 		if (fleet == null) return false;
 		if (fleet.getMemoryWithoutUpdate().getBoolean(SAWSupplyFleetMission.MEM_FLEET)) return true;
+		if (fleet.getMemoryWithoutUpdate().getBoolean(SAWAlliedConvoyMission.MEM_FLEET)) return true;
 		CampaignFleetAPI live = findFleetById(fleet.getId());
-		return live != null && live != fleet
-				&& live.getMemoryWithoutUpdate().getBoolean(SAWSupplyFleetMission.MEM_FLEET);
+		if (live == null || live == fleet) return false;
+		return live.getMemoryWithoutUpdate().getBoolean(SAWSupplyFleetMission.MEM_FLEET)
+				|| live.getMemoryWithoutUpdate().getBoolean(SAWAlliedConvoyMission.MEM_FLEET);
 	}
 
 	public static boolean isOrdinaryMerchant(CampaignFleetAPI fleet) {

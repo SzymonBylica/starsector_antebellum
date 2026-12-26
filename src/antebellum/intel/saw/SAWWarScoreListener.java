@@ -87,6 +87,10 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	protected void scoreFleetLoss(CampaignFleetAPI snapshot, BattleAPI battle) {
 		if (snapshot == null || snapshot.getFaction() == null) return;
 		String factionId = snapshot.getFaction().getId();
+		if (SAWAlliedConvoyMission.isAlliedConvoy(snapshot)) {
+			String beneficiary = SAWAlliedConvoyMission.beneficiaryOf(snapshot);
+			if (beneficiary != null) factionId = beneficiary;
+		}
 		if (!isBelligerent(factionId)) return;
 
 		float before = snapshotPoints(snapshot);
@@ -99,7 +103,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		boolean heavilyDamaged = remaining <= before * HEAVILY_DAMAGED_FRACTION;
 		if (!destroyed && !heavilyDamaged) return;
 
-		if (Misc.isTrader(snapshot)) lost *= TRADE_FLEET_MULT;
+		if (Misc.isTrader(snapshot) || SAWAlliedConvoyMission.isAlliedConvoy(snapshot)) lost *= TRADE_FLEET_MULT;
 		else if (snapshot.isStationMode()) lost *= STATION_FLEET_MULT;
 
 		int magnitude = pointsForLoss(lost);
@@ -141,6 +145,41 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 			factionName = Global.getSector().getFaction(factionId).getDisplayName();
 		}
 		listener.award(factionId, magnitude, fleetName,
+				factionName + " fleet " + fleetName + " was " + state + ".");
+		if (fleet != null) {
+			fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
+			rememberScoredId(fleet.getId());
+		}
+	}
+
+	/**
+	 * An allied convoy belongs to the Luddic Church or the Persean League. A destroyed or
+	 * heavily damaged convoy still scores as a trade-fleet loss of the receiving belligerent
+	 * when the battle listener did not already award that fleet.
+	 */
+	public static void scoreAlliedConvoyLoss(CampaignFleetAPI fleet, String beneficiaryId, float spawnFP,
+			float lastFP, boolean destroyed) {
+		if (!SecondAIWar.isActive() || beneficiaryId == null) return;
+		if (!Factions.HEGEMONY.equals(beneficiaryId) && !Factions.TRITACHYON.equals(beneficiaryId)) return;
+		if (alreadyScored(fleet)) return;
+		if (fleet != null && scoredId(fleet.getId())) return;
+
+		float remaining = destroyed ? 0f : lastFP;
+		if (remaining < 0f) remaining = 0f;
+		float lost = spawnFP - remaining;
+		if (lost <= 0f) return;
+		lost *= TRADE_FLEET_MULT;
+
+		int magnitude = pointsForLoss(lost);
+		String fleetName = fleet != null && fleet.getName() != null && fleet.getName().length() > 0
+				? fleet.getName() : "allied convoy";
+		String state = destroyed ? "destroyed" : "heavily damaged";
+		SAWWarScoreListener listener = new SAWWarScoreListener();
+		String factionName = Factions.HEGEMONY.equals(beneficiaryId) ? "Hegemony" : "Tri-Tachyon";
+		if (Global.getSector().getFaction(beneficiaryId) != null) {
+			factionName = Global.getSector().getFaction(beneficiaryId).getDisplayName();
+		}
+		listener.award(beneficiaryId, magnitude, fleetName,
 				factionName + " fleet " + fleetName + " was " + state + ".");
 		if (fleet != null) {
 			fleet.getMemoryWithoutUpdate().set(MEM_SCORED, true);
