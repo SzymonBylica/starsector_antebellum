@@ -1,2 +1,0 @@
-name,id,tags,planetary,decivRemove,script,desc,icon,order
-Hydroponics Farms,ante_raesvelg_hydroponics,,TRUE,TRUE,antebellum.econ.AnteRaesvelgHydroponics,"Sealed hydroponics farms on Raesvelg grow a modest share of the colony's food on this frozen mining moon. They do not replace the convoys that still bring the rest.",graphics/icons/markets/hydroponics.png,120

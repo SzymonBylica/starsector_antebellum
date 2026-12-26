@@ -1,0 +1,2 @@
+id,name,cost mult,build time,income,upkeep,downgrade,upgrade,tags,data,image,plugin,desc,order,disruptDanger
+ante_raesvelg_hydroponics,Hydroponics Farms,15,60,,1,,,"farming, industry, rural",,graphics/icons/industry/aquaculture.png,antebellum.econ.AnteRaesvelgHydroponics,"Sealed hydroponics farms grow food on worlds that have no farmland. They produce food the same way a farm does for the colony's size, and they need the same heavy machinery. These farms cannot be built; they are the wartime hydroponics still standing on Raesvelg.",200,LOW

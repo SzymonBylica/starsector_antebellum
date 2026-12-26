@@ -53,13 +53,16 @@ public class AnteStart188 {
 			AntebellumModPlugin.log.warn("Antebellum: AnteStart188 could not find the Raesvelg market");
 			return;
 		}
-		if (!market.hasCondition(AnteRaesvelgHydroponics.ID)) {
-			market.addCondition(AnteRaesvelgHydroponics.ID);
+		if (market.hasCondition(AnteRaesvelgHydroponics.ID)) {
+			market.removeCondition(AnteRaesvelgHydroponics.ID);
+		}
+		if (!market.hasIndustry(AnteRaesvelgHydroponics.ID)) {
+			market.addIndustry(AnteRaesvelgHydroponics.ID);
 		}
 		if (market.hasIndustry(Industries.REFINING)) {
 			market.removeIndustry(Industries.REFINING, MarketAPI.MarketInteractionMode.REMOTE, false);
-			market.reapplyIndustries();
 		}
+		market.reapplyIndustries();
 		SectorEntityToken planet = market.getPrimaryEntity();
 		if (planet == null) planet = sector.getEntityById("raesvelg");
 		if (planet instanceof PlanetAPI) {

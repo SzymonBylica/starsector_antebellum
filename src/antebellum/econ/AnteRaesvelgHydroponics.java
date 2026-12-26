@@ -1,54 +1,71 @@
 package antebellum.econ;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import com.fs.starfarer.api.campaign.econ.Industry;
-import com.fs.starfarer.api.campaign.econ.MutableCommodityQuantity;
-import com.fs.starfarer.api.impl.campaign.econ.BaseMarketConditionPlugin;
+import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.campaign.econ.MarketImmigrationModifier;
+import com.fs.starfarer.api.impl.campaign.econ.impl.BaseIndustry;
 import com.fs.starfarer.api.impl.campaign.ids.Commodities;
-import com.fs.starfarer.api.impl.campaign.ids.Industries;
-import com.fs.starfarer.api.ui.TooltipMakerAPI;
-import com.fs.starfarer.api.util.Misc;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.population.PopulationComposition;
+import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD.RaidDangerLevel;
+import com.fs.starfarer.api.util.Pair;
 
 /**
- * Visible Raesvelg hydroponics mark for the February 188 start.
- * Supplies a modest 2 food. Raesvelg is size 5 and demands 5 food, so the colony
- * still depends on imported food. Vanilla Farming and farmland are not used.
+ * Raesvelg hydroponics for the February 188 start.
+ * Produces food the same way Farming does for the colony size, with no farmland modifier,
+ * and demands heavy machinery the same way. It cannot be built. Vanilla Farming and farmland are not used.
  */
-public class AnteRaesvelgHydroponics extends BaseMarketConditionPlugin {
+public class AnteRaesvelgHydroponics extends BaseIndustry implements MarketImmigrationModifier {
 
 	public static final String ID = "ante_raesvelg_hydroponics";
-	/** Modest local food. Size 5 demands 5 food; this covers 2 of that demand. */
-	public static final int FOOD_SUPPLY = 2;
 
 	@Override
-	public void apply(String id) {
-		super.apply(id);
-		Industry population = market.getIndustry(Industries.POPULATION);
-		if (population == null) return;
-		population.supply(id, Commodities.FOOD, FOOD_SUPPLY, getName());
+	public void apply() {
+		super.apply(true);
+
+		int size = market.getSize();
+		demand(0, Commodities.HEAVY_MACHINERY, size - 3, BASE_VALUE_TEXT);
+		supply(0, Commodities.FOOD, size, BASE_VALUE_TEXT);
+
+		Pair<String, Integer> deficit = getMaxDeficit(Commodities.HEAVY_MACHINERY);
+		applyDeficitToProduction(0, deficit, Commodities.FOOD);
+
+		if (!isFunctional()) {
+			supply.clear();
+		}
 	}
 
 	@Override
-	public void unapply(String id) {
-		super.unapply(id);
-		Industry population = market.getIndustry(Industries.POPULATION);
-		if (population == null) return;
-		MutableCommodityQuantity supply = population.getSupply(Commodities.FOOD);
-		if (supply != null) supply.getQuantity().unmodifyFlat(id);
+	public boolean isAvailableToBuild() {
+		return false;
 	}
 
 	@Override
-	public List<String> getRelatedCommodities() {
-		List<String> commodities = new ArrayList<String>();
-		commodities.add(Commodities.FOOD);
-		return commodities;
+	public boolean showWhenUnavailable() {
+		return false;
 	}
 
 	@Override
-	protected void createTooltipAfterDescription(TooltipMakerAPI tooltip, boolean expanded) {
-		tooltip.addPara("These farms supply %s food.", 10f, Misc.getHighlightColor(),
-				String.valueOf(FOOD_SUPPLY));
+	public String getUnavailableReason() {
+		return "Cannot be built";
+	}
+
+	@Override
+	protected boolean canImproveToIncreaseProduction() {
+		return true;
+	}
+
+	@Override
+	public void modifyIncoming(MarketAPI market, PopulationComposition incoming) {
+		incoming.add(Factions.LUDDIC_CHURCH, 10f);
+	}
+
+	@Override
+	public RaidDangerLevel adjustCommodityDangerLevel(String commodityId, RaidDangerLevel level) {
+		return level.prev();
+	}
+
+	@Override
+	public RaidDangerLevel adjustItemDangerLevel(String itemId, String data, RaidDangerLevel level) {
+		return level.prev();
 	}
 }
