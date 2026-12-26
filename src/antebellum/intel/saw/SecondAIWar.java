@@ -50,6 +50,7 @@ public class SecondAIWar {
 		SAWCommerceRaidScheduler.ensure();
 		SAWAntiRaiderPatrolScheduler.ensure();
 		SAWSupplyFleetScheduler.ensure();
+		SAWAlliedConvoyScheduler.ensure();
 		SAWCapitalFleets.ensure();
 		SAWWarScoreListener.ensure();
 		SAWWarEventDialogScript.showStart();
@@ -87,12 +88,14 @@ public class SecondAIWar {
 		SAWAntiRaiderPatrolMission.abortAll();
 		SAWMercenaryRaidMission.abortAll();
 		SAWSupplyFleetMission.abortAll();
+		SAWAlliedConvoyMission.abortAll();
 		SAWDisruptRaidScheduler.clear();
 		SAWTacticalAttackScheduler.clear();
 		SAWBattleScheduler.clear();
 		SAWCommerceRaidScheduler.clear();
 		SAWAntiRaiderPatrolScheduler.clear();
 		SAWSupplyFleetScheduler.clear();
+		SAWAlliedConvoyScheduler.clear();
 		SAWCapitalFleets.restore();
 		SAWWarScoreListener.clear();
 		SAWCeasefire.clear();
