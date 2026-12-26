@@ -9,8 +9,10 @@ import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.FleetAssignment;
+import com.fs.starfarer.api.campaign.LocationAPI;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.StarSystemAPI;
+import com.fs.starfarer.api.campaign.ai.CampaignFleetAIAPI;
 import com.fs.starfarer.api.campaign.ai.FleetAssignmentDataAPI;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
@@ -26,8 +28,9 @@ import antebellum.AntebellumModPlugin;
 /**
  * Second AI War mercenary raider. A fleet is created as the Persean League
  * or the Luddic Church from a world that faction still owns, so the hulls are local. The fleet
- * faction is then set to the Hegemony or Tri-Tachyon. The fleet travels to a system and fights
- * whoever its faction is hostile to. After 60 days in that system it returns home and despawns.
+ * faction is then set to the Hegemony or Tri-Tachyon. The fleet travels to enemy space and hunts
+ * hostile fleets there, patrolling when none are near. After 60 days in that system it returns
+ * home and despawns.
  *
  * Scheduled raids use the wartime lean: Church hulls fight as the Hegemony, and League hulls
  * fight as Tri-Tachyon. Debug {@code AnteWarMercenary} can still pick the warring faction.
@@ -46,6 +49,8 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 	/** Two campaign months, matching the commerce-raid hunt. */
 	public static final float RAID_DAYS = SAWCommerceRaidMission.HUNT_DAYS;
 	public static final float RETURN_DAYS = SAWCommerceRaidMission.RETURN_DAYS;
+	public static final float HUNT_RANGE = SAWCommerceRaidMission.HUNT_RANGE;
+	public static final float STATION_CLEARANCE = SAWCommerceRaidMission.STATION_CLEARANCE;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
 	public static final int MAX_ACTIVE = 10;
 
@@ -119,9 +124,9 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		if (source == null) {
 			return spawnFailure("No " + localFactionName(localFactionId) + " world is available as a mercenary source.");
 		}
-		StarSystemAPI system = pickSystem(random, source);
+		StarSystemAPI system = pickSystem(random, source, warFactionId);
 		if (system == null) {
-			return spawnFailure("No star system is available for the mercenary raid.");
+			return spawnFailure("No enemy star system is available for the mercenary raid.");
 		}
 		ResolveResult resolved = new ResolveResult();
 		resolved.ok = true;
@@ -167,9 +172,9 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		return "Source: a League or Church world that faction still owns, or random. "
 				+ "Current sources: " + describeSources() + ". "
 				+ "Faction: hegemony or tritachyon. Empty faction picks one at random. "
-				+ "System: any inhabited star system, or random. "
+				+ "System: a star system with a world owned by the opposing warring faction, or random. "
 				+ "The fleet is built with local hulls, then set to the warring faction. "
-				+ "It fights whoever that faction is hostile to for " + (int) RAID_DAYS
+				+ "It travels to enemy space and hunts hostile fleets there for " + (int) RAID_DAYS
 				+ " days, then returns home. Up to 10 mercenary raids can run at a time.";
 	}
 
@@ -247,11 +252,17 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 				? (random.nextBoolean() ? Factions.HEGEMONY : Factions.TRITACHYON)
 				: matchFaction(factionToken);
 
-		StarSystemAPI system = systemToken == null ? pickSystem(random, source) : matchSystem(systemToken);
+		StarSystemAPI system = systemToken == null
+				? pickSystem(random, source, result.warFactionId)
+				: matchSystem(systemToken);
 		if (system == null) {
 			result.error = systemToken == null
-					? "No star system is available for the mercenary raid."
+					? "No enemy star system is available for the mercenary raid."
 					: "\"" + systemToken + "\" did not match a star system.";
+			return result;
+		}
+		if (!systemHasEnemyMarket(system, result.warFactionId)) {
+			result.error = system.getName() + " is not enemy space for " + warFactionName(result.warFactionId) + ".";
 			return result;
 		}
 		result.systemId = system.getId();
@@ -335,7 +346,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		return localFactionId;
 	}
 
-	protected static StarSystemAPI pickSystem(Random random, MarketAPI source) {
+	protected static StarSystemAPI pickSystem(Random random, MarketAPI source, String warFactionId) {
 		List<StarSystemAPI> candidates = new ArrayList<StarSystemAPI>();
 		List<StarSystemAPI> systems = Global.getSector().getStarSystems();
 		String sourceSystemId = source != null && source.getStarSystem() != null ? source.getStarSystem().getId() : null;
@@ -343,27 +354,46 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 			StarSystemAPI system = systems.get(i);
 			if (system == null) continue;
 			if (sourceSystemId != null && sourceSystemId.equals(system.getId())) continue;
-			if (!systemHasMarket(system)) continue;
+			if (!systemHasEnemyMarket(system, warFactionId)) continue;
 			candidates.add(system);
 		}
 		if (candidates.isEmpty()) {
 			for (int i = 0; i < systems.size(); i++) {
 				StarSystemAPI system = systems.get(i);
-				if (system != null && systemHasMarket(system)) candidates.add(system);
+				if (system != null && systemHasEnemyMarket(system, warFactionId)) candidates.add(system);
 			}
 		}
 		if (candidates.isEmpty()) return null;
 		return candidates.get(random.nextInt(candidates.size()));
 	}
 
-	protected static boolean systemHasMarket(StarSystemAPI system) {
+	protected static boolean systemHasEnemyMarket(StarSystemAPI system, String warFactionId) {
+		return enemyMarket(system, warFactionId) != null;
+	}
+
+	protected static MarketAPI enemyMarket(StarSystemAPI system, String warFactionId) {
+		String enemyFactionId = opposingFaction(warFactionId);
+		if (system == null || enemyFactionId == null) return null;
 		List<MarketAPI> markets = Global.getSector().getEconomy().getMarketsCopy();
 		for (int i = 0; i < markets.size(); i++) {
 			MarketAPI market = markets.get(i);
 			if (market == null || market.isPlanetConditionMarketOnly()) continue;
-			if (market.getStarSystem() == system) return true;
+			if (market.getPrimaryEntity() == null) continue;
+			if (market.getStarSystem() != system) continue;
+			if (enemyFactionId.equals(market.getFactionId())) return market;
 		}
-		return false;
+		return null;
+	}
+
+	protected static String opposingFaction(String warFactionId) {
+		if (Factions.HEGEMONY.equals(warFactionId)) return Factions.TRITACHYON;
+		if (Factions.TRITACHYON.equals(warFactionId)) return Factions.HEGEMONY;
+		return null;
+	}
+
+	protected static String warFactionName(String warFactionId) {
+		if (Factions.TRITACHYON.equals(warFactionId)) return "Tri-Tachyon";
+		return "Hegemony";
 	}
 
 	protected String begin(ResolveResult resolved) {
@@ -380,7 +410,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		if (system == null) return "Target system " + systemId + " is missing.";
 		systemName = system.getName();
 		raidTarget = raidEntity(system);
-		if (raidTarget == null) return "Target system " + systemName + " has no raid point.";
+		if (raidTarget == null) return "Target system " + systemName + " has no enemy raid point.";
 
 		rolledFP = rollSize();
 		raider = createRaider(source, rolledFP);
@@ -432,7 +462,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 		return "Mercenary raid: " + localFactionName() + " hulls from " + sourceName()
 				+ " fighting as " + warFactionName()
 				+ " (" + (int) rolledFP + " combat FP, " + (int) spawnFP + " FP spawned) in " + systemName + ". "
-				+ "The raider fights whoever it wants for " + (int) RAID_DAYS + " days, then returns home. "
+				+ "The raider hunts hostile fleets in enemy space for " + (int) RAID_DAYS + " days, then returns home. "
 				+ "Prep " + (int) PREP_DAYS + " days.";
 	}
 
@@ -451,7 +481,12 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 
 	protected void giveRaid() {
 		if (!fleetAlive(raider) || raidTarget == null) return;
-		order(FleetAssignment.PATROL_SYSTEM, raidTarget, RAID_DAYS + 1f, "raiding in " + systemName);
+		order(FleetAssignment.PATROL_SYSTEM, raidTarget, RAID_DAYS + 1f, "hunting hostile fleets in " + systemName);
+	}
+
+	protected void giveHunt(CampaignFleetAPI target) {
+		if (!fleetAlive(raider) || target == null) return;
+		order(FleetAssignment.INTERCEPT, target, 1f, "engaging a hostile fleet");
 	}
 
 	protected void giveReturn() {
@@ -526,6 +561,8 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 			return;
 		}
 
+		keepStationClearance(raider);
+
 		switch (phase) {
 		case PREP:
 			if (Global.getSector().getClock().getElapsedDaysSince(startTimestamp) >= PREP_DAYS) {
@@ -542,7 +579,9 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 				String arrived = "Mercenary raider arrived in " + systemName + ".";
 				AntebellumModPlugin.log.info("Antebellum: mercenary-raid arrival " + arrived);
 				postMessage(arrived, false);
-				giveRaid();
+				CampaignFleetAPI hostile = findHostile();
+				if (hostile != null) giveHunt(hostile);
+				else giveRaid();
 			} else if (needsOrder(FleetAssignment.GO_TO_LOCATION, raidTarget)) {
 				giveTravel();
 			}
@@ -556,8 +595,13 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 			}
 			if (Global.getSector().getClock().getElapsedDaysSince(raidTimestamp) >= RAID_DAYS) {
 				giveReturn();
-			} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, raidTarget)) {
-				giveRaid();
+			} else {
+				CampaignFleetAPI hostile = findHostile();
+				if (hostile != null) {
+					if (needsOrder(FleetAssignment.INTERCEPT, hostile)) giveHunt(hostile);
+				} else if (needsOrder(FleetAssignment.PATROL_SYSTEM, raidTarget)) {
+					giveRaid();
+				}
 			}
 			break;
 		default:
@@ -692,15 +736,63 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 	}
 
 	protected SectorEntityToken raidEntity(StarSystemAPI system) {
-		if (system == null) return null;
-		List<MarketAPI> markets = Global.getSector().getEconomy().getMarketsCopy();
-		for (int i = 0; i < markets.size(); i++) {
-			MarketAPI market = markets.get(i);
-			if (market == null || market.getPrimaryEntity() == null) continue;
-			if (market.getStarSystem() == system) return market.getPrimaryEntity();
+		MarketAPI enemy = enemyMarket(system, warFactionId);
+		if (enemy != null && enemy.getPrimaryEntity() != null) return enemy.getPrimaryEntity();
+		return null;
+	}
+
+	/**
+	 * Nearest hostile fleet in the same location. Trade fleets, war fleets, raiders, and other
+	 * hostiles all count. Stations are skipped so a fight does not pull a station in. The player
+	 * fleet is left to faction standing.
+	 */
+	protected CampaignFleetAPI findHostile() {
+		if (!fleetAlive(raider) || raider.getContainingLocation() == null) return null;
+		LocationAPI location = raider.getContainingLocation();
+		CampaignFleetAPI best = null;
+		float bestDist = HUNT_RANGE;
+		List<CampaignFleetAPI> fleets = location.getFleets();
+		if (fleets == null) return null;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (!fleetAlive(other) || other.isEmpty() || other.isPlayerFleet()) continue;
+			if (other.isStationMode()) continue;
+			if (other == raider) continue;
+			if (!raider.isHostileTo(other)) continue;
+			if (nearHostileStation(other)) continue;
+			float dist = Misc.getDistance(raider, other);
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = other;
+			}
 		}
-		if (system.getCenter() != null) return system.getCenter();
-		return system.getHyperspaceAnchor();
+		return best;
+	}
+
+	protected void keepStationClearance(CampaignFleetAPI fleet) {
+		if (!fleetAlive(fleet) || fleet.getAI() == null || fleet.getContainingLocation() == null) return;
+		CampaignFleetAIAPI ai = fleet.getAI();
+		List<CampaignFleetAPI> fleets = fleet.getContainingLocation().getFleets();
+		if (fleets == null) return;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (other == null || other == fleet || !other.isStationMode()) continue;
+			if (!fleet.isHostileTo(other)) continue;
+			ai.doNotAttack(other, 1f);
+		}
+	}
+
+	protected boolean nearHostileStation(CampaignFleetAPI fleet) {
+		if (!fleetAlive(fleet) || fleet.getContainingLocation() == null || !fleetAlive(raider)) return false;
+		List<CampaignFleetAPI> fleets = fleet.getContainingLocation().getFleets();
+		if (fleets == null) return false;
+		for (int i = 0; i < fleets.size(); i++) {
+			CampaignFleetAPI other = fleets.get(i);
+			if (!fleetAlive(other) || !other.isStationMode()) continue;
+			if (!raider.isHostileTo(other)) continue;
+			if (Misc.getDistance(fleet, other) <= STATION_CLEARANCE) return true;
+		}
+		return false;
 	}
 
 	protected MarketAPI market(String id) {
@@ -728,8 +820,7 @@ public class SAWMercenaryRaidMission implements EveryFrameScript {
 	}
 
 	protected String warFactionName() {
-		if (Factions.TRITACHYON.equals(warFactionId)) return "Tri-Tachyon";
-		return "Hegemony";
+		return warFactionName(warFactionId);
 	}
 
 	protected void postMessage(String text, boolean negative) {

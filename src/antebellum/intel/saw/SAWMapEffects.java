@@ -5,9 +5,15 @@ import java.awt.Color;
 import antebellum.AntebellumModPlugin;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.CampaignFleetAPI;
+import com.fs.starfarer.api.campaign.FleetAssignment;
 import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetFactoryV3;
+import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
+import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
+import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
 import com.fs.starfarer.api.impl.campaign.intel.MessageIntel;
 import com.fs.starfarer.api.impl.campaign.intel.events.sd.SDResolution;
 import com.fs.starfarer.api.util.Misc;
@@ -15,6 +21,7 @@ import com.fs.starfarer.api.util.Misc;
 /**
  * Applies Second AI War map changes at devastation thresholds.
  * Garnir at 100, Donn at 150, Kanni at 350, and Port Tse at 450 become pirate free ports.
+ * The Garnir flip also places two small pirate fleets at Garnir.
  * Hanan Pacha and Killa change at 200. Qaras at 250 gets unrest and a stability penalty,
  * and stays under its current owner. Devastation 300 shows a placeholder dialog that
  * Artemisia Sun is stepping down. Devastation 500 launches the existing pirate invasion
@@ -34,6 +41,10 @@ public class SAWMapEffects {
 	public static final String MARKET_DONN = "donn";
 	public static final String MARKET_KANNI = "kanni";
 	public static final String MARKET_PORT_TSE = "port_tse";
+
+	/** Two small pirate fleets that appear at Garnir when that world flips. */
+	public static final float[] GARNIR_FLEET_FP = {50f, 70f};
+	public static final String MEM_GARNIR_FLEET = "$ante_garnir_pirate_fleet";
 
 	public static void applyThresholds(int progressBefore, int progressAfter) {
 		if (progressBefore < SAWDevastationThresholds.PLAYTEST_GARNIR_PIRATE_FLIP
@@ -203,6 +214,9 @@ public class SAWMapEffects {
 			}
 
 			Global.getSector().getMemoryWithoutUpdate().set(memoryKey, true);
+			if (MARKET_GARNIR.equals(marketId)) {
+				spawnGarnirPirateFleets(market);
+			}
 
 			MessageIntel intel = new MessageIntel();
 			Color pirateColor = Misc.getNegativeHighlightColor();
@@ -224,5 +238,56 @@ public class SAWMapEffects {
 		} catch (RuntimeException ex) {
 			AntebellumModPlugin.log.warn("Antebellum: " + worldName + " pirate flip failed", ex);
 		}
+	}
+
+	/**
+	 * Two pirate fleets appear at Garnir after the flip. They belong to the pirates and
+	 * patrol the moon. This is a local presence, not an invasion.
+	 */
+	protected static void spawnGarnirPirateFleets(MarketAPI market) {
+		if (market == null || market.getPrimaryEntity() == null || market.getContainingLocation() == null) {
+			AntebellumModPlugin.log.warn("Antebellum: Garnir pirate fleets skipped; Garnir has no spawn point.");
+			return;
+		}
+		int spawned = 0;
+		for (int i = 0; i < GARNIR_FLEET_FP.length; i++) {
+			CampaignFleetAPI fleet = createGarnirPirateFleet(market, GARNIR_FLEET_FP[i], i);
+			if (fleet == null) continue;
+			market.getContainingLocation().spawnFleet(market.getPrimaryEntity(), 120f + (i * 80f), 0f, fleet);
+			fleet.addAssignment(FleetAssignment.PATROL_SYSTEM, market.getPrimaryEntity(), 1000f,
+					"patrolling Garnir");
+			spawned++;
+		}
+		AntebellumModPlugin.log.info("Antebellum: spawned " + spawned
+				+ " pirate fleets at Garnir (" + (int) GARNIR_FLEET_FP[0] + " and "
+				+ (int) GARNIR_FLEET_FP[1] + " combat FP).");
+	}
+
+	protected static CampaignFleetAPI createGarnirPirateFleet(MarketAPI market, float combatFP, int index) {
+		FleetParamsV3 params = new FleetParamsV3(
+				market,
+				market.getLocationInHyperspace(),
+				Factions.PIRATES,
+				null,
+				index == 0 ? FleetTypes.PATROL_SMALL : FleetTypes.PATROL_MEDIUM,
+				combatFP,
+				0f, 0f, 0f, 0f, 0f,
+				0f);
+		params.ignoreMarketFleetSizeMult = Boolean.TRUE;
+		params.withOfficers = true;
+		CampaignFleetAPI fleet = FleetFactoryV3.createFleet(params);
+		if (fleet == null) {
+			AntebellumModPlugin.log.warn("Antebellum: failed to create a Garnir pirate fleet of "
+					+ (int) combatFP + " combat FP.");
+			return null;
+		}
+		fleet.setFaction(Factions.PIRATES, true);
+		fleet.setNoAutoDespawn(Boolean.TRUE);
+		fleet.setName(index == 0 ? "Garnir Pirate Picket" : "Garnir Pirate Fleet");
+		fleet.getMemoryWithoutUpdate().set(MEM_GARNIR_FLEET, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_SOURCE_MARKET, market.getId());
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_PIRATE, true);
+		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_LOW_REP_IMPACT, true);
+		return fleet;
 	}
 }
