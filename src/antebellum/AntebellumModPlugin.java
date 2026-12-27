@@ -26,6 +26,7 @@ import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarAutoStartScript;
 import antebellum.intel.saw.SAWWarEventDialogScript;
 import antebellum.intel.saw.SAWWarRelations;
+import antebellum.intel.saw.SAWStrategicBombing;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
 import antebellum.world.AnteSector;
@@ -98,6 +99,8 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			SAWWarRelations.ensureForActiveWar();
 			SAWCeasefire.ensureForActiveWar();
 			if (devastation != null) SAWMapEffects.ensureKantaTibicenaInvasion(devastation.getProgress());
+			SAWBalanceIntel loadedBalance = SAWBalanceIntel.get();
+			if (loadedBalance != null) SAWStrategicBombing.ensureFromBalance(loadedBalance.getProgress());
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();
 			SAWBattleScheduler.ensure();

@@ -26,16 +26,20 @@ import com.fs.starfarer.api.util.Misc;
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
  * Tri-Tachyon victory and 500 a Hegemony victory, starting at 250, the middle of the bar. Close-to-victory marks
  * sit near each end, and last-ditch thresholds sit further out. The last-ditch thresholds set global memory flags
- * and do not draw markers. Reaching either end finishes the war event.
+ * and do not draw markers. Strategic bombing markers sit at 150 and 350. Reaching either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
 	public static final int TRITACHYON_VICTORY = 0;
 	public static final int HEGEMONY_DESPERATE = 80;
 	public static final int TRITACHYON_CLOSE = 100;
+	/** Tri-Tachyon is ahead. The Hegemony launches strategic bombing of Eochu Bres. */
+	public static final int EOCHU_STRATEGIC_BOMBING = 150;
 	public static final int TRITACHYON_ADVANTAGE = 200;
 	public static final int HEGEMONY_ADVANTAGE = 300;
 	public static final int TRITACHYON_DESPERATE = 320;
+	/** The Hegemony is ahead. Tri-Tachyon launches strategic bombing of Nachiketa. */
+	public static final int NACHIKETA_STRATEGIC_BOMBING = 350;
 	public static final int HEGEMONY_CLOSE = 400;
 	public static final int HEGEMONY_VICTORY = 500;
 	public static final int START = 250;
@@ -53,9 +57,11 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		TRITACHYON_VICTORY,
 		HEGEMONY_DESPERATE,
 		TRITACHYON_CLOSE,
+		EOCHU_STRATEGIC_BOMBING,
 		TRITACHYON_ADVANTAGE,
 		HEGEMONY_ADVANTAGE,
 		TRITACHYON_DESPERATE,
+		NACHIKETA_STRATEGIC_BOMBING,
 		HEGEMONY_CLOSE,
 		HEGEMONY_VICTORY,
 	}
@@ -89,8 +95,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 
 		addStage(Stage.TRITACHYON_VICTORY, TRITACHYON_VICTORY, StageIconSize.LARGE);
 		addStage(Stage.TRITACHYON_CLOSE, TRITACHYON_CLOSE, StageIconSize.LARGE);
+		addStage(Stage.EOCHU_STRATEGIC_BOMBING, EOCHU_STRATEGIC_BOMBING, StageIconSize.SMALL);
 		addStage(Stage.TRITACHYON_ADVANTAGE, TRITACHYON_ADVANTAGE, StageIconSize.SMALL);
 		addStage(Stage.HEGEMONY_ADVANTAGE, HEGEMONY_ADVANTAGE, StageIconSize.SMALL);
+		addStage(Stage.NACHIKETA_STRATEGIC_BOMBING, NACHIKETA_STRATEGIC_BOMBING, StageIconSize.SMALL);
 		addStage(Stage.HEGEMONY_CLOSE, HEGEMONY_CLOSE, StageIconSize.LARGE);
 		addStage(Stage.HEGEMONY_VICTORY, HEGEMONY_VICTORY, StageIconSize.LARGE);
 
@@ -149,8 +157,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		EventStageData hegemonyClose = getDataFor(Stage.HEGEMONY_CLOSE);
 		return tritachyonClose != null
 				&& tritachyonClose.iconSize == StageIconSize.LARGE
+				&& getDataFor(Stage.EOCHU_STRATEGIC_BOMBING) != null
 				&& getDataFor(Stage.TRITACHYON_ADVANTAGE) != null
 				&& getDataFor(Stage.HEGEMONY_ADVANTAGE) != null
+				&& getDataFor(Stage.NACHIKETA_STRATEGIC_BOMBING) != null
 				&& hegemonyClose != null
 				&& hegemonyClose.iconSize == StageIconSize.LARGE
 				&& getDataFor(Stage.HEGEMONY_DESPERATE) == null
@@ -215,6 +225,8 @@ public class SAWBalanceIntel extends BaseEventIntel {
 			tritachyonDesperate = true;
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_TRITACHYON_DESPERATE, true);
 		}
+
+		SAWStrategicBombing.ensureFromBalance(progress);
 	}
 
 	@Override
@@ -228,6 +240,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 				info.addPara("The Hegemony declares victory", tc, initPad);
 			} else if (esd.id == Stage.TRITACHYON_VICTORY) {
 				info.addPara("Tri-Tachyon declares victory", tc, initPad);
+			} else if (esd.id == Stage.EOCHU_STRATEGIC_BOMBING) {
+				info.addPara("The Hegemony launches strategic bombing of Eochu Bres", tc, initPad);
+			} else if (esd.id == Stage.NACHIKETA_STRATEGIC_BOMBING) {
+				info.addPara("Tri-Tachyon launches strategic bombing of Nachiketa", tc, initPad);
 			}
 		}
 	}
@@ -474,10 +490,16 @@ public class SAWBalanceIntel extends BaseEventIntel {
 							+ "that the Hegemony can be defied.", opad);
 				} else if (esd.id == Stage.TRITACHYON_CLOSE) {
 					tooltip.addTitle("Tri-Tachyon is close to victory");
+				} else if (esd.id == Stage.EOCHU_STRATEGIC_BOMBING) {
+					tooltip.addTitle("Hegemony strategic bombing of Eochu Bres");
+					tooltip.addPara("Tri-Tachyon is ahead. The Hegemony launches a desperate strategic bombing of Eochu Bres.", opad);
 				} else if (esd.id == Stage.TRITACHYON_ADVANTAGE) {
 					tooltip.addTitle("Tri-Tachyon gains an advantage");
 				} else if (esd.id == Stage.HEGEMONY_ADVANTAGE) {
 					tooltip.addTitle("Hegemony gains an advantage");
+				} else if (esd.id == Stage.NACHIKETA_STRATEGIC_BOMBING) {
+					tooltip.addTitle("Tri-Tachyon strategic bombing of Nachiketa");
+					tooltip.addPara("The Hegemony is ahead. Tri-Tachyon launches a desperate strategic bombing of Nachiketa.", opad);
 				} else if (esd.id == Stage.HEGEMONY_CLOSE) {
 					tooltip.addTitle("Hegemony is close to victory");
 				}
@@ -509,8 +531,12 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		if (esd.id == Stage.HEGEMONY_VICTORY) return Global.getSettings().getSpriteName("events", "ante_saw_hegemony");
 		if (esd.id == Stage.TRITACHYON_VICTORY
 				|| esd.id == Stage.TRITACHYON_CLOSE
-				|| esd.id == Stage.TRITACHYON_ADVANTAGE) {
+				|| esd.id == Stage.TRITACHYON_ADVANTAGE
+				|| esd.id == Stage.NACHIKETA_STRATEGIC_BOMBING) {
 			return Global.getSettings().getSpriteName("events", "ante_saw_tritachyon");
+		}
+		if (esd.id == Stage.EOCHU_STRATEGIC_BOMBING) {
+			return Global.getSettings().getSpriteName("events", "ante_saw_hegemony");
 		}
 		return Global.getSettings().getSpriteName("events", "ante_saw_desperate");
 	}

@@ -49,6 +49,8 @@ import antebellum.AntebellumModPlugin;
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
  * and sends the attackers home. A nuke strike uses the same station fight and tactical bombardment,
  * then destroys the planet with the vanilla Sindria explosion instead of invading.
+ * Strategic bombing uses the same travel, station fight, and tactical bombardment, then a longer
+ * saturation bombardment. Success effects apply only if that saturation finishes.
  */
 public class SAWInvasionMission implements EveryFrameScript {
 
@@ -76,6 +78,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String CULANN_SOURCE = "chicomoztoc";
 	public static final String CULANN_TARGET = "culann";
 
+	public static final String NACHIKETA_BOMB_FACTION = Factions.TRITACHYON;
+	public static final String NACHIKETA_BOMB_SOURCE = "culann";
+	public static final String NACHIKETA_BOMB_TARGET = "nachiketa";
+
+	public static final String EOCHU_BOMB_FACTION = Factions.HEGEMONY;
+	public static final String EOCHU_BOMB_SOURCE = "chicomoztoc";
+	public static final String EOCHU_BOMB_TARGET = "eochu_bres";
+
 	/** Hegemony gains this on a successful Eochu Bres pacification. */
 	public static final int EOCHU_SUCCESS_POINTS = 100;
 	/** Tri-Tachyon gains this extra on a successful Chicomoztoc strike, on top of the location loss. */
@@ -86,6 +96,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final int RAGNAR_SUCCESS_POINTS = 50;
 	/** A failed special mission costs the attacking side this many war points. */
 	public static final int SPECIAL_FAIL_POINTS = 50;
+	/** Attacker gains this on a successful strategic bombing. */
+	public static final int STRATEGIC_BOMBING_SUCCESS_POINTS = 150;
+	/** Saturation bombardment after the tactical bombardment. Longer than the 2-day tactical hold and the 7-day invasion hold. */
+	public static final float SATURATION_DAYS = 10f;
+	/** Stacked bombardment glows during saturation. */
+	public static final int SATURATION_VISUAL_COPIES = 3;
 
 	/** Earlier pirate total was 450. The force is now five fleets. */
 	public static final float INVASION_COMBAT_FP = 800f;
@@ -146,6 +162,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		APPROACH,
 		STATION,
 		BOMBARD,
+		SATURATE,
 		INVADE,
 		NUKE,
 		OCCUPY,
@@ -222,6 +239,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 		 * explosion instead of invading. Leave this false for a capture or a pacification.
 		 */
 		public boolean nuke;
+		/**
+		 * After the tactical bombardment, hold a longer saturation bombardment.
+		 * Success effects apply only if that saturation finishes. Leave this false
+		 * for a capture, a pacification, or a nuke strike.
+		 */
+		public boolean strategicBombing;
 		/** Extra war points for the attacking side when this special mission succeeds. */
 		public int successPoints;
 		/** War points lost by the attacking side when this special mission fails. */
@@ -239,6 +262,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected int transports = INVASION_TRANSPORTS;
 	protected boolean pacify;
 	protected boolean nuke;
+	protected boolean strategicBombing;
 	protected boolean nukeStarted;
 	protected int successPoints;
 	protected int failPoints;
@@ -264,6 +288,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected long gatherStartTimestamp;
 	protected long gatherReadyTimestamp;
 	protected long bombardStartTimestamp;
+	protected long saturateStartTimestamp;
 	protected long invadeStartTimestamp;
 	protected long occupyStartTimestamp;
 	protected boolean stationFightStarted;
@@ -443,58 +468,120 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	/**
+	 * Desperate Tri-Tachyon strategic bombing of Nachiketa from Culann.
+	 * Same force as the Ragnar invasion: two large fleets of 200, two medium fleets of 150,
+	 * and two pickets of 100, plus 12 Valkyries. Hegemony defenders muster at Nachiketa,
+	 * Yama, Jangala, and Chicomoztoc.
+	 */
+	public static String spawnNachiketaBombing() {
+		Order order = bombingOrder(NACHIKETA_BOMB_FACTION, NACHIKETA_BOMB_SOURCE, NACHIKETA_BOMB_TARGET);
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("nachiketa", FleetSpec.large(160f)),
+				new DefenderSpec("yama", FleetSpec.medium(120f)),
+				new DefenderSpec("jangala", FleetSpec.picket(70f)),
+				new DefenderSpec("chicomoztoc", FleetSpec.picket(50f)),
+		};
+		return spawn(order);
+	}
+
+	/**
+	 * Desperate Hegemony strategic bombing of Eochu Bres from Chicomoztoc.
+	 * Same force as the Nachiketa bombing. Tri-Tachyon defenders muster at Eochu Bres and Culann.
+	 * This is not the Hegemony pacification spawned by {@link #spawnEochu()}.
+	 */
+	public static String spawnEochuBombing() {
+		Order order = bombingOrder(EOCHU_BOMB_FACTION, EOCHU_BOMB_SOURCE, EOCHU_BOMB_TARGET);
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("eochu_bres", FleetSpec.large(160f)),
+				new DefenderSpec("culann", FleetSpec.medium(120f)),
+		};
+		return spawn(order);
+	}
+
+	protected static Order bombingOrder(String factionId, String sourceKey, String targetKey) {
+		Order order = new Order();
+		order.invaderFactionId = factionId;
+		order.captureFactionId = factionId;
+		order.sourceKey = sourceKey;
+		order.targetKey = targetKey;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.strategicBombing = true;
+		order.successPoints = STRATEGIC_BOMBING_SUCCESS_POINTS;
+		order.failPoints = SPECIAL_FAIL_POINTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
+				FleetSpec.medium(150f),
+				FleetSpec.picket(100f),
+				FleetSpec.picket(100f),
+		};
+		return order;
+	}
+
+	/**
 	 * Starts one invasion. There is no cooldown. A target that already has an invasion is refused.
 	 */
 	public static String spawn(Order order) {
 		if (order == null) return spawnFailure(null, null, "Invasion order is missing.");
 		String factionId = order.invaderFactionId;
 		String targetKey = order.targetKey;
+		boolean bombing = order.strategicBombing;
 		if (!SecondAIWar.isActive()) {
-			return spawnFailure(targetKey, factionId, "The Second AI War event is not running. Use AnteWarStart first.");
+			return spawnFailure(targetKey, factionId, "The Second AI War event is not running. Use AnteWarStart first.", bombing);
 		}
 		if (SAWCeasefire.blocksCombatSpawns()) {
-			return spawnFailure(targetKey, factionId, SAWCeasefire.BLOCK_MESSAGE);
+			return spawnFailure(targetKey, factionId, SAWCeasefire.BLOCK_MESSAGE, bombing);
 		}
 		if (factionId == null || Global.getSector().getFaction(factionId) == null) {
-			return spawnFailure(targetKey, factionId, "Invading faction is missing.");
+			return spawnFailure(targetKey, factionId, "Invading faction is missing.", bombing);
 		}
 		String captureId = order.captureFactionId != null ? order.captureFactionId : factionId;
 		if (Global.getSector().getFaction(captureId) == null) {
-			return spawnFailure(targetKey, factionId, "Capture faction is missing.");
+			return spawnFailure(targetKey, factionId, "Capture faction is missing.", bombing);
 		}
 		if (order.fleets == null || order.fleets.length == 0) {
-			return spawnFailure(targetKey, factionId, "Invasion force is missing.");
+			return spawnFailure(targetKey, factionId, bombing ? "Strategic bombing force is missing." : "Invasion force is missing.", bombing);
 		}
 		for (int i = 0; i < order.fleets.length; i++) {
 			FleetSpec spec = order.fleets[i];
 			if (spec == null || spec.combatFP <= 0f || !knownSize(spec.size)) {
-				return spawnFailure(targetKey, factionId, "Invasion fleet " + (i + 1) + " has no valid size.");
+				return spawnFailure(targetKey, factionId, (bombing ? "Strategic bombing fleet " : "Invasion fleet ") + (i + 1) + " has no valid size.", bombing);
 			}
 		}
 		if (order.prepDays <= 0f || order.invadeDays <= 0f) {
-			return spawnFailure(targetKey, factionId, "Preparation and invasion lengths must be longer than zero.");
+			return spawnFailure(targetKey, factionId, "Preparation and invasion lengths must be longer than zero.", bombing);
 		}
 		if (order.defenders != null) {
 			for (int i = 0; i < order.defenders.length; i++) {
 				DefenderSpec spec = order.defenders[i];
 				if (spec == null || spec.fleet == null || spec.fleet.combatFP <= 0f || !knownSize(spec.fleet.size)) {
-					return spawnFailure(targetKey, factionId, "Defending fleet " + (i + 1) + " has no valid size.");
+					return spawnFailure(targetKey, factionId, "Defending fleet " + (i + 1) + " has no valid size.", bombing);
 				}
 			}
 		}
 		MarketAPI source = findMarket(order.sourceKey);
 		MarketAPI target = findMarket(targetKey);
 		if (source == null || source.getPrimaryEntity() == null) {
-			return spawnFailure(targetKey, factionId, "Source market " + order.sourceKey + " is missing.");
+			return spawnFailure(targetKey, factionId, "Source market " + order.sourceKey + " is missing.", bombing);
 		}
 		if (target == null || target.getPrimaryEntity() == null) {
-			return spawnFailure(targetKey, factionId, "Target market " + targetKey + " is missing.");
+			return spawnFailure(targetKey, factionId, "Target market " + targetKey + " is missing.", bombing);
 		}
 		if (!factionId.equals(source.getFactionId())) {
 			return spawnFailure(target.getId(), factionId,
-					source.getName() + " is not owned by " + factionDisplayName(factionId) + ".");
+					source.getName() + " is not owned by " + factionDisplayName(factionId) + ".", bombing);
 		}
-		if (order.nuke) {
+		if (order.strategicBombing) {
+			if (factionId.equals(target.getFactionId())) {
+				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".", true);
+			}
+			if (target.isPlanetConditionMarketOnly()) {
+				return spawnFailure(target.getId(), factionId, target.getName() + " is already decivilized.", true);
+			}
+		} else if (order.nuke) {
 			if (factionId.equals(target.getFactionId())) {
 				return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by " + factionDisplayName(factionId) + ".");
 			}
@@ -509,12 +596,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return spawnFailure(target.getId(), factionId, target.getName() + " is already owned by the capture faction.");
 		}
 		if (isTargetActive(target.getId())) {
-			return spawnFailure(target.getId(), factionId, "An invasion is already active for that target.");
+			return spawnFailure(target.getId(), factionId,
+					bombing ? "A mission is already active for that target." : "An invasion is already active for that target.",
+					bombing);
 		}
 
 		SAWInvasionMission mission = new SAWInvasionMission();
 		String error = mission.begin(order, captureId, source, target);
-		if (error != null) return spawnFailure(target.getId(), factionId, error);
+		if (error != null) return spawnFailure(target.getId(), factionId, error, bombing);
 		Global.getSector().addScript(mission);
 		return mission.describeSpawn();
 	}
@@ -563,7 +652,19 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "the same force sizes as the Chicomoztoc strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
 				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
 				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
-				+ "There is no spawn cooldown.";
+				+ "There is no spawn cooldown. Strategic bombing is a separate command: AnteWarBombard nachiketa or AnteWarBombard eochu.";
+	}
+
+	public static String describeBombingOptions() {
+		return "Strategic bombing. nachiketa: Tri-Tachyon strategic bombing from Culann [culann] to Nachiketa [nachiketa], "
+				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100, plus 12 Valkyries. "
+				+ "Hegemony defenders muster at Nachiketa, Yama, Jangala, and Chicomoztoc. "
+				+ "eochu: Hegemony strategic bombing from Chicomoztoc [chicomoztoc] to Eochu Bres [eochu_bres], "
+				+ "the same force sizes. Tri-Tachyon defenders muster at Eochu Bres and Culann. "
+				+ "The force fights the station if one is present, performs a tactical bombardment, then saturates the planet for "
+				+ (int) SATURATION_DAYS + " days. Success effects apply only if that saturation finishes. "
+				+ "This is not the Hegemony pacification of Eochu Bres. That mission stays on AnteWarInvade eochu. "
+				+ "The war must be running.";
 	}
 
 	protected String begin(Order order, String captureId, MarketAPI source, MarketAPI target) {
@@ -577,6 +678,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		transports = Math.max(0, order.transports);
 		pacify = order.pacify;
 		nuke = order.nuke;
+		strategicBombing = order.strategicBombing;
 		nukeStarted = false;
 		successPoints = Math.max(0, order.successPoints);
 		failPoints = Math.max(0, order.failPoints);
@@ -594,7 +696,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 					fleetType(spec.size), maxShipSize(spec.size));
 			if (fleet == null) {
 				despawnAttackers();
-				return "Failed to create invasion fleet " + (i + 1) + " at " + source.getName() + ".";
+				return "Failed to create " + (strategicBombing ? "strategic bombing" : "invasion")
+						+ " fleet " + (i + 1) + " at " + source.getName() + ".";
 			}
 			attackers.add(fleet);
 		}
@@ -620,7 +723,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		givePrepAssignments(source);
 
 		Global.getSector().getMemoryWithoutUpdate().set(MEM_ACTIVE, true);
-		AntebellumModPlugin.log.info("Antebellum: invasion spawned " + source.getName() + " -> "
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " spawned " + source.getName() + " -> "
 				+ target.getName() + " faction=" + attackerFactionId
 				+ " capture=" + captureFactionId
 				+ " fleets=" + attackers.size()
@@ -638,8 +741,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 		MarketAPI target = market(targetId);
 		String sourceName = source != null ? source.getName() : sourceId;
 		String targetName = target != null ? target.getName() : targetId;
-		String kind = nuke ? " strike: " : pacify ? " pacification: " : " invasion: ";
-		String hold = nuke
+		String kind = strategicBombing ? " strategic bombing: " : nuke ? " strike: " : pacify ? " pacification: " : " invasion: ";
+		String hold = strategicBombing
+				? "then saturate the planet for " + (int) SATURATION_DAYS
+						+ " days. Success effects apply only if that saturation finishes. The force returns home."
+				: nuke
 				? "then destroy the planet with the vanilla Sindria explosion. The force returns home."
 				: pacify
 				? "then pacify for " + (int) invadeDays + " days. An uninterrupted pacification leaves "
@@ -647,10 +753,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 				: "then invade for " + (int) invadeDays + " days. An uninterrupted invasion takes the planet, "
 						+ "and the force stays there for " + (int) OCCUPY_DAYS + " days before despawning.";
 		return attackerFactionName() + kind + sourceName + " -> " + targetName
-				+ ". Invasion force " + attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
+				+ ". " + (strategicBombing ? "Strategic bombing force " : "Invasion force ")
+				+ attackers.size() + (attackers.size() == 1 ? " fleet, " : " fleets, ")
 				+ (int) attackerSpawnFP + " FP after transports ("
 				+ (int) attackerCombatFP + " combat FP + " + transports + " Valkyries). "
-				+ describeForce() + (pacify || nuke ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
+				+ describeForce() + (pacify || nuke || strategicBombing ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
 				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then gather in hyperspace near the target for up to "
 				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then regroup at one jump point inside the system, then station fight if a station is present, then bombard, "
@@ -742,6 +849,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected String fleetName(String size) {
+		if (strategicBombing) {
+			if (SIZE_MEDIUM.equals(size)) return "Strategic Bombing Detachment";
+			if (SIZE_PICKET.equals(size)) return "Strategic Bombing Scout";
+			return "Strategic Bombing Fleet";
+		}
 		if (SIZE_MEDIUM.equals(size)) return "Invasion Detachment";
 		if (SIZE_PICKET.equals(size)) return "Invasion Scout";
 		return "Invasion Fleet";
@@ -964,7 +1076,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		float left = prepDays - Global.getSector().getClock().getElapsedDaysSince(startTimestamp);
 		if (left < 0.2f) left = 0.2f;
 		orderLead(FleetAssignment.ORBIT_PASSIVE, source.getPrimaryEntity(), left,
-				"preparing to invade " + nameOf(targetId));
+				"preparing to " + travelVerb() + " " + nameOf(targetId));
 		orderEscorts();
 	}
 
@@ -1533,12 +1645,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 		if (phase != Phase.DONE && phase != Phase.RETURN && phase != Phase.OCCUPY) {
 			if (!forceAlive()) {
-				fail("The invasion force was destroyed.");
+				fail("The " + forceNoun() + " force was destroyed.");
 				finishFleets(source);
 				return;
 			}
 			if (remainingFP() <= attackerSpawnFP * MOSTLY_DESTROYED_FRACTION) {
-				fail("The invasion force was mostly destroyed.");
+				fail("The " + forceNoun() + " force was mostly destroyed.");
 				phase = Phase.RETURN;
 				giveReturnAssignments(source);
 				return;
@@ -1597,7 +1709,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			if (!waypointReached && inSystemWaypoint != null) {
 				if (forceAtWaypoint()) {
 					waypointReached = true;
-					AntebellumModPlugin.log.info("Antebellum: invasion regrouped at "
+					AntebellumModPlugin.log.info("Antebellum: " + logKind() + " regrouped at "
 							+ SAWHyperspaceGather.name(inSystemWaypoint)
 							+ "; traveling to " + target.getName() + ".");
 				}
@@ -1617,7 +1729,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			markJoined(target);
 			orderCatchUp(target);
 			if (!forceHoldingPlanet(target)) {
-				fail("The invasion force was driven off " + target.getName() + ".");
+				fail("The " + forceNoun() + " force was driven off " + target.getName() + ".");
 				finishFleets(source);
 				return;
 			}
@@ -1636,7 +1748,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			markJoined(target);
 			orderCatchUp(target);
 			if (!forceHoldingPlanet(target)) {
-				fail("The invasion force was driven off " + target.getName() + ".");
+				fail("The " + forceNoun() + " force was driven off " + target.getName() + ".");
 				finishFleets(source);
 				return;
 			}
@@ -1652,6 +1764,25 @@ public class SAWInvasionMission implements EveryFrameScript {
 			break;
 		case NUKE:
 			tickNuke(source, target);
+			break;
+		case SATURATE:
+			markJoined(target);
+			orderCatchUp(target);
+			if (!forceHoldingPlanet(target)) {
+				fail("The strategic bombing of " + target.getName() + " was interrupted before saturation finished.");
+				finishFleets(source);
+				return;
+			}
+			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
+				giveHold(target, SATURATION_DAYS + 1f, "saturating");
+			} else {
+				orderEscorts();
+				clearForcePlanetOrbit();
+			}
+			playSaturationBombardment(target);
+			if (Global.getSector().getClock().getElapsedDaysSince(saturateStartTimestamp) >= SATURATION_DAYS) {
+				finishStrategicBombing(target);
+			}
 			break;
 		case INVADE:
 			markJoined(target);
@@ -1805,7 +1936,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 * comes back anyway, it is disrupted again.
 	 */
 	protected void holdDestroyedStation(MarketAPI target) {
-		if (phase != Phase.STATION && phase != Phase.BOMBARD && phase != Phase.INVADE
+		if (phase != Phase.STATION && phase != Phase.BOMBARD && phase != Phase.SATURATE && phase != Phase.INVADE
 				&& phase != Phase.NUKE && phase != Phase.OCCUPY) {
 			return;
 		}
@@ -1815,7 +1946,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (!industry.isDisrupted()) {
 			OrbitalStation.disrupt(industry);
 			if (!stationHoldLogged) {
-				AntebellumModPlugin.log.info("Antebellum: invasion kept the station at " + target.getName()
+				AntebellumModPlugin.log.info("Antebellum: " + logKind() + " kept the station at " + target.getName()
 						+ " from returning while the planet is held.");
 				stationHoldLogged = true;
 			}
@@ -1825,7 +1956,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (pausedStationDays < 0f || days > pausedStationDays) {
 			pausedStationDays = days;
 			if (!stationHoldLogged) {
-				AntebellumModPlugin.log.info("Antebellum: invasion paused station repairs at " + target.getName()
+				AntebellumModPlugin.log.info("Antebellum: " + logKind() + " paused station repairs at " + target.getName()
 						+ " with " + (int) pausedStationDays + " days left.");
 				stationHoldLogged = true;
 			}
@@ -1839,11 +1970,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 			stationFightStarted = true;
 			phase = Phase.STATION;
 			giveStationAttack(target);
-			AntebellumModPlugin.log.info("Antebellum: invasion engaging station at " + target.getName());
+			AntebellumModPlugin.log.info("Antebellum: " + logKind() + " engaging station at " + target.getName());
 			return;
 		}
 		stationFightStarted = false;
-		AntebellumModPlugin.log.info("Antebellum: invasion found no fighting station at " + target.getName()
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " found no fighting station at " + target.getName()
 				+ "; skipping the station fight.");
 		beginBombardHold(target);
 	}
@@ -1859,7 +1990,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		bombardAttempted = true;
 
 		if (!strongEnoughToBombard()) {
-			fail("The invasion force was below half its spawn strength ("
+			fail("The " + forceNoun() + " force was below half its spawn strength ("
 					+ (int) remainingFP() + " of " + (int) attackerSpawnFP
 					+ " FP) and did not bombard " + target.getName() + ".");
 			phase = Phase.RETURN;
@@ -1879,11 +2010,71 @@ public class SAWInvasionMission implements EveryFrameScript {
 		new MarketCMD(target.getPrimaryEntity()).doBombardment(faction, BombardType.TACTICAL);
 		SAWWarScoreListener.scoreTacticalBombardment(target);
 		String stationNote = stationFightStarted ? " after defeating the station" : " with no station fight";
-		String bombard = "Invasion force bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
-		AntebellumModPlugin.log.info("Antebellum: invasion " + bombard);
+		String bombard = (strategicBombing ? "Strategic bombing force" : "Invasion force")
+				+ " bombarded " + target.getName() + stationNote + ". Disrupted " + hit + ".";
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + bombard);
 		postMessage(bombard, false);
-		if (nuke) beginNuke(target, source);
+		if (strategicBombing) beginSaturate(target);
+		else if (nuke) beginNuke(target, source);
 		else beginInvade(target);
+	}
+
+	protected void beginSaturate(MarketAPI target) {
+		phase = Phase.SATURATE;
+		saturateStartTimestamp = Global.getSector().getClock().getTimestamp();
+		giveHold(target, SATURATION_DAYS + 1f, "saturating");
+		playSaturationBombardment(target);
+		String text = attackerFactionName() + " strategic bombing force is saturating " + target.getName()
+				+ ". The saturation lasts " + (int) SATURATION_DAYS + " days.";
+		AntebellumModPlugin.log.info("Antebellum: strategic bombing " + text);
+		postMessage(text, false);
+	}
+
+	protected void playSaturationBombardment(MarketAPI target) {
+		if (target == null || target.getPrimaryEntity() == null) return;
+		SectorEntityToken planet = target.getPrimaryEntity();
+		int running = 0;
+		if (planet.getScripts() != null) {
+			for (EveryFrameScript script : planet.getScripts()) {
+				if (script instanceof MarketCMD.BombardmentAnimation && !script.isDone()) running++;
+			}
+		}
+		while (running < SATURATION_VISUAL_COPIES) {
+			MarketCMD.addBombardVisual(planet);
+			running++;
+			if (!planet.isInCurrentLocation()) return;
+		}
+	}
+
+	/**
+	 * Success effects apply only after the saturation hold finishes.
+	 * Nachiketa is decivilized. Eochu Bres is disrupted and loses its mirrors.
+	 */
+	protected void finishStrategicBombing(MarketAPI target) {
+		if (target == null) return;
+		String error;
+		if (SAWStrategicBombingEffects.MARKET_NACHIKETA.equals(target.getId())) {
+			error = SAWStrategicBombingEffects.applyNachiketa(target);
+		} else if (SAWStrategicBombingEffects.MARKET_EOCHU.equals(target.getId())) {
+			error = SAWStrategicBombingEffects.applyEochu(target);
+		} else {
+			error = "Strategic bombing has no success effects for " + target.getName() + ".";
+		}
+		if (error != null) {
+			fail(error);
+			phase = Phase.RETURN;
+			giveReturnAssignments(market(sourceId));
+			return;
+		}
+		SAWDevastationScore.addSaturationBombardment(target);
+		landDefenders(target.getPrimaryEntity());
+		succeeded = true;
+		outcome = attackerFactionName() + " completed strategic bombing of " + target.getName() + ".";
+		AntebellumModPlugin.log.info("Antebellum: " + outcome);
+		postMessage(outcome + " " + attackerFactionName() + " gains " + successPoints + " war points.", false);
+		awardSpecialSuccess(target);
+		phase = Phase.RETURN;
+		giveReturnAssignments(market(sourceId));
 	}
 
 	protected void beginNuke(MarketAPI target, MarketAPI source) {
@@ -1914,7 +2105,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		failed = false;
 		phase = Phase.NUKE;
 		outcome = attackerFactionName() + " destroyed " + target.getName() + ".";
-		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + outcome);
 		postMessage(outcome, false);
 		if (successPoints > 0) {
 			postMessage(attackerFactionName() + " gains " + successPoints
@@ -1958,7 +2149,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		playInvasionBombardment(target);
 		String text = attackerFactionName() + " invasion force is " + holdAction() + " " + target.getName()
 				+ ". The hold lasts " + (int) invadeDays + " days.";
-		AntebellumModPlugin.log.info("Antebellum: invasion " + text);
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + text);
 		postMessage(text, false);
 	}
 
@@ -1967,15 +2158,21 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected String travelVerb() {
+		if (strategicBombing) return "strategically bomb";
 		if (nuke) return "strike";
 		if (pacify) return "pacify";
 		return "invade";
 	}
 
 	protected String forceNoun() {
+		if (strategicBombing) return "strategic bombing";
 		if (nuke) return "strike";
 		if (pacify) return "pacification";
 		return "invasion";
+	}
+
+	protected String logKind() {
+		return forceNoun();
 	}
 
 	/**
@@ -2007,7 +2204,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		landDefenders(target.getPrimaryEntity());
 		succeeded = true;
 		outcome = factionDisplayName(captureFactionId) + " took " + target.getName() + " from " + previous + ".";
-		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + outcome);
 		postMessage(outcome, false);
 		SAWWarScoreListener.scoreLocationLoss(target, previousId);
 		if (successPoints > 0) {
@@ -2028,7 +2225,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		succeeded = true;
 		outcome = attackerFactionName() + " pacified " + target.getName()
 				+ ". " + target.getName() + " stays with " + factionDisplayName(target.getFactionId()) + ".";
-		AntebellumModPlugin.log.info("Antebellum: invasion " + outcome);
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + outcome);
 		postMessage(outcome + " " + attackerFactionName() + " gains " + successPoints + " war points.", false);
 		awardSpecialSuccess(target);
 		phase = Phase.RETURN;
@@ -2039,10 +2236,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (specialScoreApplied || successPoints <= 0 || target == null) return;
 		specialScoreApplied = true;
 		String place = target.getName() != null ? target.getName() : target.getId();
-		String verb = nuke ? "destroyed" : pacify ? "pacified" : "took";
+		String verb = strategicBombing ? "strategically bombed" : nuke ? "destroyed" : pacify ? "pacified" : "took";
 		SAWWarScoreListener.scoreSpecialMission(attackerFactionId, successPoints, place,
 				attackerFactionName() + " " + verb + " " + place + ".",
-				attackerFactionName() + " gained " + successPoints + " war points for the special mission at " + place + ".");
+				attackerFactionName() + " gained " + successPoints + " war points for the "
+						+ (strategicBombing ? "strategic bombing" : "special mission") + " at " + place + ".");
 	}
 
 	/**
@@ -2067,7 +2265,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		phase = Phase.OCCUPY;
 		occupyStartTimestamp = Global.getSector().getClock().getTimestamp();
 		giveHold(target, OCCUPY_DAYS + 1f, "holding");
-		AntebellumModPlugin.log.info("Antebellum: invasion force holding " + target.getName()
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " force holding " + target.getName()
 				+ " for " + (int) OCCUPY_DAYS + " days before despawning there.");
 	}
 
@@ -2108,12 +2306,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (failed) return;
 		failed = true;
 		succeeded = false;
-		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason);
+		outcome = describeFailure(targetPlanetName(), attackerFactionName(), reason, strategicBombing);
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		postMessage(outcome, true);
 		if (failPoints > 0 && !specialScoreApplied) {
 			postMessage(attackerFactionName() + " loses " + failPoints
-					+ " war points because the special mission at " + targetPlanetName() + " failed.", true);
+					+ " war points because the "
+					+ (strategicBombing ? "strategic bombing" : "special mission")
+					+ " at " + targetPlanetName() + " failed.", true);
 		}
 		awardSpecialFailure();
 	}
@@ -2123,8 +2323,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 		specialScoreApplied = true;
 		String place = targetPlanetName();
 		SAWWarScoreListener.scoreSpecialMissionFailure(attackerFactionId, failPoints, place,
-				attackerFactionName() + " failed the special mission at " + place + ".",
-				attackerFactionName() + " lost " + failPoints + " war points because the special mission at "
+				attackerFactionName() + " failed the "
+						+ (strategicBombing ? "strategic bombing" : "special mission") + " at " + place + ".",
+				attackerFactionName() + " lost " + failPoints + " war points because the "
+						+ (strategicBombing ? "strategic bombing" : "special mission") + " at "
 						+ place + " failed.");
 	}
 
@@ -2135,15 +2337,26 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	public static String spawnFailure(String targetKey, String factionId, String reason) {
+		return spawnFailure(targetKey, factionId, reason, false);
+	}
+
+	public static String spawnFailure(String targetKey, String factionId, String reason, boolean bombing) {
 		String planet = targetKey != null ? targetKey : "unknown planet";
 		MarketAPI target = findMarket(targetKey);
 		if (target != null && target.getName() != null) planet = target.getName();
-		String message = describeFailure(planet, factionDisplayName(factionId), reason);
+		String message = describeFailure(planet, factionDisplayName(factionId), reason, bombing);
 		AntebellumModPlugin.log.info("Antebellum: " + message);
 		return message;
 	}
 
 	public static String describeFailure(String planet, String faction, String reason) {
+		return describeFailure(planet, faction, reason, false);
+	}
+
+	public static String describeFailure(String planet, String faction, String reason, boolean bombing) {
+		if (bombing) {
+			return "Strategic bombing failed at " + planet + ", attacking faction " + faction + ": " + reason;
+		}
 		return "Invasion failed at " + planet + ", invading faction " + faction + ": " + reason;
 	}
 
@@ -2198,7 +2411,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 					+ "; the destroyed capital is left as it is.");
 			SAWAztlanNukeAftermathScript.ensure(targetId);
 		} else {
-			outcome = describeFailure(targetPlanetName(), attackerFactionName(), "War ended; invasion cancelled.");
+			outcome = describeFailure(targetPlanetName(), attackerFactionName(),
+					strategicBombing ? "War ended; strategic bombing cancelled." : "War ended; invasion cancelled.",
+					strategicBombing);
 			AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		}
 		despawnAttackers();
