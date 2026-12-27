@@ -26,7 +26,8 @@ import com.fs.starfarer.api.util.Misc;
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
  * Tri-Tachyon victory and 500 a Hegemony victory, starting at 250, the middle of the bar. Close-to-victory marks
  * sit near each end, and last-ditch thresholds sit further out. The last-ditch thresholds set global memory flags
- * and do not draw markers. Strategic bombing markers sit at 150 and 350. Reaching either end finishes the war event.
+ * and do not draw markers. Strategic bombing markers sit at 150 and 350. Slight-win invasion markers sit at 200 and 300.
+ * Reaching either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
@@ -35,7 +36,9 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static final int TRITACHYON_CLOSE = 100;
 	/** Tri-Tachyon is ahead. The Hegemony launches strategic bombing of Eochu Bres. */
 	public static final int EOCHU_STRATEGIC_BOMBING = 150;
+	/** Tri-Tachyon has a slight advantage. Tri-Tachyon invades Raesvelg. */
 	public static final int TRITACHYON_ADVANTAGE = 200;
+	/** The Hegemony has a slight advantage. The Hegemony invades Skathi. */
 	public static final int HEGEMONY_ADVANTAGE = 300;
 	public static final int TRITACHYON_DESPERATE = 320;
 	/** The Hegemony is ahead. Tri-Tachyon launches strategic bombing of Nachiketa. */
@@ -227,6 +230,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		}
 
 		SAWStrategicBombing.ensureFromBalance(progress);
+		SAWSlightWinInvasion.ensureFromBalance(progress);
 	}
 
 	@Override
@@ -244,6 +248,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 				info.addPara("The Hegemony launches strategic bombing of Eochu Bres", tc, initPad);
 			} else if (esd.id == Stage.NACHIKETA_STRATEGIC_BOMBING) {
 				info.addPara("Tri-Tachyon launches strategic bombing of Nachiketa", tc, initPad);
+			} else if (esd.id == Stage.TRITACHYON_ADVANTAGE) {
+				info.addPara("Tri-Tachyon invades Raesvelg", tc, initPad);
+			} else if (esd.id == Stage.HEGEMONY_ADVANTAGE) {
+				info.addPara("The Hegemony invades Skathi", tc, initPad);
 			}
 		}
 	}
@@ -495,8 +503,10 @@ public class SAWBalanceIntel extends BaseEventIntel {
 					tooltip.addPara("Tri-Tachyon is ahead. The Hegemony launches a desperate strategic bombing of Eochu Bres.", opad);
 				} else if (esd.id == Stage.TRITACHYON_ADVANTAGE) {
 					tooltip.addTitle("Tri-Tachyon gains an advantage");
+					tooltip.addPara("Tri-Tachyon has a slight advantage. Tri-Tachyon launches an invasion of Raesvelg.", opad);
 				} else if (esd.id == Stage.HEGEMONY_ADVANTAGE) {
 					tooltip.addTitle("Hegemony gains an advantage");
+					tooltip.addPara("The Hegemony has a slight advantage. The Hegemony launches an invasion of Skathi.", opad);
 				} else if (esd.id == Stage.NACHIKETA_STRATEGIC_BOMBING) {
 					tooltip.addTitle("Tri-Tachyon strategic bombing of Nachiketa");
 					tooltip.addPara("The Hegemony is ahead. Tri-Tachyon launches a desperate strategic bombing of Nachiketa.", opad);
