@@ -64,10 +64,16 @@ public class SAWDevastationThresholds {
 	/** Kanta invades Tibicena. Launches the existing pirate invasion mission. */
 	public static final int KANTA_TIBICENA = 500;
 
-	/** Nachiketa bombing. Presentation only in this pass. */
+	/**
+	 * Late-war bombardment marker. Presentation only.
+	 * Strategic bombing of Nachiketa launches from the victory bar at 350, not from this mark.
+	 */
 	public static final int NACHIKETA_BOMBING = 550;
 
-	/** Eochu Bres attacked. Presentation only in this pass. */
+	/**
+	 * War-end marker. Reaching 600 ends the war.
+	 * Strategic bombing of Eochu Bres launches from the victory bar at 150, not from this mark.
+	 */
 	public static final int EOCHU_BRES_ATTACKED = 600;
 
 	/**

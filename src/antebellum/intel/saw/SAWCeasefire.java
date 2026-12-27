@@ -150,6 +150,8 @@ public class SAWCeasefire {
 			if (devastation != null) {
 				SAWMapEffects.ensureKantaTibicenaInvasion(devastation.getProgress());
 			}
+			SAWBalanceIntel balance = SAWBalanceIntel.get();
+			if (balance != null) SAWStrategicBombing.ensureFromBalance(balance.getProgress());
 			AntebellumModPlugin.log.info("Antebellum: temporary ceasefire ended. Wartime hostilities restored.");
 		}
 	}

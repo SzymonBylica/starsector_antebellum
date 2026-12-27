@@ -480,8 +480,8 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		if (stageId == Stage.LEVEL_4) return "Derinkuyu Mining Station unrest and rebellion";
 		if (stageId == Stage.PORT_TSE) return "Port Tse taken over by mercenaries";
 		if (stageId == Stage.KANTA) return "Kanta invades Tibicena";
-		if (stageId == Stage.NACHIKETA) return "Nachiketa bombing";
-		if (stageId == Stage.FINAL) return "Eochu Bres attacked";
+		if (stageId == Stage.NACHIKETA) return "Late-war bombardment";
+		if (stageId == Stage.FINAL) return "The war ends";
 		return null;
 	}
 
@@ -525,9 +525,9 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		} else if (stageId == Stage.KANTA) {
 			return "TEMPORARY DEBUG, remove later: Kanta invades Tibicena here!";
 		} else if (stageId == Stage.NACHIKETA) {
-			return "TEMPORARY DEBUG, remove later: Nachiketa bombing here!";
+			return "TEMPORARY DEBUG, remove later: late-war bombardment marker here. Strategic bombing of Nachiketa launches from the victory bar at 350.";
 		} else if (stageId == Stage.FINAL) {
-			return "TEMPORARY DEBUG, remove later: Eochu Bres is attacked here!";
+			return "TEMPORARY DEBUG, remove later: the war ends here. Strategic bombing of Eochu Bres launches from the victory bar at 150.";
 		}
 		return null;
 	}
