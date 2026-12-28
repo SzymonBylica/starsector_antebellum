@@ -80,15 +80,15 @@ DismissDialog",,,
 ,,,,,,
 # Second AI War: devastation 300 placeholder. Sun is not removed and faction leadership is unchanged.
 ante_sawSunStepsDown,ante_sawSunStepsDown,,"PlayCustomMusic music_encounter_tense
-SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: Artemisia Sun is stepping down. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
+SetShortcut ante_sawEventClose ""ESCAPE""","Artemisia Sun is stepping down. Partly implemented.",0:ante_sawEventClose:Close,
 ,,,,,,
 # Second AI War: start and ending. Short generic text; the rest will be written later.
 ante_sawWarStarted,ante_sawWarStarted,,"ShowImageVisual illustrations bombard_prepare
 PlayCustomMusic music_combat
-SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: The Second AI War has begun. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
+SetShortcut ante_sawEventClose ""ESCAPE""","The Second AI War has begun. Partly implemented.",0:ante_sawEventClose:Close,
 ,,,,,,
 ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense
-SetShortcut ante_sawEventClose ""ESCAPE""","PLACEHOLDER: The Second AI War has ended. The rest of this event text will be written later.",0:ante_sawEventClose:Close,
+SetShortcut ante_sawEventClose ""ESCAPE""","The Second AI War has ended. Partly implemented.",0:ante_sawEventClose:Close,
 ,,,,,,
 # Close on an Antebellum event dialog. ResumeNormalMusic is required after PlayCustomMusic, or campaign music stays off.
 ante_sawEventClose,DialogOptionSelected,$option == ante_sawEventClose,"ResumeNormalMusic

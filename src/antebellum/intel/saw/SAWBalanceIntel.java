@@ -114,9 +114,9 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		}
 
 		addFactor(new SAWMonthlyFactor("Hegemony mobilization",
-				"Placeholder. The Hegemony's numbers and logistics slowly push the war in its favor.", 3));
+				"Partly implemented. The Hegemony's numbers and logistics slowly push the war in its favor.", 3));
 		addFactor(new SAWMonthlyFactor("Tri-Tachyon technological edge",
-				"Placeholder. Tri-Tachyon's superior ships and fleet doctrine slowly push the war in its favor.", -3));
+				"Partly implemented. Tri-Tachyon's superior ships and fleet doctrine slowly push the war in its favor.", -3));
 
 		setProgress(START);
 
