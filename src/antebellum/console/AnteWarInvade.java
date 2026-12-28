@@ -3,6 +3,7 @@ package antebellum.console;
 import org.lazywizard.console.Console;
 
 import antebellum.intel.saw.SAWInvasionMission;
+import antebellum.intel.saw.SAWSlightWinInvasion;
 
 /**
  * AnteWarInvade: spawn a debug invasion. Options are named after the target planet.
@@ -10,7 +11,9 @@ import antebellum.intel.saw.SAWInvasionMission;
  * ragnar spawns the Tri-Tachyon invasion of Ragnar Complex.
  * eochu spawns the Hegemony pacification of Eochu Bres.
  * chicomoztoc spawns the Tri-Tachyon strike on Chicomoztoc.
- * culann spawns the Hegemony strike on Culann. There is no cooldown.
+ * culann spawns the Hegemony strike on Culann.
+ * raesvelg spawns the Tri-Tachyon slight-win invasion of Raesvelg.
+ * skathi spawns the Hegemony slight-win invasion of Skathi. There is no cooldown.
  * Hidden aliases: pirates, aztlan, hybrasil.
  */
 public class AnteWarInvade extends AnteWarCommand {
@@ -22,7 +25,7 @@ public class AnteWarInvade extends AnteWarCommand {
 
 		String trimmed = args == null ? "" : args.trim();
 		if ("list".equalsIgnoreCase(trimmed) || "help".equalsIgnoreCase(trimmed)) {
-			Console.showMessage("AnteWarInvade [tibicena|ragnar|eochu|chicomoztoc|culann]. " + SAWInvasionMission.describeOptions());
+			Console.showMessage("AnteWarInvade [tibicena|ragnar|eochu|chicomoztoc|culann|raesvelg|skathi]. " + SAWInvasionMission.describeOptions());
 			return CommandResult.SUCCESS;
 		}
 
@@ -43,8 +46,12 @@ public class AnteWarInvade extends AnteWarCommand {
 			result = SAWInvasionMission.spawnAztlan();
 		} else if ("culann".equalsIgnoreCase(trimmed) || "hybrasil".equalsIgnoreCase(trimmed)) {
 			result = SAWInvasionMission.spawnCulann();
+		} else if ("raesvelg".equalsIgnoreCase(trimmed)) {
+			result = SAWSlightWinInvasion.debugRaesvelg();
+		} else if ("skathi".equalsIgnoreCase(trimmed)) {
+			result = SAWSlightWinInvasion.debugSkathi();
 		} else {
-			Console.showMessage("AnteWarInvade accepts tibicena, ragnar, eochu, chicomoztoc, or culann. "
+			Console.showMessage("AnteWarInvade accepts tibicena, ragnar, eochu, chicomoztoc, culann, raesvelg, or skathi. "
 					+ SAWInvasionMission.describeOptions());
 			return CommandResult.BAD_SYNTAX;
 		}

@@ -43,9 +43,11 @@ import antebellum.AntebellumModPlugin;
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
  * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
- * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The other
- * debug spawns are the Tri-Tachyon invasion of Ragnar Complex, the Hegemony pacification of Eochu Bres,
- * the Tri-Tachyon Chicomoztoc strike, and the Hegemony Culann strike.
+ * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The slight-win
+ * invasions are the Tri-Tachyon invasion of Raesvelg at balance 200 and the Hegemony invasion of
+ * Skathi at balance 300. The other debug spawns are the Tri-Tachyon invasion of Ragnar Complex,
+ * the Hegemony pacification of Eochu Bres, the Tri-Tachyon Chicomoztoc strike, and the Hegemony
+ * Culann strike.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
  * and sends the attackers home. A nuke strike uses the same station fight and tactical bombardment,
  * then destroys the planet with the vanilla Sindria explosion instead of invading.
@@ -85,6 +87,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final String EOCHU_BOMB_FACTION = Factions.HEGEMONY;
 	public static final String EOCHU_BOMB_SOURCE = "chicomoztoc";
 	public static final String EOCHU_BOMB_TARGET = "eochu_bres";
+
+	public static final String RAESVELG_FACTION = Factions.TRITACHYON;
+	public static final String RAESVELG_SOURCE = "culann";
+	public static final String RAESVELG_TARGET = "raesvelg";
+
+	public static final String SKATHI_FACTION = Factions.HEGEMONY;
+	public static final String SKATHI_SOURCE = "chicomoztoc";
+	public static final String SKATHI_TARGET = "skathi";
 
 	/** Hegemony gains this on a successful Eochu Bres pacification. */
 	public static final int EOCHU_SUCCESS_POINTS = 100;
@@ -522,6 +532,58 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	/**
+	 * Slight-win Tri-Tachyon invasion of Raesvelg from Culann.
+	 * Same force as the Ragnar invasion: two large fleets of 200, two medium fleets of 150,
+	 * and two pickets of 100, plus 12 Valkyries. Hegemony defenders muster at Raesvelg,
+	 * Ragnar Complex, Jangala, and Chicomoztoc. Success takes Raesvelg for Tri-Tachyon.
+	 */
+	public static String spawnRaesvelg() {
+		Order order = slightWinOrder(RAESVELG_FACTION, RAESVELG_SOURCE, RAESVELG_TARGET);
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("raesvelg", FleetSpec.large(160f)),
+				new DefenderSpec("ragnar_complex", FleetSpec.medium(120f)),
+				new DefenderSpec("jangala", FleetSpec.picket(70f)),
+				new DefenderSpec("chicomoztoc", FleetSpec.picket(50f)),
+		};
+		return spawn(order);
+	}
+
+	/**
+	 * Slight-win Hegemony invasion of Skathi from Chicomoztoc.
+	 * Same force as the Raesvelg invasion. Tri-Tachyon defenders muster at Skathi,
+	 * Culann, and Eochu Bres. Success takes Skathi for the Hegemony.
+	 */
+	public static String spawnSkathi() {
+		Order order = slightWinOrder(SKATHI_FACTION, SKATHI_SOURCE, SKATHI_TARGET);
+		order.defenders = new DefenderSpec[] {
+				new DefenderSpec("skathi", FleetSpec.large(160f)),
+				new DefenderSpec("culann", FleetSpec.medium(120f)),
+				new DefenderSpec("eochu_bres", FleetSpec.picket(70f)),
+		};
+		return spawn(order);
+	}
+
+	protected static Order slightWinOrder(String factionId, String sourceKey, String targetKey) {
+		Order order = new Order();
+		order.invaderFactionId = factionId;
+		order.captureFactionId = factionId;
+		order.sourceKey = sourceKey;
+		order.targetKey = targetKey;
+		order.prepDays = PREP_DAYS;
+		order.invadeDays = INVADE_DAYS;
+		order.transports = RAGNAR_TRANSPORTS;
+		order.fleets = new FleetSpec[] {
+				FleetSpec.large(200f),
+				FleetSpec.large(200f),
+				FleetSpec.medium(150f),
+				FleetSpec.medium(150f),
+				FleetSpec.picket(100f),
+				FleetSpec.picket(100f),
+		};
+		return order;
+	}
+
+	/**
 	 * Starts one invasion. There is no cooldown. A target that already has an invasion is refused.
 	 */
 	public static String spawn(Order order) {
@@ -651,6 +713,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
 				+ "the same force sizes as the Chicomoztoc strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
 				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
+				+ "raesvelg: a Tri-Tachyon slight-win invasion from Culann [culann] to Raesvelg [raesvelg], "
+				+ "the same force sizes as the Ragnar invasion, plus 12 Valkyries. Hegemony defenders muster at Raesvelg, Ragnar Complex, Jangala, and Chicomoztoc and move to Raesvelg. "
+				+ "The force fights the station if one is present, bombards, then invades for "
+				+ (int) INVADE_DAYS + " days. An uninterrupted invasion takes Raesvelg for Tri-Tachyon. "
+				+ "skathi: a Hegemony slight-win invasion from Chicomoztoc [chicomoztoc] to Skathi [skathi], "
+				+ "the same force sizes. Tri-Tachyon defenders muster at Skathi, Culann, and Eochu Bres and move to Skathi. "
+				+ "The force fights the station if one is present, bombards, then invades for "
+				+ (int) INVADE_DAYS + " days. An uninterrupted invasion takes Skathi for the Hegemony. "
 				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
 				+ "There is no spawn cooldown. Strategic bombing is a separate command: AnteWarBombard nachiketa or AnteWarBombard eochu.";
 	}
