@@ -502,32 +502,32 @@ public class SAWDevastationIntel extends BaseEventIntel {
 		return null;
 	}
 
-	/** Temporary playtest line. Remove these descriptions once the real event text is written. */
+	/** One-line implementation status for each devastation interest point. */
 	protected String debugLine(Object stageId) {
 		if (stageId == Stage.EPIPHANY) {
-			return "TEMPORARY DEBUG, remove later: Epiphany is taken by the Pathers here!";
+			return "Implemented.";
 		} else if (stageId == Stage.LEVEL_1) {
-			return "TEMPORARY DEBUG, remove later: Garnir becomes pirate owned here!";
+			return "Implemented.";
 		} else if (stageId == Stage.DONN) {
-			return "TEMPORARY DEBUG, remove later: Donn becomes pirate owned here!";
+			return "Implemented.";
 		} else if (stageId == Stage.LEVEL_2) {
-			return "TEMPORARY DEBUG, remove later: Hanan Pacha and Killa are destroyed here!";
+			return "Implemented.";
 		} else if (stageId == Stage.QARAS) {
-			return "TEMPORARY DEBUG, remove later: Qaras unrest here!";
+			return "Implemented.";
 		} else if (stageId == Stage.LEVEL_3) {
-			return "TEMPORARY DEBUG, remove later: The war drags on and Artemisia Sun steps down here!";
+			return "Partly implemented.";
 		} else if (stageId == Stage.KANNI) {
-			return "TEMPORARY DEBUG, remove later: Kanni becomes pirate owned here!";
+			return "Implemented.";
 		} else if (stageId == Stage.LEVEL_4) {
-			return "TEMPORARY DEBUG, remove later: Derinkuyu Mining Station unrest and rebellion here!";
+			return "Not implemented.";
 		} else if (stageId == Stage.PORT_TSE) {
-			return "TEMPORARY DEBUG, remove later: Port Tse is taken over by mercenaries here!";
+			return "Partly implemented.";
 		} else if (stageId == Stage.KANTA) {
-			return "TEMPORARY DEBUG, remove later: Kanta invades Tibicena here!";
+			return "Implemented.";
 		} else if (stageId == Stage.NACHIKETA) {
-			return "TEMPORARY DEBUG, remove later: late-war bombardment marker here. Strategic bombing of Nachiketa launches from the victory bar at 350.";
+			return "Not implemented.";
 		} else if (stageId == Stage.FINAL) {
-			return "TEMPORARY DEBUG, remove later: the war ends here. Strategic bombing of Eochu Bres launches from the victory bar at 150.";
+			return "Implemented.";
 		}
 		return null;
 	}
