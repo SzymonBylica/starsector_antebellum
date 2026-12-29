@@ -203,7 +203,7 @@ public class SAWInvasionStartIntel extends BaseIntelPlugin {
 	@Override
 	public String getCommMessageSound() {
 		if (isSendingUpdate()) return getSoundStandardUpdate();
-		return SAWWarEventSound.id();
+		return getSoundColonyThreat();
 	}
 
 	@Override

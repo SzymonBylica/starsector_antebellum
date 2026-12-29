@@ -176,9 +176,7 @@ public class SAWWarBarEvents {
 	protected static void noteClose(String eventId, boolean inZone, String side) {
 		if (inZone) {
 			if (isOver(eventId)) return;
-			boolean first = Global.getSector() != null && !memory().getBoolean(reachedKey(eventId));
 			markReached(eventId);
-			if (first) SAWWarEventSound.play();
 			return;
 		}
 		if (memory().getBoolean(reachedKey(eventId)) && !isOver(eventId)) {
