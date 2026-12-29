@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.SectorEntityToken;
 import com.fs.starfarer.api.campaign.econ.EconomyAPI;
 import com.fs.starfarer.api.campaign.econ.Industry;
 import com.fs.starfarer.api.campaign.econ.MarketAPI;
@@ -19,6 +20,8 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Daily war-resource income from planet ownership and named allies.
+ * A colony pays the faction that currently owns the planet. After a conquest the
+ * income moves with that owner, including on a save that already lost the world.
  * Owned planets that currently pay income lose 50% when the spaceport is disabled,
  * 100% when heavy industry or fuel production is disabled, and 50% for every other
  * disabled industry. Cuts stack and cannot take income below 0.
@@ -99,7 +102,7 @@ public class SAWWarResources {
 
 		for (MarketAPI market : economy.getMarketsCopy()) {
 			if (!isLiveColony(market)) continue;
-			if (!factionId.equals(market.getFactionId())) continue;
+			if (!factionId.equals(currentOwnerId(market))) continue;
 			int max = ownedMarketIncome(market);
 			if (max <= 0) continue;
 			sources.add(source(market.getId(), market.getName(), currentPlanetIncome(market, max), max));
@@ -395,7 +398,7 @@ public class SAWWarResources {
 			String label, int max) {
 		MarketAPI market = findMarket(marketId);
 		if (!isLiveColony(market)) return;
-		if (!allyFactionId.equals(market.getFactionId())) return;
+		if (!allyFactionId.equals(currentOwnerId(market))) return;
 		int current = isAllyIncomeOff(marketId) ? 0 : max;
 		sources.add(source(marketId, label, current, max));
 	}
@@ -405,6 +408,24 @@ public class SAWWarResources {
 		if (!market.isInEconomy()) return false;
 		if (market.isPlanetConditionMarketOnly()) return false;
 		return market.getSize() >= 3;
+	}
+
+	/**
+	 * Current owner of the colony. The planet or station faction is the owner the
+	 * campaign map shows after a conquest. The market faction is the fallback when
+	 * that entity has no faction.
+	 */
+	protected static String currentOwnerId(MarketAPI market) {
+		if (market == null) return null;
+		SectorEntityToken entity = market.getPrimaryEntity();
+		if (entity != null && entity.getFaction() != null) {
+			String entityFactionId = entity.getFaction().getId();
+			if (entityFactionId != null && entityFactionId.length() > 0) return entityFactionId;
+		}
+		if (market.getFaction() != null && market.getFaction().getId() != null) {
+			return market.getFaction().getId();
+		}
+		return market.getFactionId();
 	}
 
 	protected static MarketAPI findMarket(String key) {
