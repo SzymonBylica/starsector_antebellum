@@ -17,8 +17,9 @@ import org.lwjgl.util.vector.Vector2f;
  * Hyperspace gather used by multi-fleet war missions.
  * Prefer the fringe hyperspace jump into the target system closest to the destination.
  * If none exists, use the system hyperspace anchor, then an in-system fringe jump.
- * Star and gas-giant anchors are skipped. After the gather, the force regroups at one
- * in-system jump before traveling on to the destination.
+ * Star and gas-giant anchors are skipped. After the gather, each fleet is ordered to the
+ * outer jump it waited at, then through that jump, then waits at the matching inner jump
+ * before traveling on to the destination.
  */
 public class SAWHyperspaceGather {
 
@@ -99,23 +100,35 @@ public class SAWHyperspaceGather {
 	}
 
 	/**
-	 * Next hop after the hyperspace gather. A fleet still outside first goes to the shared
-	 * hyperspace entrance, then to the shared in-system waypoint. Once the fleet is inside
-	 * the target system it goes to that waypoint.
+	 * Next hop after the hyperspace gather. A fleet still in hyperspace goes to the outer
+	 * jump it waited at, even when it is already inside the wide gather range. Only after
+	 * that outer-jump order has been given, and the fleet is actually at that jump, does
+	 * the hop switch to the matching inner jump. A fleet already inside the target system
+	 * goes to that inner jump.
 	 */
 	public static SectorEntityToken entryHop(CampaignFleetAPI fleet, SectorEntityToken gather,
-			SectorEntityToken waypoint, SectorEntityToken place, float holdMargin) {
+			SectorEntityToken waypoint, SectorEntityToken place, boolean outerHopOrdered) {
 		if (waypoint == null) return null;
 		if (fleet != null && waypoint.getContainingLocation() != null
 				&& fleet.getContainingLocation() == waypoint.getContainingLocation()) {
 			return waypoint;
 		}
 		SectorEntityToken entrance = pickHyperEntrance(gather, place);
-		if (fleet != null && fleet.isInHyperspace() && entrance != null
-				&& !fleetAtGather(fleet, entrance, holdMargin)) {
-			return entrance;
+		if (fleet != null && fleet.isInHyperspace() && entrance != null) {
+			if (!outerHopOrdered || !fleetAtOuterJump(fleet, entrance)) return entrance;
 		}
 		return waypoint;
+	}
+
+	/**
+	 * True when the fleet is at the outer jump itself. The wide hyperspace gather range
+	 * does not count. A fleet waiting nearby still has to be ordered onto the jump.
+	 */
+	public static boolean fleetAtOuterJump(CampaignFleetAPI fleet, SectorEntityToken jump) {
+		if (fleet == null || jump == null || jump.getContainingLocation() == null) return false;
+		if (fleet.getContainingLocation() != jump.getContainingLocation()) return false;
+		float reach = jump.getRadius() + fleet.getRadius() + SAWInvasionMission.HOLD_MARGIN;
+		return Misc.getDistance(fleet, jump) <= reach;
 	}
 
 	public static boolean fleetAtWaypoint(CampaignFleetAPI fleet, SectorEntityToken waypoint, float holdMargin) {

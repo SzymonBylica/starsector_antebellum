@@ -37,7 +37,8 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Special Second AI War invasion. Not on a spawn cooldown. An invasion force gathers in hyperspace
- * around the target, regroups at one jump point inside the target system, then travels to the target,
+ * around the target, goes to the jump it waited at and enters through that jump, then waits at the
+ * matching inner jump, then travels to the target,
  * fights the station if one is present, waits until the attacking force has won the fight
  * and is orbiting the planet, then bombards and holds the planet for the order's invasion length.
  * If that hold is uninterrupted, the market changes to the order's capture faction.
@@ -290,6 +291,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected SectorEntityToken gatherPoint;
 	protected SectorEntityToken inSystemWaypoint;
 	protected boolean waypointReached;
+	/** Fleets already given the outer-jump order after the hyperspace wait. */
+	protected List<CampaignFleetAPI> outerJumpOrdered = new ArrayList<CampaignFleetAPI>();
 	protected Phase phase = Phase.PREP;
 	protected float pausedStationDays = -1f;
 	protected boolean stationHoldLogged;
@@ -727,7 +730,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "the same force sizes. Tri-Tachyon defenders muster at Skathi, Culann, and Eochu Bres and move to Skathi. "
 				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then invades for "
 				+ (int) INVADE_DAYS + " days. An uninterrupted invasion takes Skathi for the Hegemony. "
-				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
+				+ "Every invasion gathers in hyperspace near the target, then goes to the jump it waited at and enters through that jump, then regroups at the matching jump inside. "
 				+ "There is no spawn cooldown. Strategic bombing is a separate command: AnteWarBombard nachiketa or AnteWarBombard eochu.";
 	}
 
@@ -838,7 +841,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ describeForce() + (pacify || nuke || strategicBombing ? "" : " Capture faction " + factionDisplayName(captureFactionId) + ". ")
 				+ describeDefenders() + ". "
 				+ "Prep " + (int) prepDays + " days, then gather in hyperspace near the target for up to "
-				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then regroup at one jump point inside the system, then station fight if a station is present, then bombard, "
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then go to the jump they waited at and enter through it, "
+				+ "then regroup at the matching jump inside the system, then station fight if a station is present, then bombard, "
 				+ hold;
 	}
 
@@ -1258,6 +1262,14 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void orderApproachHop(CampaignFleetAPI fleet, MarketAPI target, String waitText) {
 		SectorEntityToken hop = approachHop(fleet, target);
 		if (hop == null) return;
+		SectorEntityToken place = target != null ? target.getPrimaryEntity() : null;
+		SectorEntityToken entrance = SAWHyperspaceGather.pickHyperEntrance(gatherPoint, place);
+		if (entrance != null && hop == entrance) {
+			if (!outerJumpOrdered.contains(fleet)) outerJumpOrdered.add(fleet);
+			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, entrance, 1000f,
+					"going to " + SAWHyperspaceGather.name(entrance) + " to enter " + target.getName());
+			return;
+		}
 		if (hop == inSystemWaypoint && fleetAtWaypoint(fleet)) {
 			orderFleet(fleet, FleetAssignment.ORBIT_PASSIVE, inSystemWaypoint, 2f, waitText);
 			return;
@@ -1270,7 +1282,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (inSystemWaypoint == null) return travelDestination(target);
 		if (waypointReached && fleetInTargetSystem(fleet, target)) return travelDestination(target);
 		SectorEntityToken place = target != null ? target.getPrimaryEntity() : null;
-		return SAWHyperspaceGather.entryHop(fleet, gatherPoint, inSystemWaypoint, place, HOLD_MARGIN);
+		return SAWHyperspaceGather.entryHop(fleet, gatherPoint, inSystemWaypoint, place,
+				outerJumpOrdered.contains(fleet));
 	}
 
 	protected boolean fleetInTargetSystem(CampaignFleetAPI fleet, MarketAPI target) {
@@ -1319,6 +1332,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			}
 		}
 		if (gatherCommitted.isEmpty() && lead() != null) gatherCommitted.add(lead());
+		outerJumpOrdered.clear();
 		phase = Phase.APPROACH;
 		SectorEntityToken place = target != null ? target.getPrimaryEntity() : null;
 		inSystemWaypoint = SAWHyperspaceGather.pickInSystemWaypoint(gatherPoint, place);
