@@ -27,6 +27,7 @@ public class SAWStrategicBombing {
 		MemoryAPI mem = Global.getSector().getMemoryWithoutUpdate();
 		mem.unset(MEM_NACHIKETA);
 		mem.unset(MEM_EOCHU);
+		SAWEochuMirrorBombingScript.clear();
 	}
 
 	/** Called from the balance bar and from load, so a save already past the mark still launches. */

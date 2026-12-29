@@ -2119,6 +2119,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Success effects apply only after the saturation hold finishes.
 	 * Nachiketa is decivilized. Eochu Bres is disrupted and loses its mirrors.
+	 * An experimental coda can keep those mirrors for a short bombardment first.
 	 */
 	protected void finishStrategicBombing(MarketAPI target) {
 		if (target == null) return;

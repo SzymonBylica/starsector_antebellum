@@ -58,7 +58,9 @@ public class SAWStrategicBombingEffects {
 		int disrupted = disruptEveryIndustry(market);
 		addSurveyedRuins(market);
 		boolean removedCondition = removeMirrorCondition(market);
-		String mirrors = removePhysicalMirrors(market);
+		// Experimental: keep the mirrors for a short bombardment coda. Set
+		// SAWEochuMirrorBombingScript.ENABLED to false to restore immediate removal.
+		String mirrors = SAWEochuMirrorBombingScript.beginAfterBombing(market);
 		AntebellumModPlugin.log.info("Antebellum: strategic bombing of " + market.getName()
 				+ " disrupted " + disrupted + " industries, added ruins, "
 				+ (removedCondition ? "removed the orbital solar array, " : "found no orbital solar array, ")
@@ -110,20 +112,15 @@ public class SAWStrategicBombingEffects {
 	 * {@link LocationAPI#removeEntity} is public. The Qaras mirror is in another system and is left alone.
 	 */
 	protected static String removePhysicalMirrors(MarketAPI market) {
+		if (market == null) {
+			return "could not look for stellar mirrors because the market is missing.";
+		}
 		SectorEntityToken planet = market.getPrimaryEntity();
 		if (planet == null || planet.getContainingLocation() == null) {
 			return "could not look for stellar mirrors because the planet is missing.";
 		}
 		LocationAPI location = planet.getContainingLocation();
-		List<SectorEntityToken> found = new ArrayList<SectorEntityToken>();
-		collectMirrors(location.getAllEntities(), planet, found);
-		if (market.getConnectedEntities() != null) {
-			collectMirrors(market.getConnectedEntities(), planet, found);
-		}
-		for (int i = 0; i < EOCHU_MIRROR_IDS.length; i++) {
-			SectorEntityToken known = Global.getSector().getEntityById(EOCHU_MIRROR_IDS[i]);
-			if (known != null && !found.contains(known)) found.add(known);
-		}
+		List<SectorEntityToken> found = findPhysicalMirrors(market);
 		if (found.isEmpty()) {
 			return "found no stellar-mirror entities orbiting the planet.";
 		}
@@ -135,6 +132,24 @@ public class SAWStrategicBombingEffects {
 			location.removeEntity(mirror);
 		}
 		return "removed stellar-mirror entities " + ids + ".";
+	}
+
+	/** Stellar mirrors that orbit Eochu Bres. The Qaras mirror is in another system and is left out. */
+	protected static List<SectorEntityToken> findPhysicalMirrors(MarketAPI market) {
+		List<SectorEntityToken> found = new ArrayList<SectorEntityToken>();
+		if (market == null) return found;
+		SectorEntityToken planet = market.getPrimaryEntity();
+		if (planet == null || planet.getContainingLocation() == null) return found;
+		LocationAPI location = planet.getContainingLocation();
+		collectMirrors(location.getAllEntities(), planet, found);
+		if (market.getConnectedEntities() != null) {
+			collectMirrors(market.getConnectedEntities(), planet, found);
+		}
+		for (int i = 0; i < EOCHU_MIRROR_IDS.length; i++) {
+			SectorEntityToken known = Global.getSector().getEntityById(EOCHU_MIRROR_IDS[i]);
+			if (known != null && !found.contains(known)) found.add(known);
+		}
+		return found;
 	}
 
 	protected static void collectMirrors(Iterable<SectorEntityToken> entities, SectorEntityToken planet,
