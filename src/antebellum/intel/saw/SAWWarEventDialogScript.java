@@ -103,7 +103,6 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 		if (shown) {
 			Global.getSector().getMemoryWithoutUpdate().set(doneFlag, true);
 			AntebellumModPlugin.log.info("Antebellum: showed the " + logLabel + " dialog.");
-			SAWWarEventSound.play();
 			if (START_RULE.equals(ruleId)) {
 				dialogShown = true;
 				suspendDefaultMusic();
