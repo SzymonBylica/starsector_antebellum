@@ -35,6 +35,7 @@ import antebellum.intel.saw.SAWWarBarEvents;
 import antebellum.intel.saw.SAWWarResources;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
+import antebellum.world.AnteDebugSaveFleet;
 import antebellum.world.AnteSector;
 import antebellum.world.AnteStart188;
 
@@ -65,6 +66,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		if (AnteNGCCMD.isPendingSawStart()) {
 			AnteStart188.setDate(Global.getSector());
 		}
+		AnteDebugSaveFleet.applyIfPending(Global.getSector());
 	}
 
 	@Override
@@ -74,6 +76,9 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		}
 		if (newGame && AnteNGCCMD.consumePendingSawStart()) {
 			AnteStart188.setDate(Global.getSector());
+		}
+		if (newGame) {
+			AnteDebugSaveFleet.applyIfPending(Global.getSector());
 		}
 		if (Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_C178_START)) {
 			AnteStart188.hideLionsGuard(Global.getSector());
