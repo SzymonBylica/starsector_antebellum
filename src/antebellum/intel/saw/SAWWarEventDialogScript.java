@@ -28,6 +28,8 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	protected Boolean dialogDone;
 	protected boolean dialogShown;
 	protected boolean musicHeld;
+	/** Real seconds to wait after playCustomMusic before another restart. Fade is 1s and playback starts on the sound thread. */
+	protected float musicReplayWait;
 
 	public SAWWarEventDialogScript(String ruleId, String doneFlag, String logLabel) {
 		this.ruleId = ruleId;
@@ -80,6 +82,7 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 		if (dialogShown) {
 			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
 			if (openUi != null && openUi.isShowingDialog()) {
+				if (musicReplayWait > 0f) musicReplayWait -= amount;
 				holdStartMusic();
 				return;
 			}
@@ -119,15 +122,19 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	 * The start rule already calls PlayCustomMusic. Opening the interaction dialog
 	 * starts default campaign or market music afterward, which replaces that track.
 	 * Hold {@link #START_MUSIC} until the dialog closes.
+	 * playCustomMusic is asynchronous, so getCurrentMusicId can still report the
+	 * previous track for a moment. Restarting every frame exhausts OpenAL sources.
 	 */
 	protected void holdStartMusic() {
 		if (Global.getSoundPlayer() == null) return;
 		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
 		// getCurrentMusicId returns the file name, not the music-set id.
 		String current = Global.getSoundPlayer().getCurrentMusicId();
-		boolean startPlaying = current != null && current.contains(START_MUSIC_FILE);
-		if (!startPlaying) {
+		boolean startPlaying = current != null
+				&& (current.contains(START_MUSIC_FILE) || current.contains(START_MUSIC));
+		if (!startPlaying && musicReplayWait <= 0f) {
 			Global.getSoundPlayer().playCustomMusic(1, 1, START_MUSIC, true);
+			musicReplayWait = 3f;
 		}
 		if (!musicHeld) {
 			AntebellumModPlugin.log.info("Antebellum: war start is playing " + START_MUSIC + ".");
