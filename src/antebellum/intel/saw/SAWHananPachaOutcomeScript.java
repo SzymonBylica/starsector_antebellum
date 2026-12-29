@@ -46,6 +46,8 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected Boolean dialogDone;
 	protected boolean dialogShown;
 	protected boolean musicHeld;
+	/** Real seconds to wait after playCustomMusic before another restart. Fade is 1s and playback starts on the sound thread. */
+	protected float musicReplayWait;
 	public static final String HANAN_MUSIC = "music_encounter_tense";
 
 	public SAWHananPachaOutcomeScript(PlanetAPI hanan) {
@@ -74,6 +76,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (dialogShown) {
 			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
 			if (openUi != null && openUi.isShowingDialog()) {
+				if (musicReplayWait > 0f) musicReplayWait -= amount;
 				holdHananMusic();
 				return;
 			}
@@ -154,18 +157,24 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	/**
 	 * The outcome rule already calls PlayCustomMusic. Docked independent-market music
 	 * can replace that track, so the script holds {@link #HANAN_MUSIC} until the dialog closes.
+	 * playCustomMusic is asynchronous, so getCurrentMusicId can still report the
+	 * previous track for a moment. Restarting every frame exhausts OpenAL sources.
 	 */
 	protected void holdHananMusic() {
 		if (Global.getSoundPlayer() == null) return;
 		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
 		// getCurrentMusicId returns the file name, not the music-set id.
 		String current = Global.getSoundPlayer().getCurrentMusicId();
-		boolean tensePlaying = current != null && current.contains("campaign_tense_encounter");
-		if (!tensePlaying) {
+		boolean tensePlaying = current != null
+				&& (current.contains("campaign_tense_encounter") || current.contains(HANAN_MUSIC));
+		if (!tensePlaying && musicReplayWait <= 0f) {
 			Global.getSoundPlayer().playCustomMusic(1, 1, HANAN_MUSIC, true);
+			musicReplayWait = 3f;
 			if (!musicHeld) {
 				AntebellumModPlugin.log.info("Antebellum: Hanan Pacha outcome is playing " + HANAN_MUSIC + ".");
 			}
+			musicHeld = true;
+		} else if (tensePlaying) {
 			musicHeld = true;
 		}
 	}
