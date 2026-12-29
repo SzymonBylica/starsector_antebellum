@@ -27,7 +27,7 @@ import antebellum.AntebellumModPlugin;
  */
 public class SAWWarResources {
 
-	public static final int CHICOMOZTOC_INCOME = 12;
+	public static final int CHICOMOZTOC_INCOME = 14;
 	public static final int RAESVELG_INCOME = 6;
 	public static final int CULANN_INCOME = 10;
 	public static final int FUEL_INCOME = 4;
