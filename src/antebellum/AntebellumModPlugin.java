@@ -28,6 +28,8 @@ import antebellum.intel.saw.SAWWarEventDialogScript;
 import antebellum.intel.saw.SAWWarRelations;
 import antebellum.intel.saw.SAWSlightWinInvasion;
 import antebellum.intel.saw.SAWStrategicBombing;
+import antebellum.intel.saw.SAWWarBarEvents;
+import antebellum.intel.saw.SAWWarResources;
 import antebellum.intel.saw.SecondAIWar;
 import antebellum.rulecmd.AnteNGCCMD;
 import antebellum.world.AnteSector;
@@ -97,11 +99,14 @@ public class AntebellumModPlugin extends BaseModPlugin {
 			if (devastation != null && devastation.getProgress() >= SAWDevastationThresholds.HANAN_PACHA_AND_KILLA) {
 				SAWYmaWarEffects.ensureHananSequence();
 			}
+			SAWWarResources.ensureWarStartTimestamp();
 			SAWWarRelations.ensureForActiveWar();
 			SAWCeasefire.ensureForActiveWar();
 			if (devastation != null) SAWMapEffects.ensureKantaTibicenaInvasion(devastation.getProgress());
 			SAWBalanceIntel loadedBalance = SAWBalanceIntel.get();
 			if (loadedBalance != null) {
+				SAWWarBarEvents.reconcileLoadedMissions();
+				SAWWarBarEvents.noteBalance(loadedBalance.getProgress());
 				SAWStrategicBombing.ensureFromBalance(loadedBalance.getProgress());
 				SAWSlightWinInvasion.ensureFromBalance(loadedBalance.getProgress());
 			}

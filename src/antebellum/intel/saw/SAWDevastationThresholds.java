@@ -66,7 +66,7 @@ public class SAWDevastationThresholds {
 
 	/**
 	 * Late-war bombardment marker. Presentation only.
-	 * Strategic bombing of Nachiketa launches from the victory bar at 350, not from this mark.
+	 * Strategic bombing of Nachiketa launches from the victory bar at 550, not from this mark.
 	 */
 	public static final int NACHIKETA_BOMBING = 550;
 

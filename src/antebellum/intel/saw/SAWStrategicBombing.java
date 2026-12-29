@@ -2,12 +2,13 @@ package antebellum.intel.saw;
 
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
 
 import antebellum.AntebellumModPlugin;
 
 /**
  * Victory-bar launches for Second AI War strategic bombing.
- * At 350 the Hegemony is ahead, so Tri-Tachyon bombs Nachiketa.
+ * At 550 the Hegemony is ahead, so Tri-Tachyon bombs Nachiketa.
  * At 150 Tri-Tachyon is ahead, so the Hegemony bombs Eochu Bres.
  * Each mission launches once per war. A save already past the mark launches it
  * if it has not launched. The temporary ceasefire delays the launch the same way
@@ -57,6 +58,8 @@ public class SAWStrategicBombing {
 		String result = nachiketa ? SAWInvasionMission.spawnNachiketaBombing() : SAWInvasionMission.spawnEochuBombing();
 		if (spawned(result)) {
 			markLaunched(nachiketa);
+			SAWWarBarEvents.noteMissionStarted(nachiketa
+					? SAWWarBarEvents.NACHIKETA_BOMBING : SAWWarBarEvents.EOCHU_BOMBING);
 			AntebellumModPlugin.log.info("Antebellum: debug spawned strategic bombing of "
 					+ (nachiketa ? "Nachiketa" : "Eochu Bres") + ".");
 		}
@@ -64,15 +67,17 @@ public class SAWStrategicBombing {
 	}
 
 	protected static void launchNachiketa(String reason) {
-		if (alreadyLaunched(true)) return;
+		if (alreadyLaunched(true) || SAWWarBarEvents.isOver(SAWWarBarEvents.NACHIKETA_BOMBING)) return;
 		if (SAWStrategicBombingEffects.nachiketaAlreadyLost()) {
 			markLaunched(true);
+			SAWWarBarEvents.noteSkipped(SAWWarBarEvents.NACHIKETA_BOMBING, Factions.TRITACHYON);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped strategic bombing of Nachiketa; Nachiketa is already decivilized.");
 			return;
 		}
 		if (SAWInvasionMission.isTargetActive(SAWStrategicBombingEffects.MARKET_NACHIKETA)) {
 			markLaunched(true);
+			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.NACHIKETA_BOMBING);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped strategic bombing of Nachiketa; a mission is already active there.");
 			return;
@@ -89,19 +94,22 @@ public class SAWStrategicBombing {
 			return;
 		}
 		markLaunched(true);
+		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.NACHIKETA_BOMBING);
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched strategic bombing of Nachiketa.");
 	}
 
 	protected static void launchEochu(String reason) {
-		if (alreadyLaunched(false)) return;
+		if (alreadyLaunched(false) || SAWWarBarEvents.isOver(SAWWarBarEvents.EOCHU_BOMBING)) return;
 		if (SAWStrategicBombingEffects.eochuAlreadyLost()) {
 			markLaunched(false);
+			SAWWarBarEvents.noteSkipped(SAWWarBarEvents.EOCHU_BOMBING, Factions.HEGEMONY);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped strategic bombing of Eochu Bres; Eochu Bres is already decivilized.");
 			return;
 		}
 		if (SAWInvasionMission.isTargetActive(SAWStrategicBombingEffects.MARKET_EOCHU)) {
 			markLaunched(false);
+			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.EOCHU_BOMBING);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped strategic bombing of Eochu Bres; a mission is already active there.");
 			return;
@@ -118,6 +126,7 @@ public class SAWStrategicBombing {
 			return;
 		}
 		markLaunched(false);
+		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.EOCHU_BOMBING);
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched strategic bombing of Eochu Bres.");
 	}
 

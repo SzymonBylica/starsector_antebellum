@@ -9,8 +9,8 @@ import antebellum.AntebellumModPlugin;
 
 /**
  * Victory-bar launches for Second AI War slight-win invasions.
- * At 200 Tri-Tachyon has a slight advantage, so Tri-Tachyon invades Raesvelg.
- * At 300 the Hegemony has a slight advantage, so the Hegemony invades Skathi.
+ * At 250 Tri-Tachyon has a slight advantage, so Tri-Tachyon invades Raesvelg.
+ * At 450 the Hegemony has a slight advantage, so the Hegemony invades Skathi.
  * Each mission launches once per war. A save already past the mark launches it
  * if it has not launched. The temporary ceasefire delays the launch the same way
  * other new combat spawns wait.
@@ -59,6 +59,8 @@ public class SAWSlightWinInvasion {
 		String result = raesvelg ? SAWInvasionMission.spawnRaesvelg() : SAWInvasionMission.spawnSkathi();
 		if (spawned(result)) {
 			markLaunched(raesvelg);
+			SAWWarBarEvents.noteMissionStarted(raesvelg
+					? SAWWarBarEvents.RAESVELG_INVASION : SAWWarBarEvents.SKATHI_INVASION);
 			AntebellumModPlugin.log.info("Antebellum: debug spawned slight-win invasion of "
 					+ (raesvelg ? "Raesvelg" : "Skathi") + ".");
 		}
@@ -66,10 +68,11 @@ public class SAWSlightWinInvasion {
 	}
 
 	protected static void launchRaesvelg(String reason) {
-		if (alreadyLaunched(true)) return;
+		if (alreadyLaunched(true) || SAWWarBarEvents.isOver(SAWWarBarEvents.RAESVELG_INVASION)) return;
 		MarketAPI raesvelg = findMarket(SAWInvasionMission.RAESVELG_TARGET);
 		if (raesvelg != null && Factions.TRITACHYON.equals(raesvelg.getFactionId())) {
 			markLaunched(true);
+			SAWWarBarEvents.noteSkipped(SAWWarBarEvents.RAESVELG_INVASION, Factions.TRITACHYON);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Raesvelg invasion; Raesvelg is already Tri-Tachyon owned.");
 			return;
@@ -78,6 +81,7 @@ public class SAWSlightWinInvasion {
 		if (SAWInvasionMission.isTargetActive(targetId)
 				|| SAWInvasionMission.isTargetActive(SAWInvasionMission.RAESVELG_TARGET)) {
 			markLaunched(true);
+			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.RAESVELG_INVASION);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Raesvelg invasion; an invasion is already active there.");
 			return;
@@ -94,14 +98,16 @@ public class SAWSlightWinInvasion {
 			return;
 		}
 		markLaunched(true);
+		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.RAESVELG_INVASION);
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched the Tri-Tachyon invasion of Raesvelg.");
 	}
 
 	protected static void launchSkathi(String reason) {
-		if (alreadyLaunched(false)) return;
+		if (alreadyLaunched(false) || SAWWarBarEvents.isOver(SAWWarBarEvents.SKATHI_INVASION)) return;
 		MarketAPI skathi = findMarket(SAWInvasionMission.SKATHI_TARGET);
 		if (skathi != null && Factions.HEGEMONY.equals(skathi.getFactionId())) {
 			markLaunched(false);
+			SAWWarBarEvents.noteSkipped(SAWWarBarEvents.SKATHI_INVASION, Factions.HEGEMONY);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Skathi invasion; Skathi is already Hegemony owned.");
 			return;
@@ -110,6 +116,7 @@ public class SAWSlightWinInvasion {
 		if (SAWInvasionMission.isTargetActive(targetId)
 				|| SAWInvasionMission.isTargetActive(SAWInvasionMission.SKATHI_TARGET)) {
 			markLaunched(false);
+			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.SKATHI_INVASION);
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Skathi invasion; an invasion is already active there.");
 			return;
@@ -126,6 +133,7 @@ public class SAWSlightWinInvasion {
 			return;
 		}
 		markLaunched(false);
+		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.SKATHI_INVASION);
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched the Hegemony invasion of Skathi.");
 	}
 

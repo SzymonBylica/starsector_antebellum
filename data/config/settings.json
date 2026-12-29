@@ -7,6 +7,9 @@
 	"antebellum_debugMenu":true,
 
 	"graphics":{
+		"illustrations":{
+			"harry":"graphics/illustrations/harry.jpg",
+		},
 		"events":{
 			"ante_saw_balance":"graphics/icons/intel/faction_conflict.png",
 			"ante_saw_desperate":"graphics/icons/intel/war.png",

@@ -35,6 +35,7 @@ public class SecondAIWar {
 		mem.unset(SAWBalanceIntel.MEM_TRITACHYON_DESPERATE);
 		SAWStrategicBombing.clearLaunchFlags();
 		SAWSlightWinInvasion.clearLaunchFlags();
+		SAWWarBarEvents.clear();
 		mem.unset(SAWDevastationIntel.MEM_LEVEL);
 		mem.unset(SAWYmaWarEffects.MEM_HANAN_PK_DONE);
 		mem.unset(SAWHananPachaOutcomeScript.MEM_START);
@@ -43,6 +44,7 @@ public class SecondAIWar {
 		mem.unset(SAWWarEventDialogScript.MEM_START_DONE);
 		SAWCeasefire.clear();
 		SAWWarResources.clearCutState();
+		SAWWarResources.markWarStart();
 		SAWHostileActRecord.clear();
 		mem.set(MEM_ACTIVE, true);
 		new SAWDevastationIntel(text, true);
