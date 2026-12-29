@@ -24,32 +24,40 @@ import com.fs.starfarer.api.util.Misc;
 
 /**
  * "Who is winning" meter for the Second AI War, built like vanilla's SDResolution: a two-sided bar where 0 is a
- * Tri-Tachyon victory and 500 a Hegemony victory, starting at 250, the middle of the bar. Close-to-victory marks
+ * Tri-Tachyon victory and 700 a Hegemony victory, starting at 350, the middle of the bar. Close-to-victory marks
  * sit near each end, and last-ditch thresholds sit further out. The last-ditch thresholds set global memory flags
- * and do not draw markers. Strategic bombing markers sit at 150 and 350. Slight-win invasion markers sit at 200 and 300.
+ * and do not draw markers. Strategic bombing markers sit at 150 and 550. Slight-win invasion markers sit at 250 and 450.
  * Reaching either end finishes the war event.
  */
 public class SAWBalanceIntel extends BaseEventIntel {
 
 	public static final int TRITACHYON_VICTORY = 0;
-	public static final int HEGEMONY_DESPERATE = 80;
 	public static final int TRITACHYON_CLOSE = 100;
 	/** Tri-Tachyon is ahead. The Hegemony launches strategic bombing of Eochu Bres. */
 	public static final int EOCHU_STRATEGIC_BOMBING = 150;
+	/** Shifted by +100 from the previous 80 mark so a migrated save keeps the same desperation. */
+	public static final int HEGEMONY_DESPERATE = 180;
 	/** Tri-Tachyon has a slight advantage. Tri-Tachyon invades Raesvelg. */
-	public static final int TRITACHYON_ADVANTAGE = 200;
+	public static final int TRITACHYON_ADVANTAGE = 250;
+	/** Shifted by +100 from the previous 320 mark so a migrated save keeps the same desperation. */
+	public static final int TRITACHYON_DESPERATE = 420;
 	/** The Hegemony has a slight advantage. The Hegemony invades Skathi. */
-	public static final int HEGEMONY_ADVANTAGE = 300;
-	public static final int TRITACHYON_DESPERATE = 320;
+	public static final int HEGEMONY_ADVANTAGE = 450;
 	/** The Hegemony is ahead. Tri-Tachyon launches strategic bombing of Nachiketa. */
-	public static final int NACHIKETA_STRATEGIC_BOMBING = 350;
-	public static final int HEGEMONY_CLOSE = 400;
-	public static final int HEGEMONY_VICTORY = 500;
-	public static final int START = 250;
-	/** Previous bar, kept so a save from the 0-400 war can be stretched onto the new scale. */
+	public static final int NACHIKETA_STRATEGIC_BOMBING = 550;
+	public static final int HEGEMONY_CLOSE = 600;
+	public static final int HEGEMONY_VICTORY = 700;
+	public static final int START = 350;
+	/** Added to a save from the previous 0-500 bar. Old start 250 becomes 350. */
+	public static final int SCALE_SHIFT = 100;
+	/** Previous bar, 0-500 starting at 250. */
+	public static final int PRIOR_HEGEMONY_VICTORY = 500;
+	/** Older bar, kept so a save from the 0-400 war can be stretched onto the new scale. */
 	public static final int PREVIOUS_HEGEMONY_VICTORY = 400;
 	/** Older bar, before victory conditions were doubled from 200 to 400. */
 	public static final int ORIGINAL_HEGEMONY_VICTORY = 200;
+	/** Large stage icons are 48 wide. This inset keeps the 0 and 700 markers inside the panel. */
+	public static final float BAR_SIDE_INSET = 28f;
 
 	public static final String KEY = "$ante_sawBalance_ref";
 	public static final String MEM_HEGEMONY_DESPERATE = "$ante_saw_hegemonyDesperate";
@@ -58,12 +66,12 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	/** Order must follow progress, since BaseEventIntel compares stage ordinals. */
 	public static enum Stage {
 		TRITACHYON_VICTORY,
-		HEGEMONY_DESPERATE,
 		TRITACHYON_CLOSE,
 		EOCHU_STRATEGIC_BOMBING,
+		HEGEMONY_DESPERATE,
 		TRITACHYON_ADVANTAGE,
-		HEGEMONY_ADVANTAGE,
 		TRITACHYON_DESPERATE,
+		HEGEMONY_ADVANTAGE,
 		NACHIKETA_STRATEGIC_BOMBING,
 		HEGEMONY_CLOSE,
 		HEGEMONY_VICTORY,
@@ -130,27 +138,31 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	}
 
 	/**
-	 * A war saved on an older bar keeps its current score. The 0-200 bar is doubled onto the
-	 * later numbers first. The 0-400 bar keeps the same score and only the Hegemony end moves to 500.
+	 * A war saved on an older bar keeps the same side of the new center.
+	 * The 0-200 bar is doubled first. Every older score is then shifted by +100,
+	 * so a save at the previous start of 250 becomes 350.
 	 */
 	public void adoptCurrentScale() {
 		if (getMaxProgress() == HEGEMONY_VICTORY && hasCurrentMarkers()) return;
 		int saved = getProgress();
-		boolean sameScale = getMaxProgress() == HEGEMONY_VICTORY;
-		if (getMaxProgress() == ORIGINAL_HEGEMONY_VICTORY) {
-			saved = saved * 2;
-		} else if (!sameScale && getMaxProgress() != PREVIOUS_HEGEMONY_VICTORY) {
+		int oldMax = getMaxProgress();
+		if (oldMax == ORIGINAL_HEGEMONY_VICTORY) {
+			saved = saved * 2 + SCALE_SHIFT;
+		} else if (oldMax == PREVIOUS_HEGEMONY_VICTORY || oldMax == PRIOR_HEGEMONY_VICTORY) {
+			saved = saved + SCALE_SHIFT;
+		} else if (oldMax != HEGEMONY_VICTORY) {
 			return;
 		}
-		boolean wasHegemonyDesperate = hegemonyDesperate;
-		boolean wasTritachyonDesperate = tritachyonDesperate;
+		if (saved < TRITACHYON_VICTORY) saved = TRITACHYON_VICTORY;
+		if (saved > HEGEMONY_VICTORY) saved = HEGEMONY_VICTORY;
 		setup();
-		if (sameScale) {
-			hegemonyDesperate = wasHegemonyDesperate;
-			tritachyonDesperate = wasTritachyonDesperate;
-		} else {
-			hegemonyDesperate = false;
-			tritachyonDesperate = false;
+		hegemonyDesperate = saved <= HEGEMONY_DESPERATE;
+		tritachyonDesperate = saved >= TRITACHYON_DESPERATE;
+		if (hegemonyDesperate) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_HEGEMONY_DESPERATE, true);
+		}
+		if (tritachyonDesperate) {
+			Global.getSector().getMemoryWithoutUpdate().set(MEM_TRITACHYON_DESPERATE, true);
 		}
 		setProgress(saved);
 	}
@@ -158,14 +170,22 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	protected boolean hasCurrentMarkers() {
 		EventStageData tritachyonClose = getDataFor(Stage.TRITACHYON_CLOSE);
 		EventStageData hegemonyClose = getDataFor(Stage.HEGEMONY_CLOSE);
+		EventStageData eochu = getDataFor(Stage.EOCHU_STRATEGIC_BOMBING);
+		EventStageData raesvelg = getDataFor(Stage.TRITACHYON_ADVANTAGE);
+		EventStageData skathi = getDataFor(Stage.HEGEMONY_ADVANTAGE);
+		EventStageData nachiketa = getDataFor(Stage.NACHIKETA_STRATEGIC_BOMBING);
+		EventStageData victory = getDataFor(Stage.HEGEMONY_VICTORY);
 		return tritachyonClose != null
 				&& tritachyonClose.iconSize == StageIconSize.LARGE
-				&& getDataFor(Stage.EOCHU_STRATEGIC_BOMBING) != null
-				&& getDataFor(Stage.TRITACHYON_ADVANTAGE) != null
-				&& getDataFor(Stage.HEGEMONY_ADVANTAGE) != null
-				&& getDataFor(Stage.NACHIKETA_STRATEGIC_BOMBING) != null
+				&& tritachyonClose.progress == TRITACHYON_CLOSE
+				&& eochu != null && eochu.progress == EOCHU_STRATEGIC_BOMBING
+				&& raesvelg != null && raesvelg.progress == TRITACHYON_ADVANTAGE
+				&& skathi != null && skathi.progress == HEGEMONY_ADVANTAGE
+				&& nachiketa != null && nachiketa.progress == NACHIKETA_STRATEGIC_BOMBING
 				&& hegemonyClose != null
 				&& hegemonyClose.iconSize == StageIconSize.LARGE
+				&& hegemonyClose.progress == HEGEMONY_CLOSE
+				&& victory != null && victory.progress == HEGEMONY_VICTORY
 				&& getDataFor(Stage.HEGEMONY_DESPERATE) == null
 				&& getDataFor(Stage.TRITACHYON_DESPERATE) == null;
 	}
@@ -229,6 +249,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_TRITACHYON_DESPERATE, true);
 		}
 
+		SAWWarBarEvents.noteBalance(progress);
 		SAWStrategicBombing.ensureFromBalance(progress);
 		SAWSlightWinInvasion.ensureFromBalance(progress);
 	}
@@ -343,7 +364,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 
 		Color c = getFactionForUIColors().getBaseUIColor();
 		Color bg = getFactionForUIColors().getDarkUIColor();
-		mFac.addSectionHeading("Monthly factors", c, bg, Alignment.MID, opad).getPosition().setXAlignOffset(0);
+		mFac.addSectionHeading("Monthly factors", c, bg, Alignment.MID, opad).getPosition().setXAlignOffset(-5f);
 
 		float strW = 40f;
 		float rh = 20f;
@@ -398,8 +419,9 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		float colW = (barW - opad) / 2f;
 		Color heading = getFactionForUIColors().getBaseUIColor();
 		Color headingBg = getFactionForUIColors().getDarkUIColor();
-		// Same span as the two faction columns below, which together match the war bar.
-		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, colW * 2f + opad, opad);
+		// Same span as the monthly and one-time factor columns above.
+		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, barW, opad)
+				.getPosition().setXAlignOffset(-5f);
 		int sourceRows = Math.max(
 				SAWWarResources.sourcesFor(Factions.HEGEMONY).size(),
 				SAWWarResources.sourcesFor(Factions.TRITACHYON).size());
@@ -429,9 +451,9 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		if (faction == null) return;
 		Color c = faction.getBaseUIColor();
 		Color bg = faction.getDarkUIColor();
-		// Same heading offset as the monthly and one-time factor columns, so both faction columns share a left edge.
+		// Same heading offset as the factor tables, so the title sits on the column.
 		info.addSectionHeading(faction.getDisplayName(), c, bg, Alignment.MID, 0f)
-				.getPosition().setXAlignOffset(0f);
+				.getPosition().setXAlignOffset(-5f);
 
 		int income = SAWWarResources.dailyIncome(factionId);
 		int incomeMax = SAWWarResources.dailyMax(factionId);
@@ -439,7 +461,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		float labelW = width - valueW - 3f;
 
 		info.addSectionHeading("Accumulated points", c, bg, Alignment.MID, 10f)
-				.getPosition().setXAlignOffset(0f);
+				.getPosition().setXAlignOffset(-5f);
 		info.beginTable2(faction, 20f, false, false,
 				"War resources", labelW,
 				"Points", valueW);
@@ -513,14 +535,31 @@ public class SAWBalanceIntel extends BaseEventIntel {
 				} else if (esd.id == Stage.HEGEMONY_CLOSE) {
 					tooltip.addTitle("Hegemony is close to victory");
 				}
+				String status = SAWWarBarEvents.tooltipStatus(esd.id);
+				if (status != null) {
+					tooltip.addPara(status, opad);
+				}
 				esd.addProgressReq(tooltip, opad);
 			}
 		};
 	}
 
+	@Override
+	public float getBarWidth() {
+		if (uiWidth <= 0f) return super.getBarWidth();
+		float fitted = uiWidth - BAR_SIDE_INSET * 2f;
+		if (fitted < 200f) fitted = Math.max(120f, uiWidth - 8f);
+		return fitted;
+	}
+
+	@Override
+	public float getBarXOffset() {
+		if (uiWidth <= 0f) return 0f;
+		return BAR_SIDE_INSET;
+	}
+
 	/**
-	 * Vanilla labels only the next unreached stage. The war starts at 250, so only the
-	 * 300 marker showed its number. Every marker prints its required points.
+	 * Vanilla labels only the next unreached stage. Every marker prints its required points.
 	 */
 	@Override
 	protected String getStageLabel(Object stageId) {

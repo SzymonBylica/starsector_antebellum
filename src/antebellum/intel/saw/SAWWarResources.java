@@ -36,6 +36,12 @@ public class SAWWarResources {
 	public static final int KAZERON_INCOME = 6;
 	public static final int MAZALOT_INCOME = 3;
 	public static final int FIKENHILD_INCOME = 3;
+	/** Tri-Tachyon opening bonus. Lasts about half a year from war start. */
+	public static final int WELL_PREPARED_INCOME = 8;
+	public static final float WELL_PREPARED_DAYS = 182f;
+	public static final String WELL_PREPARED_ID = "well_prepared";
+	public static final String WELL_PREPARED_LABEL = "Well prepared";
+	public static final String MEM_WAR_START = "$ante_saw_warStartTimestamp";
 
 	public static final String MARKET_CHICOMOZTOC = "chicomoztoc";
 	public static final String MARKET_RAESVELG = "raesvelg";
@@ -100,6 +106,7 @@ public class SAWWarResources {
 		}
 
 		addAllySources(factionId, sources);
+		addWellPrepared(factionId, sources);
 		Collections.sort(sources, SOURCE_ORDER);
 		return sources;
 	}
@@ -156,6 +163,26 @@ public class SAWWarResources {
 	public static boolean isAllyIncomeOff(String sourceId) {
 		if (sourceId == null || Global.getSector() == null) return false;
 		return memory().getBoolean(allyOffKey(sourceId));
+	}
+
+	public static void markWarStart() {
+		if (Global.getSector() == null || Global.getSector().getClock() == null) return;
+		memory().set(MEM_WAR_START, Global.getSector().getClock().getTimestamp());
+	}
+
+	/** An older war save with no start time begins the half-year bonus from this load. */
+	public static void ensureWarStartTimestamp() {
+		if (Global.getSector() == null || !SecondAIWar.isActive()) return;
+		if (memory().contains(MEM_WAR_START)) return;
+		markWarStart();
+	}
+
+	public static boolean wellPreparedActive() {
+		if (Global.getSector() == null || Global.getSector().getClock() == null) return false;
+		if (!SecondAIWar.isActive()) return false;
+		if (!memory().contains(MEM_WAR_START)) return false;
+		long started = memory().getLong(MEM_WAR_START);
+		return Global.getSector().getClock().getElapsedDaysSince(started) < WELL_PREPARED_DAYS;
 	}
 
 	/** A new war starts with every allied source paying its full amount. */
@@ -281,7 +308,7 @@ public class SAWWarResources {
 		for (int i = 0; i < sources.size(); i++) {
 			Source source = sources.get(i);
 			if (source == null || source.id == null) continue;
-			if (isAllySource(source.id)) continue;
+			if (isAllySource(source.id) || WELL_PREPARED_ID.equals(source.id)) continue;
 			String key = planetIncomeKey(source.id);
 			if (!mem.contains(key)) {
 				mem.set(key, source.current);
@@ -345,6 +372,12 @@ public class SAWWarResources {
 
 	protected static boolean hasMilitaryBase(MarketAPI market) {
 		return market.hasIndustry(Industries.MILITARYBASE) || market.hasIndustry(Industries.HIGHCOMMAND);
+	}
+
+	protected static void addWellPrepared(String factionId, List<Source> sources) {
+		if (!Factions.TRITACHYON.equals(factionId)) return;
+		if (!wellPreparedActive()) return;
+		sources.add(source(WELL_PREPARED_ID, WELL_PREPARED_LABEL, WELL_PREPARED_INCOME, WELL_PREPARED_INCOME));
 	}
 
 	protected static void addAllySources(String factionId, List<Source> sources) {

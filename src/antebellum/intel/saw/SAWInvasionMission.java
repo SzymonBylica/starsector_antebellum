@@ -44,8 +44,8 @@ import antebellum.AntebellumModPlugin;
  *
  * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
  * {@link #spawnDebug()}, launched by devastation 500 and by the debug command. The slight-win
- * invasions are the Tri-Tachyon invasion of Raesvelg at balance 200 and the Hegemony invasion of
- * Skathi at balance 300. The other debug spawns are the Tri-Tachyon invasion of Ragnar Complex,
+ * invasions are the Tri-Tachyon invasion of Raesvelg at balance 250 and the Hegemony invasion of
+ * Skathi at balance 450. The other debug spawns are the Tri-Tachyon invasion of Ragnar Complex,
  * the Hegemony pacification of Eochu Bres, the Tri-Tachyon Chicomoztoc strike, and the Hegemony
  * Culann strike.
  * A pacification uses the same station fight, bombardment, and hold, then leaves ownership unchanged
@@ -2143,6 +2143,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
 		postMessage(outcome + " " + attackerFactionName() + " gains " + successPoints + " war points.", false);
 		awardSpecialSuccess(target);
+		SAWWarBarEvents.noteMissionFinished(target.getId(), true, true, attackerFactionId, defenderFactionId);
 		phase = Phase.RETURN;
 		giveReturnAssignments(market(sourceId));
 	}
@@ -2282,6 +2283,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 					+ " extra war points for taking " + target.getName() + ".", false);
 		}
 		awardSpecialSuccess(target);
+		SAWWarBarEvents.noteMissionFinished(target.getId(), false, true, attackerFactionId, defenderFactionId);
 		beginOccupy(target);
 	}
 
@@ -2386,6 +2388,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 					+ " at " + targetPlanetName() + " failed.", true);
 		}
 		awardSpecialFailure();
+		SAWWarBarEvents.noteMissionFinished(targetId, strategicBombing, false, attackerFactionId, defenderFactionId);
 	}
 
 	protected void awardSpecialFailure() {
@@ -2485,6 +2488,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 					strategicBombing ? "War ended; strategic bombing cancelled." : "War ended; invasion cancelled.",
 					strategicBombing);
 			AntebellumModPlugin.log.info("Antebellum: " + outcome);
+			SAWWarBarEvents.noteMissionFinished(targetId, strategicBombing, succeeded, attackerFactionId, defenderFactionId);
 		}
 		despawnAttackers();
 		despawnDefenders();
