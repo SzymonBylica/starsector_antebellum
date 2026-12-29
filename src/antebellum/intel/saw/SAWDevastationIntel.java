@@ -630,4 +630,9 @@ public class SAWDevastationIntel extends BaseEventIntel {
 	protected String getSoundForOneTimeFactorUpdate(EventFactor factor) {
 		return null;
 	}
+
+	@Override
+	protected String getSoundForStageReachedUpdate(Object stageId) {
+		return SAWWarEventSound.id();
+	}
 }

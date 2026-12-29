@@ -181,6 +181,7 @@ public class SAWCeasefire {
 				"The Hegemony and Tri-Tachyon have signed a temporary ceasefire. Combat missions pause. The Second AI War crisis continues.",
 				Misc.getHighlightColor());
 		intel.setIcon(Global.getSettings().getSpriteName("events", "ante_saw_balance"));
+		intel.setSound(SAWWarEventSound.id());
 		Global.getSector().getIntelManager().addIntel(intel);
 	}
 
@@ -254,7 +255,7 @@ public class SAWCeasefire {
 
 		@Override
 		public String getCommMessageSound() {
-			return getSoundColonyThreat();
+			return SAWWarEventSound.id();
 		}
 
 		@Override
