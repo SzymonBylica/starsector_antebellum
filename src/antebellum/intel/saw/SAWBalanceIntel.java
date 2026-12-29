@@ -462,8 +462,6 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		float valueW = 56f;
 		float labelW = width - valueW - 3f;
 
-		info.addSectionHeading("Accumulated points", c, bg, Alignment.MID, 10f)
-				.getPosition().setXAlignOffset(-5f);
 		info.beginTable2(faction, 20f, false, false,
 				"War resources", labelW,
 				"Points", valueW);
