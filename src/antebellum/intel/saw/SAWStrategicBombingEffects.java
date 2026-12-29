@@ -61,8 +61,9 @@ public class SAWStrategicBombingEffects {
 		int disrupted = disruptEveryIndustry(market);
 		addSurveyedRuins(market);
 		boolean removedCondition = removeMirrorCondition(market);
-		// Experimental: keep the mirrors for a short bombardment coda. Set
-		// SAWEochuMirrorBombingScript.ENABLED to false to restore immediate removal.
+		// Experimental: keep the mirrors for a short bombardment coda while they
+		// close toward the planet. Set SAWEochuMirrorBombingScript.ENABLED to false
+		// to restore immediate removal.
 		String mirrors = SAWEochuMirrorBombingScript.beginAfterBombing(market);
 		boolean addedCold = applyColdIfMirrorsGone(market);
 		AntebellumModPlugin.log.info("Antebellum: strategic bombing of " + market.getName()
