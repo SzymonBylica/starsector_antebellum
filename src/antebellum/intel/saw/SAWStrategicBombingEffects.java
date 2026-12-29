@@ -21,7 +21,8 @@ import antebellum.AntebellumModPlugin;
 /**
  * Success effects for Second AI War strategic bombing.
  * Nachiketa is decivilized. Eochu Bres stays a colony: every industry is disrupted,
- * ruins are added, and the orbital solar array is removed.
+ * ruins are added, and the orbital solar array is removed. Once the physical
+ * mirrors are gone, Eochu Bres also gains the vanilla Cold condition.
  */
 public class SAWStrategicBombingEffects {
 
@@ -29,6 +30,8 @@ public class SAWStrategicBombingEffects {
 	public static final String MARKET_EOCHU = "eochu_bres";
 	/** Vanilla condition id for the Eochu Bres mirrors. The condition is named Orbital Solar Array. */
 	public static final String EOCHU_MIRROR_CONDITION = Conditions.SOLAR_ARRAY;
+	/** Vanilla Cold. Applied after the Eochu Bres mirrors are gone. */
+	public static final String EOCHU_COLD_CONDITION = Conditions.COLD;
 	/** Vanilla Hybrasil ids for the three mirrors that orbit Eochu Bres. */
 	public static final String[] EOCHU_MIRROR_IDS = {
 			"eochu_bres_mirror1",
@@ -61,10 +64,12 @@ public class SAWStrategicBombingEffects {
 		// Experimental: keep the mirrors for a short bombardment coda. Set
 		// SAWEochuMirrorBombingScript.ENABLED to false to restore immediate removal.
 		String mirrors = SAWEochuMirrorBombingScript.beginAfterBombing(market);
+		boolean addedCold = applyColdIfMirrorsGone(market);
 		AntebellumModPlugin.log.info("Antebellum: strategic bombing of " + market.getName()
 				+ " disrupted " + disrupted + " industries, added ruins, "
 				+ (removedCondition ? "removed the orbital solar array, " : "found no orbital solar array, ")
-				+ mirrors);
+				+ mirrors
+				+ (addedCold ? " Added the cold condition." : ""));
 		return null;
 	}
 
@@ -105,6 +110,36 @@ public class SAWStrategicBombingEffects {
 		market.removeCondition(EOCHU_MIRROR_CONDITION);
 		market.reapplyConditions();
 		return true;
+	}
+
+	/**
+	 * Adds vanilla Cold to Eochu Bres once its stellar mirrors are gone.
+	 * Does nothing while the orbital solar array or any of those mirrors remain,
+	 * or if Cold is already present. Load uses this so a save whose mirrors were
+	 * already destroyed still picks Cold up.
+	 */
+	public static boolean applyColdIfMirrorsGone() {
+		return applyColdIfMirrorsGone(findMarket(MARKET_EOCHU));
+	}
+
+	public static boolean applyColdIfMirrorsGone(MarketAPI market) {
+		if (market == null) return false;
+		if (!lookedForPhysicalMirrors(market)) return false;
+		if (market.hasCondition(EOCHU_MIRROR_CONDITION)) return false;
+		if (!findPhysicalMirrors(market).isEmpty()) return false;
+		if (market.hasCondition(EOCHU_COLD_CONDITION)) return false;
+		market.addCondition(EOCHU_COLD_CONDITION);
+		market.reapplyConditions();
+		AntebellumModPlugin.log.info("Antebellum: " + market.getName()
+				+ " gained the cold condition after its stellar mirrors were gone.");
+		return true;
+	}
+
+	/** True when the planet and its location can be inspected for stellar mirrors. */
+	protected static boolean lookedForPhysicalMirrors(MarketAPI market) {
+		if (market == null) return false;
+		SectorEntityToken planet = market.getPrimaryEntity();
+		return planet != null && planet.getContainingLocation() != null;
 	}
 
 	/**

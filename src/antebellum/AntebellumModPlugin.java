@@ -30,6 +30,7 @@ import antebellum.intel.saw.SAWInvasionStartIntel;
 import antebellum.intel.saw.SAWSlightWinInvasion;
 import antebellum.intel.saw.SAWEochuMirrorBombingScript;
 import antebellum.intel.saw.SAWStrategicBombing;
+import antebellum.intel.saw.SAWStrategicBombingEffects;
 import antebellum.intel.saw.SAWWarBarEvents;
 import antebellum.intel.saw.SAWWarResources;
 import antebellum.intel.saw.SecondAIWar;
@@ -130,5 +131,6 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		SAWWarEventDialogScript.ensurePending();
 		SAWAztlanNukeAftermathScript.ensure();
 		SAWEochuMirrorBombingScript.ensure();
+		SAWStrategicBombingEffects.applyColdIfMirrorsGone();
 	}
 }

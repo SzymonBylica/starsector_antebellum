@@ -39,6 +39,7 @@ public class SAWEochuMirrorBombingScript implements EveryFrameScript {
 		List<SectorEntityToken> mirrors = SAWStrategicBombingEffects.findPhysicalMirrors(market);
 		if (mirrors.isEmpty()) {
 			markDone();
+			SAWStrategicBombingEffects.applyColdIfMirrorsGone(market);
 			return "found no stellar-mirror entities orbiting the planet.";
 		}
 		MemoryAPI mem = memory();
@@ -66,9 +67,13 @@ public class SAWEochuMirrorBombingScript implements EveryFrameScript {
 		}
 		if (mem.getBoolean(MEM_DONE)) {
 			removeLeftoverMirrors();
+			SAWStrategicBombingEffects.applyColdIfMirrorsGone();
 			return;
 		}
-		if (!mem.contains(MEM_START)) return;
+		if (!mem.contains(MEM_START)) {
+			SAWStrategicBombingEffects.applyColdIfMirrorsGone();
+			return;
+		}
 		if (elapsedDays() >= DAYS) {
 			finishNow("timer already finished");
 			return;
@@ -107,6 +112,7 @@ public class SAWEochuMirrorBombingScript implements EveryFrameScript {
 		List<SectorEntityToken> mirrors = SAWStrategicBombingEffects.findPhysicalMirrors(market);
 		if (mirrors.isEmpty()) {
 			markDone();
+			SAWStrategicBombingEffects.applyColdIfMirrorsGone(market);
 			done = true;
 			return;
 		}
@@ -123,8 +129,10 @@ public class SAWEochuMirrorBombingScript implements EveryFrameScript {
 		MarketAPI market = SAWStrategicBombingEffects.findMarket(SAWStrategicBombingEffects.MARKET_EOCHU);
 		String removed = SAWStrategicBombingEffects.removePhysicalMirrors(market);
 		markDone();
+		boolean addedCold = SAWStrategicBombingEffects.applyColdIfMirrorsGone(market);
 		AntebellumModPlugin.log.info("Antebellum: experimental Eochu Bres mirror bombardment ended ("
-				+ reason + "); " + removed);
+				+ reason + "); " + removed
+				+ (addedCold ? " Added the cold condition." : ""));
 		if (Global.getSector() != null) {
 			for (EveryFrameScript script : Global.getSector().getScripts()) {
 				if (script instanceof SAWEochuMirrorBombingScript) {
@@ -137,8 +145,10 @@ public class SAWEochuMirrorBombingScript implements EveryFrameScript {
 	protected static void removeLeftoverMirrors() {
 		MarketAPI market = SAWStrategicBombingEffects.findMarket(SAWStrategicBombingEffects.MARKET_EOCHU);
 		List<SectorEntityToken> mirrors = SAWStrategicBombingEffects.findPhysicalMirrors(market);
-		if (mirrors.isEmpty()) return;
-		SAWStrategicBombingEffects.removePhysicalMirrors(market);
+		if (!mirrors.isEmpty()) {
+			SAWStrategicBombingEffects.removePhysicalMirrors(market);
+		}
+		SAWStrategicBombingEffects.applyColdIfMirrorsGone(market);
 	}
 
 	/**
