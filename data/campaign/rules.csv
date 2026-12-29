@@ -84,7 +84,7 @@ SetShortcut ante_sawEventClose ""ESCAPE""","Artemisia Sun is stepping down. Part
 ,,,,,,
 # Second AI War: start and ending. Short generic text; the rest will be written later.
 ante_sawWarStarted,ante_sawWarStarted,,"ShowImageVisual illustrations harry
-PlayCustomMusic music_combat
+PlayCustomMusic music_hegemony_encounter_hostile
 SetShortcut ante_sawEventClose ""ESCAPE""","The Second AI War has begun. Partly implemented.",0:ante_sawEventClose:Close,
 ,,,,,,
 ante_sawWarEnded,ante_sawWarEnded,,"PlayCustomMusic music_encounter_tense
