@@ -56,6 +56,8 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	public static final int PREVIOUS_HEGEMONY_VICTORY = 400;
 	/** Older bar, before victory conditions were doubled from 200 to 400. */
 	public static final int ORIGINAL_HEGEMONY_VICTORY = 200;
+	/** Vanilla BaseEventIntel width. Independent of the 0-700 event numbers. */
+	public static final float BAR_WIDTH = 750f;
 	/** Large stage icons are 48 wide. This inset keeps the 0 and 700 markers inside the panel. */
 	public static final float BAR_SIDE_INSET = 28f;
 
@@ -546,15 +548,16 @@ public class SAWBalanceIntel extends BaseEventIntel {
 
 	@Override
 	public float getBarWidth() {
-		if (uiWidth <= 0f) return super.getBarWidth();
-		float fitted = uiWidth - BAR_SIDE_INSET * 2f;
-		if (fitted < 200f) fitted = Math.max(120f, uiWidth - 8f);
-		return fitted;
+		return BAR_WIDTH;
 	}
 
 	@Override
 	public float getBarXOffset() {
-		if (uiWidth <= 0f) return 0f;
+		if (uiWidth <= 0f) return BAR_SIDE_INSET;
+		float maxOffset = uiWidth - BAR_WIDTH - BAR_SIDE_INSET;
+		if (maxOffset >= BAR_SIDE_INSET) {
+			return (uiWidth - BAR_WIDTH) / 2f;
+		}
 		return BAR_SIDE_INSET;
 	}
 
