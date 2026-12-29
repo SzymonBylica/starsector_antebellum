@@ -35,6 +35,7 @@ public class SecondAIWar {
 		mem.unset(SAWBalanceIntel.MEM_TRITACHYON_DESPERATE);
 		SAWStrategicBombing.clearLaunchFlags();
 		SAWSlightWinInvasion.clearLaunchFlags();
+		SAWInvasionStartIntel.clear();
 		SAWWarBarEvents.clear();
 		mem.unset(SAWDevastationIntel.MEM_LEVEL);
 		mem.unset(SAWYmaWarEffects.MEM_HANAN_PK_DONE);
@@ -92,6 +93,7 @@ public class SecondAIWar {
 		SAWDisruptPlanetMission.abortAll();
 		SAWTacticalAttackMission.abortAll();
 		SAWInvasionMission.abortAll();
+		SAWInvasionStartIntel.clear();
 		SAWBattleMission.abortAll();
 		SAWCommerceRaidMission.abortAll();
 		SAWAntiRaiderPatrolMission.abortAll();
