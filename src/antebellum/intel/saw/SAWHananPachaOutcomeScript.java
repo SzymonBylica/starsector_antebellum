@@ -46,8 +46,8 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 	protected Boolean dialogDone;
 	protected boolean dialogShown;
 	protected boolean musicHeld;
-	/** Real seconds to wait after playCustomMusic before another restart. Fade is 1s and playback starts on the sound thread. */
-	protected float musicReplayWait;
+	/** True after this dialog has already started {@link #HANAN_MUSIC}. Later frames must not call playCustomMusic again. */
+	protected boolean hananMusicPlayed;
 	public static final String HANAN_MUSIC = "music_encounter_tense";
 
 	public SAWHananPachaOutcomeScript(PlanetAPI hanan) {
@@ -76,7 +76,6 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 		if (dialogShown) {
 			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
 			if (openUi != null && openUi.isShowingDialog()) {
-				if (musicReplayWait > 0f) musicReplayWait -= amount;
 				holdHananMusic();
 				return;
 			}
@@ -156,32 +155,27 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 
 	/**
 	 * The outcome rule already calls PlayCustomMusic. Docked independent-market music
-	 * can replace that track, so the script holds {@link #HANAN_MUSIC} until the dialog closes.
-	 * playCustomMusic is asynchronous, so getCurrentMusicId can still report the
-	 * previous track for a moment. Restarting every frame exhausts OpenAL sources.
+	 * can replace that track, so the script suspends default playback and starts
+	 * {@link #HANAN_MUSIC} once. Later frames keep the suspend flag and do not
+	 * call playCustomMusic again. Restarting every frame exhausts OpenAL sources.
 	 */
 	protected void holdHananMusic() {
 		if (Global.getSoundPlayer() == null) return;
 		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
-		// getCurrentMusicId returns the file name, not the music-set id.
-		String current = Global.getSoundPlayer().getCurrentMusicId();
-		boolean tensePlaying = current != null
-				&& (current.contains("campaign_tense_encounter") || current.contains(HANAN_MUSIC));
-		if (!tensePlaying && musicReplayWait <= 0f) {
-			Global.getSoundPlayer().playCustomMusic(1, 1, HANAN_MUSIC, true);
-			musicReplayWait = 3f;
-			if (!musicHeld) {
-				AntebellumModPlugin.log.info("Antebellum: Hanan Pacha outcome is playing " + HANAN_MUSIC + ".");
-			}
+		if (hananMusicPlayed) {
 			musicHeld = true;
-		} else if (tensePlaying) {
-			musicHeld = true;
+			return;
 		}
+		Global.getSoundPlayer().playCustomMusic(1, 1, HANAN_MUSIC, true);
+		hananMusicPlayed = true;
+		musicHeld = true;
+		AntebellumModPlugin.log.info("Antebellum: Hanan Pacha outcome is playing " + HANAN_MUSIC + ".");
 	}
 
 	protected void releaseHananMusic() {
 		if (!musicHeld) return;
 		musicHeld = false;
+		hananMusicPlayed = false;
 		if (Global.getSoundPlayer() != null) {
 			Global.getSoundPlayer().setSuspendDefaultMusicPlayback(false);
 			Global.getSoundPlayer().restartCurrentMusic();

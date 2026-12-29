@@ -17,9 +17,8 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	public static final String MEM_END_DONE = "$ante_saw_endDialog_done";
 	public static final String START_RULE = "ante_sawWarStarted";
 	public static final String END_RULE = "ante_sawWarEnded";
-	/** Vanilla Sindrian Diktat hostile market music. File: faction_diktat_market_02_hostile.ogg */
-	public static final String START_MUSIC = "music_diktat_market_hostile";
-	public static final String START_MUSIC_FILE = "faction_diktat_market_02_hostile";
+	/** Vanilla Hegemony hostile encounter music. File: faction_hegemony_encounter_02_hostile.ogg */
+	public static final String START_MUSIC = "music_hegemony_encounter_hostile";
 
 	protected final String ruleId;
 	protected final String doneFlag;
@@ -27,9 +26,7 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	protected float dialogDelayDays = 0.2f;
 	protected Boolean dialogDone;
 	protected boolean dialogShown;
-	protected boolean musicHeld;
-	/** Real seconds to wait after playCustomMusic before another restart. Fade is 1s and playback starts on the sound thread. */
-	protected float musicReplayWait;
+	protected boolean startMusicReplayed;
 
 	public SAWWarEventDialogScript(String ruleId, String doneFlag, String logLabel) {
 		this.ruleId = ruleId;
@@ -82,11 +79,10 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 		if (dialogShown) {
 			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
 			if (openUi != null && openUi.isShowingDialog()) {
-				if (musicReplayWait > 0f) musicReplayWait -= amount;
-				holdStartMusic();
+				replayStartMusicOnce();
 				return;
 			}
-			releaseStartMusic();
+			restoreNormalMusic();
 			dialogDone = true;
 			return;
 		}
@@ -109,7 +105,7 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 			AntebellumModPlugin.log.info("Antebellum: showed the " + logLabel + " dialog.");
 			if (START_RULE.equals(ruleId)) {
 				dialogShown = true;
-				holdStartMusic();
+				suspendDefaultMusic();
 			} else {
 				dialogDone = true;
 			}
@@ -121,33 +117,28 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	/**
 	 * The start rule already calls PlayCustomMusic. Opening the interaction dialog
 	 * starts default campaign or market music afterward, which replaces that track.
-	 * Hold {@link #START_MUSIC} until the dialog closes.
-	 * playCustomMusic is asynchronous, so getCurrentMusicId can still report the
-	 * previous track for a moment. Restarting every frame exhausts OpenAL sources.
+	 * Replay {@link #START_MUSIC} once on the next advance after the dialog opens.
+	 * Later frames leave the track alone so playback is not restarted every frame.
 	 */
-	protected void holdStartMusic() {
+	protected void replayStartMusicOnce() {
+		if (startMusicReplayed) return;
 		if (Global.getSoundPlayer() == null) return;
 		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
-		// getCurrentMusicId returns the file name, not the music-set id.
-		String current = Global.getSoundPlayer().getCurrentMusicId();
-		boolean startPlaying = current != null
-				&& (current.contains(START_MUSIC_FILE) || current.contains(START_MUSIC));
-		if (!startPlaying && musicReplayWait <= 0f) {
-			Global.getSoundPlayer().playCustomMusic(1, 1, START_MUSIC, true);
-			musicReplayWait = 3f;
-		}
-		if (!musicHeld) {
-			AntebellumModPlugin.log.info("Antebellum: war start is playing " + START_MUSIC + ".");
-			musicHeld = true;
-		}
+		Global.getSoundPlayer().playCustomMusic(1, 1, START_MUSIC, true);
+		startMusicReplayed = true;
+		AntebellumModPlugin.log.info("Antebellum: war start is playing " + START_MUSIC + ".");
 	}
 
-	protected void releaseStartMusic() {
-		if (!musicHeld) return;
-		musicHeld = false;
+	protected void suspendDefaultMusic() {
+		if (Global.getSoundPlayer() == null) return;
+		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
+	}
+
+	protected void restoreNormalMusic() {
 		if (Global.getSoundPlayer() != null) {
 			Global.getSoundPlayer().setSuspendDefaultMusicPlayback(false);
 			Global.getSoundPlayer().restartCurrentMusic();
 		}
+		startMusicReplayed = false;
 	}
 }
