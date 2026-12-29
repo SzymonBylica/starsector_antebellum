@@ -33,7 +33,7 @@ public class SAWOneTimeFactorList {
 		CustomPanelAPI box = host.createCustomPanel(width, VIEW_HEIGHT, null);
 		TooltipMakerAPI scroll = box.createUIElement(width, VIEW_HEIGHT, true);
 		scroll.addSectionHeading("Recent one-time factors", heading, headingBg, Alignment.MID, opad)
-				.getPosition().setXAlignOffset(-5f);
+				.getPosition().setXAlignOffset(0);
 
 		float strW = 40f;
 		scroll.beginTable2(intel.getFactionForUIColors(), ROW_HEIGHT, false, false,
