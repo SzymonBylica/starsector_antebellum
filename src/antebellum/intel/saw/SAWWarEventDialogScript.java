@@ -17,12 +17,17 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 	public static final String MEM_END_DONE = "$ante_saw_endDialog_done";
 	public static final String START_RULE = "ante_sawWarStarted";
 	public static final String END_RULE = "ante_sawWarEnded";
+	/** Vanilla Sindrian Diktat hostile market music. File: faction_diktat_market_02_hostile.ogg */
+	public static final String START_MUSIC = "music_diktat_market_hostile";
+	public static final String START_MUSIC_FILE = "faction_diktat_market_02_hostile";
 
 	protected final String ruleId;
 	protected final String doneFlag;
 	protected final String logLabel;
 	protected float dialogDelayDays = 0.2f;
 	protected Boolean dialogDone;
+	protected boolean dialogShown;
+	protected boolean musicHeld;
 
 	public SAWWarEventDialogScript(String ruleId, String doneFlag, String logLabel) {
 		this.ruleId = ruleId;
@@ -65,12 +70,24 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 
 	@Override
 	public boolean runWhilePaused() {
-		return false;
+		return dialogShown;
 	}
 
 	@Override
 	public void advance(float amount) {
 		if (isDone()) return;
+
+		if (dialogShown) {
+			CampaignUIAPI openUi = Global.getSector().getCampaignUI();
+			if (openUi != null && openUi.isShowingDialog()) {
+				holdStartMusic();
+				return;
+			}
+			releaseStartMusic();
+			dialogDone = true;
+			return;
+		}
+
 		if (alreadyShown(doneFlag)) {
 			dialogDone = true;
 			return;
@@ -86,10 +103,44 @@ public class SAWWarEventDialogScript implements EveryFrameScript {
 		boolean shown = Misc.showRuleDialog(Global.getSector().getPlayerFleet(), ruleId);
 		if (shown) {
 			Global.getSector().getMemoryWithoutUpdate().set(doneFlag, true);
-			dialogDone = true;
 			AntebellumModPlugin.log.info("Antebellum: showed the " + logLabel + " dialog.");
+			if (START_RULE.equals(ruleId)) {
+				dialogShown = true;
+				holdStartMusic();
+			} else {
+				dialogDone = true;
+			}
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();
+		}
+	}
+
+	/**
+	 * The start rule already calls PlayCustomMusic. Opening the interaction dialog
+	 * starts default campaign or market music afterward, which replaces that track.
+	 * Hold {@link #START_MUSIC} until the dialog closes.
+	 */
+	protected void holdStartMusic() {
+		if (Global.getSoundPlayer() == null) return;
+		Global.getSoundPlayer().setSuspendDefaultMusicPlayback(true);
+		// getCurrentMusicId returns the file name, not the music-set id.
+		String current = Global.getSoundPlayer().getCurrentMusicId();
+		boolean startPlaying = current != null && current.contains(START_MUSIC_FILE);
+		if (!startPlaying) {
+			Global.getSoundPlayer().playCustomMusic(1, 1, START_MUSIC, true);
+		}
+		if (!musicHeld) {
+			AntebellumModPlugin.log.info("Antebellum: war start is playing " + START_MUSIC + ".");
+			musicHeld = true;
+		}
+	}
+
+	protected void releaseStartMusic() {
+		if (!musicHeld) return;
+		musicHeld = false;
+		if (Global.getSoundPlayer() != null) {
+			Global.getSoundPlayer().setSuspendDefaultMusicPlayback(false);
+			Global.getSoundPlayer().restartCurrentMusic();
 		}
 	}
 }
