@@ -298,9 +298,9 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	@Override
 	public void createLargeDescription(CustomPanelAPI panel, float width, float height) {
 		float opad = 10f;
-		uiWidth = width;
+		uiWidth = visiblePanelWidth(panel, width);
 
-		TooltipMakerAPI main = panel.createUIElement(width, height, true);
+		TooltipMakerAPI main = panel.createUIElement(uiWidth, height, true);
 
 		main.setTitleOrbitronVeryLarge();
 		main.addTitle(getName(), Misc.getBasePlayerColor());
@@ -398,12 +398,13 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		CustomPanelAPI oFac = SAWOneTimeFactorList.build(panel, this, factorWidth, c, bg, opad);
 
 		if (withMonthlyFactors() && withOneTimeFactors()) {
-			main.addCustom(mFac, opad * 2f);
+			UIComponentAPI monthly = main.addCustom(mFac, opad * 2f);
 			main.addCustomDoNotSetPosition(oFac).getPosition().rightOfTop(mFac, opad);
+			shiftWithBar(monthly, extraXOff);
 		} else if (withMonthlyFactors()) {
-			main.addCustom(mFac, opad * 2f);
+			shiftWithBar(main.addCustom(mFac, opad * 2f), extraXOff);
 		} else if (withOneTimeFactors()) {
-			main.addCustom(oFac, opad * 2f);
+			shiftWithBar(main.addCustom(oFac, opad * 2f), extraXOff);
 		}
 
 		addWarResourcesPanel(main);
@@ -423,7 +424,7 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		Color headingBg = getFactionForUIColors().getDarkUIColor();
 		// Same span as the monthly and one-time factor columns above.
 		main.addSectionHeading("War resources", heading, headingBg, Alignment.MID, barW, opad)
-				.getPosition().setXAlignOffset(-5f);
+				.getPosition().setXAlignOffset(-5f + getBarXOffset());
 		int sourceRows = Math.max(
 				SAWWarResources.sourcesFor(Factions.HEGEMONY).size(),
 				SAWWarResources.sourcesFor(Factions.TRITACHYON).size());
@@ -443,8 +444,27 @@ public class SAWBalanceIntel extends BaseEventIntel {
 		heg.setHeightSoFar(colH);
 		tt.setHeightSoFar(colH);
 
-		main.addCustom(heg, opad);
+		UIComponentAPI hegComp = main.addCustom(heg, opad);
 		main.addCustomDoNotSetPosition(tt).getPosition().rightOfTop(heg, opad);
+		shiftWithBar(hegComp, getBarXOffset());
+	}
+
+	/** Keep the factor tables and war-resource columns under the centered bar. */
+	protected void shiftWithBar(UIComponentAPI comp, float extraXOff) {
+		if (comp == null || extraXOff == 0f) return;
+		comp.getPosition().setXAlignOffset(extraXOff);
+	}
+
+	/**
+	 * The large intel panel is the visible width. Prefer that over a wider layout value,
+	 * so the 750 bar is centered in the panel the player sees.
+	 */
+	protected float visiblePanelWidth(CustomPanelAPI panel, float width) {
+		if (panel != null && panel.getPosition() != null) {
+			float panelW = panel.getPosition().getWidth();
+			if (panelW > 0f && (width <= 0f || panelW < width)) return panelW;
+		}
+		return width;
 	}
 
 	protected void addWarResourceColumn(TooltipMakerAPI info, String factionId, int points, float width,
@@ -552,11 +572,12 @@ public class SAWBalanceIntel extends BaseEventIntel {
 	@Override
 	public float getBarXOffset() {
 		if (uiWidth <= 0f) return BAR_SIDE_INSET;
+		float centered = (uiWidth - BAR_WIDTH) / 2f;
 		float maxOffset = uiWidth - BAR_WIDTH - BAR_SIDE_INSET;
-		if (maxOffset >= BAR_SIDE_INSET) {
-			return (uiWidth - BAR_WIDTH) / 2f;
-		}
-		return BAR_SIDE_INSET;
+		if (maxOffset < BAR_SIDE_INSET) return BAR_SIDE_INSET;
+		if (centered < BAR_SIDE_INSET) return BAR_SIDE_INSET;
+		if (centered > maxOffset) return maxOffset;
+		return centered;
 	}
 
 	/**
