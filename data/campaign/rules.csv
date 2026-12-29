@@ -100,7 +100,7 @@ FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does no
 ante_ngcDebugSaveFleetPicked,NewGameOptionSelected,$option == ante_ngcDebugSaveFleet,"AnteNGCCMD markDebugSaveFleet
 $ante_debugSaveFleet = true
 NGCAddShip wolf_Starting
-FireBest NGCSelectDifficulty",,,"Debug occupation. Placeholder Wolf is replaced after the campaign starts. Skips the second-ship pick, then continues to difficulty and the Antebellum start-date screen."
+FireBest NGCSelectDifficulty",,,"Debug occupation. Placeholder Wolf is replaced after the campaign starts, and the character is raised to level 10 with unspent skill points. Skips the second-ship pick, then continues to difficulty and the Antebellum start-date screen."
 ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
 $ante_sawStart188 = true
 AnteNGCCMD mark188

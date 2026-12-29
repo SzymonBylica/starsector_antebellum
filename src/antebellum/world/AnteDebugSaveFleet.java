@@ -11,6 +11,8 @@ import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.CargoAPI;
 import com.fs.starfarer.api.campaign.CargoAPI.CargoItemType;
 import com.fs.starfarer.api.campaign.SectorAPI;
+import com.fs.starfarer.api.characters.MutableCharacterStatsAPI;
+import com.fs.starfarer.api.characters.PersonAPI;
 import com.fs.starfarer.api.combat.ShipHullSpecAPI;
 import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
@@ -18,6 +20,7 @@ import com.fs.starfarer.api.fleet.FleetMemberType;
 import com.fs.starfarer.api.loading.VariantSource;
 import com.fs.starfarer.api.loading.WeaponGroupSpec;
 import com.fs.starfarer.api.loading.WeaponGroupType;
+import com.fs.starfarer.api.plugins.LevelupPlugin;
 
 import antebellum.AnteIds;
 import antebellum.AntebellumModPlugin;
@@ -25,12 +28,16 @@ import antebellum.rulecmd.AnteNGCCMD;
 
 /**
  * Debug new-game start that replaces the occupation fleet with the ships, crew, and cargo
- * from the vanilla save {@code save_Szymon_8570178236385954707}. Character skills, officers,
- * credits, and other campaign state stay at the normal new-game values.
+ * from the vanilla save {@code save_Szymon_8570178236385954707}, then grants character
+ * level 10 through the normal XP level-up path. Skills stay unspent. Officers, credits,
+ * and other campaign state stay at the normal new-game values.
  */
 public class AnteDebugSaveFleet {
 
 	public static final String DATA_PATH = "data/antebellum/debug_save_fleet.json";
+
+	/** Character level granted by this debug start. Vanilla and other Antebellum starts stay at 1. */
+	public static final int STARTING_LEVEL = 10;
 
 	private AnteDebugSaveFleet() {
 	}
@@ -75,9 +82,45 @@ public class AnteDebugSaveFleet {
 		fleet.getFleetData().updateCargoCapacities();
 		fleet.getFleetData().setSyncNeeded();
 		fleet.forceSync();
+		grantStartingLevel(sector);
 		AntebellumModPlugin.log.info("Antebellum: debug save fleet applied "
 				+ fleet.getFleetData().getNumMembers() + " ships from " + DATA_PATH);
 		return fleet.getFleetData().getNumMembers() > 0;
+	}
+
+	/**
+	 * Vanilla new-game rules have no command that sets character level. They start at
+	 * level 1 and only add skill points with {@code NGCAddCharacterPoints}. This start
+	 * adds the XP required for {@link #STARTING_LEVEL}, so the game awards the default
+	 * skill-point and story-point pool for those levels. Skills are not spent.
+	 */
+	protected static void grantStartingLevel(SectorAPI sector) {
+		PersonAPI player = sector.getPlayerPerson();
+		if (player == null || player.getStats() == null) {
+			AntebellumModPlugin.log.error("Antebellum: debug save fleet could not find the player character");
+			return;
+		}
+		MutableCharacterStatsAPI stats = player.getStats();
+		if (stats.getLevel() >= STARTING_LEVEL) {
+			AntebellumModPlugin.log.info("Antebellum: debug save fleet left character level at "
+					+ stats.getLevel() + " with " + stats.getPoints() + " unspent skill points");
+			return;
+		}
+		LevelupPlugin levelup = Global.getSettings().getLevelupPlugin();
+		if (levelup == null) {
+			AntebellumModPlugin.log.error("Antebellum: debug save fleet could not find the level-up plugin");
+			return;
+		}
+		int target = STARTING_LEVEL;
+		if (levelup.getMaxLevel() > 0 && target > levelup.getMaxLevel()) {
+			target = levelup.getMaxLevel();
+		}
+		long needed = levelup.getXPForLevel(target) - stats.getXP();
+		if (needed > 0) {
+			stats.addXP(needed);
+		}
+		AntebellumModPlugin.log.info("Antebellum: debug save fleet set character level to "
+				+ stats.getLevel() + " with " + stats.getPoints() + " unspent skill points");
 	}
 
 	protected static void replaceFleet(CampaignFleetAPI fleet, JSONArray ships) {

@@ -100,7 +100,7 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 				"A randomized collection of ships, slightly weaker overall than either of the \"faster start\" options, but roughly in the same category.");
 		options.setTooltip(OPT_DEBUG_SAVE_FLEET,
 				"Debug start for faster testing. Replaces the occupation fleet with the 26-ship fleet from the vanilla Szymon save, plus that save's crew and cargo resources.\n\n"
-						+ "Does not copy character skills, officers, credits, or other campaign state.");
+						+ "Starts at character level 10 with unspent skill points. Does not copy character skills, officers, credits, or other campaign state.");
 		return true;
 	}
 

@@ -11,7 +11,7 @@ A new game starts in **February, cycle 188** (2.188). The Second AI War starts a
 ## Install
 
 1. Starsector **0.98.5a-RC10**. Put this folder in `Starsector/mods/` (cloning the repository there works) and enable *Starsector: Antebellum* in the launcher.
-2. **Start a new game.** The map changes are made when a game is created, so existing saves are not converted. The Galatia tutorial start is hidden while Antebellum is enabled; other occupation starts remain. A **[Debug] Szymon's vanilla save fleet** occupation sits next to those starts and, after the campaign begins, replaces the fleet with the 26-ship vanilla save fleet plus that save's crew and cargo resources. It does not copy character skills, officers, credits, or other campaign state.
+2. **Start a new game.** The map changes are made when a game is created, so existing saves are not converted. The Galatia tutorial start is hidden while Antebellum is enabled; other occupation starts remain. A **[Debug] Szymon's vanilla save fleet** occupation sits next to those starts and, after the campaign begins, replaces the fleet with the 26-ship vanilla save fleet plus that save's crew and cargo resources, and raises the character to level 10. Skill points from those levels stay unspent. It does not copy character skills, officers, credits, or other campaign state.
 3. Optional, for the console commands: [LazyLib](https://fractalsoftworks.com/forum/index.php?topic=5444.0) **3.0** and [Console Commands](https://fractalsoftworks.com/forum/index.php?topic=4106.0) **4.0.9** (Console Commands needs LazyLib). Both are built for 0.98a-RC5 and are the newest releases; the launcher may flag the version difference, but they work on 0.98.5a. Antebellum does not require them.
 
 ## Debug tools
