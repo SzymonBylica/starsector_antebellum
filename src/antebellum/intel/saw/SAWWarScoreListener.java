@@ -48,8 +48,8 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 	public static final int RAID_POINTS = 3;
 	public static final int TACTICAL_BOMBARD_POINTS = 2;
 	public static final int SATURATION_BOMBARD_POINTS = 6;
-	/** Losing a market is twice a successful tactical attack on that market. */
-	public static final int LOCATION_LOSS_MULT = 2;
+	/** Losing a market is three times a successful disrupt raid on that market. */
+	public static final int LOCATION_LOSS_MULT = 3;
 
 	protected transient BattleAPI lastScoredBattle;
 
@@ -372,7 +372,7 @@ public class SAWWarScoreListener implements FleetEventListener, ColonyPlayerHost
 		if (!SecondAIWar.isActive() || market == null || losingFactionId == null) return;
 		SAWWarScoreListener listener = new SAWWarScoreListener();
 		if (!listener.isBelligerent(losingFactionId)) return;
-		int magnitude = SAWTacticalAttackMission.victoryPointsFor(market) * LOCATION_LOSS_MULT;
+		int magnitude = SAWDisruptPlanetMission.victoryPointsFor(market) * LOCATION_LOSS_MULT;
 		String place = market.getName() != null ? market.getName() : market.getId();
 		listener.award(losingFactionId, magnitude, place,
 				listener.factionName(losingFactionId) + " lost " + place + ".", null);
