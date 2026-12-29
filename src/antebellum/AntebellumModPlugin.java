@@ -26,6 +26,7 @@ import antebellum.intel.saw.SAWTacticalAttackScheduler;
 import antebellum.intel.saw.SAWWarAutoStartScript;
 import antebellum.intel.saw.SAWWarEventDialogScript;
 import antebellum.intel.saw.SAWWarRelations;
+import antebellum.intel.saw.SAWInvasionStartIntel;
 import antebellum.intel.saw.SAWSlightWinInvasion;
 import antebellum.intel.saw.SAWEochuMirrorBombingScript;
 import antebellum.intel.saw.SAWStrategicBombing;
@@ -110,6 +111,7 @@ public class AntebellumModPlugin extends BaseModPlugin {
 				SAWWarBarEvents.noteBalance(loadedBalance.getProgress());
 				SAWStrategicBombing.ensureFromBalance(loadedBalance.getProgress());
 				SAWSlightWinInvasion.ensureFromBalance(loadedBalance.getProgress());
+				SAWInvasionStartIntel.ensureForActiveWar();
 			}
 			SAWDisruptRaidScheduler.ensure();
 			SAWTacticalAttackScheduler.ensure();

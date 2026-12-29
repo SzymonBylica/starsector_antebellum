@@ -61,6 +61,7 @@ public class SAWSlightWinInvasion {
 			markLaunched(raesvelg);
 			SAWWarBarEvents.noteMissionStarted(raesvelg
 					? SAWWarBarEvents.RAESVELG_INVASION : SAWWarBarEvents.SKATHI_INVASION);
+			showStartEvent(raesvelg);
 			AntebellumModPlugin.log.info("Antebellum: debug spawned slight-win invasion of "
 					+ (raesvelg ? "Raesvelg" : "Skathi") + ".");
 		}
@@ -82,6 +83,7 @@ public class SAWSlightWinInvasion {
 				|| SAWInvasionMission.isTargetActive(SAWInvasionMission.RAESVELG_TARGET)) {
 			markLaunched(true);
 			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.RAESVELG_INVASION);
+			SAWInvasionStartIntel.showRaesvelg();
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Raesvelg invasion; an invasion is already active there.");
 			return;
@@ -99,6 +101,7 @@ public class SAWSlightWinInvasion {
 		}
 		markLaunched(true);
 		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.RAESVELG_INVASION);
+		SAWInvasionStartIntel.showRaesvelg();
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched the Tri-Tachyon invasion of Raesvelg.");
 	}
 
@@ -117,6 +120,7 @@ public class SAWSlightWinInvasion {
 				|| SAWInvasionMission.isTargetActive(SAWInvasionMission.SKATHI_TARGET)) {
 			markLaunched(false);
 			SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.SKATHI_INVASION);
+			SAWInvasionStartIntel.showSkathi();
 			AntebellumModPlugin.log.info("Antebellum: " + reason
 					+ " skipped the Skathi invasion; an invasion is already active there.");
 			return;
@@ -134,7 +138,13 @@ public class SAWSlightWinInvasion {
 		}
 		markLaunched(false);
 		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.SKATHI_INVASION);
+		SAWInvasionStartIntel.showSkathi();
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched the Hegemony invasion of Skathi.");
+	}
+
+	protected static void showStartEvent(boolean raesvelg) {
+		if (raesvelg) SAWInvasionStartIntel.showRaesvelg();
+		else SAWInvasionStartIntel.showSkathi();
 	}
 
 	protected static boolean spawned(String result) {
