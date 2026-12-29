@@ -61,6 +61,7 @@ public class SAWStrategicBombing {
 			markLaunched(nachiketa);
 			SAWWarBarEvents.noteMissionStarted(nachiketa
 					? SAWWarBarEvents.NACHIKETA_BOMBING : SAWWarBarEvents.EOCHU_BOMBING);
+			SAWWarEventSound.play();
 			AntebellumModPlugin.log.info("Antebellum: debug spawned strategic bombing of "
 					+ (nachiketa ? "Nachiketa" : "Eochu Bres") + ".");
 		}
@@ -96,6 +97,7 @@ public class SAWStrategicBombing {
 		}
 		markLaunched(true);
 		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.NACHIKETA_BOMBING);
+		SAWWarEventSound.play();
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched strategic bombing of Nachiketa.");
 	}
 
@@ -128,6 +130,7 @@ public class SAWStrategicBombing {
 		}
 		markLaunched(false);
 		SAWWarBarEvents.noteMissionStarted(SAWWarBarEvents.EOCHU_BOMBING);
+		SAWWarEventSound.play();
 		AntebellumModPlugin.log.info("Antebellum: " + reason + " launched strategic bombing of Eochu Bres.");
 	}
 

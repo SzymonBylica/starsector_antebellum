@@ -69,6 +69,7 @@ public class SAWSunStepsDownScript implements EveryFrameScript {
 		if (shown) {
 			Global.getSector().getMemoryWithoutUpdate().set(MEM_DONE, true);
 			dialogDone = true;
+			SAWWarEventSound.play();
 			AntebellumModPlugin.log.info("Antebellum: showed the devastation 300 Sun placeholder dialog.");
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();

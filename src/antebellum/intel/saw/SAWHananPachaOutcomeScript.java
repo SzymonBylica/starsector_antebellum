@@ -147,6 +147,7 @@ public class SAWHananPachaOutcomeScript implements EveryFrameScript {
 			Global.getSector().getMemoryWithoutUpdate().set(SAWYmaWarEffects.MEM_HANAN_PK_DONE, true);
 			SAWCeasefire.markHananDialogShown();
 			dialogShown = true;
+			SAWWarEventSound.play();
 			holdHananMusic();
 		} else {
 			dialogDelayDays = 0.2f + 0.3f * (float) Math.random();
