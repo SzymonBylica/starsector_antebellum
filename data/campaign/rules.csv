@@ -59,7 +59,8 @@ AnteNGCCMD isAntebellum
 1:ngcWayfarer:A scavenger, commanding a Wayfarer-class combat freighter
 2:ngcExplorer:An explorer, leading a salvage expedition from aboard an Apogee-class cruiser (faster start)
 3:ngcMerc:A mercenary, leading a small force from aboard a Hammerhead-class destroyer (faster start)
-4:ngcRandom:A freelancer, doing whatever jobs you've been able to find (randomized start)",
+4:ngcRandom:A freelancer, doing whatever jobs you've been able to find (randomized start)
+5:ante_ngcDebugSaveFleet:[Debug] Szymon's vanilla save fleet, 26 ships",
 ante_ngcTutorialIntercept,FireAllIntercept,"$fireAllTrigger == NGCTutorialOptions
 AnteNGCCMD isAntebellum score:1000","SetEnabled ante_ngcStartOriginal false
 SetTooltip ante_ngcStartOriginal ""Coming soon. This start date cannot be selected.""
@@ -96,6 +97,10 @@ DismissDialog",,,
 ,,,,,,
 ante_ngcStartOriginalPicked,NewGameOptionSelected,$option == ante_ngcStartOriginal,"AnteNGCCMD redisplayStartDates
 FireAll NGCTutorialOptions",,,"Coming-soon start. Redisplay the choices. Does not skip the tutorial or start a campaign."
+ante_ngcDebugSaveFleetPicked,NewGameOptionSelected,$option == ante_ngcDebugSaveFleet,"AnteNGCCMD markDebugSaveFleet
+$ante_debugSaveFleet = true
+NGCAddShip wolf_Starting
+FireBest NGCSelectDifficulty",,,"Debug occupation. Placeholder Wolf is replaced after the campaign starts. Skips the second-ship pick, then continues to difficulty and the Antebellum start-date screen."
 ante_ngcSkipPicked,NewGameOptionSelected,$option == ante_ngcSkip,"$ngcSkipTutorial = true
 $ante_sawStart188 = true
 AnteNGCCMD mark188

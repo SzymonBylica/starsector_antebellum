@@ -41,4 +41,10 @@ public class AnteIds {
 
 	/** Set when the live February 188 start is chosen, so that start's date and Askonia setup run once the campaign exists. */
 	public static final String MEM_START_SAW_188 = "$ante_sawStart188";
+
+	/** Set when the debug save-fleet occupation is chosen. */
+	public static final String MEM_DEBUG_SAVE_FLEET = "$ante_debugSaveFleet";
+
+	/** Set after the debug save fleet has replaced the starting ships, crew, and cargo. */
+	public static final String MEM_DEBUG_SAVE_FLEET_APPLIED = "$ante_debugSaveFleetApplied";
 }

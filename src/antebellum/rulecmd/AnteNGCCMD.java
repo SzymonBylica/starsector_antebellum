@@ -19,9 +19,13 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 
 	public static final String OPT_ORIGINAL = "ante_ngcStartOriginal";
 	public static final String OPT_188 = "ante_ngcSkip";
+	public static final String OPT_DEBUG_SAVE_FLEET = "ante_ngcDebugSaveFleet";
 
 	/** Survives new-game creation in this process if the NGC memory flag does not. */
 	protected static boolean pendingSawStart;
+
+	/** Survives new-game creation in this process if the NGC memory flag does not. */
+	protected static boolean pendingDebugSaveFleet;
 
 	@Override
 	public boolean execute(String ruleId, InteractionDialogAPI dialog, List<Token> params, Map<String, MemoryAPI> memoryMap) {
@@ -38,6 +42,10 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		}
 		if ("mark188".equals(command)) {
 			pendingSawStart = true;
+			return true;
+		}
+		if ("markDebugSaveFleet".equals(command)) {
+			pendingDebugSaveFleet = true;
 			return true;
 		}
 		if ("redisplayStartDates".equals(command)) {
@@ -61,6 +69,18 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 		return pending;
 	}
 
+	/** True when the debug save-fleet occupation was chosen. Does not clear the choice. */
+	public static boolean isPendingDebugSaveFleet() {
+		if (pendingDebugSaveFleet) return true;
+		return Global.getSector() != null
+				&& Global.getSector().getMemoryWithoutUpdate().getBoolean(AnteIds.MEM_DEBUG_SAVE_FLEET);
+	}
+
+	/** Called after the debug save fleet has been applied. */
+	public static void consumePendingDebugSaveFleet() {
+		pendingDebugSaveFleet = false;
+	}
+
 	protected boolean applyOccupationTooltips(InteractionDialogAPI dialog) {
 		if (dialog == null) return false;
 		OptionPanelAPI options = dialog.getOptionPanel();
@@ -78,6 +98,9 @@ public class AnteNGCCMD extends BaseCommandPlugin {
 						+ "Includes a small tanker to extend its operating range somewhat.");
 		options.setTooltip("ngcRandom",
 				"A randomized collection of ships, slightly weaker overall than either of the \"faster start\" options, but roughly in the same category.");
+		options.setTooltip(OPT_DEBUG_SAVE_FLEET,
+				"Debug start for faster testing. Replaces the occupation fleet with the 26-ship fleet from the vanilla Szymon save, plus that save's crew and cargo resources.\n\n"
+						+ "Does not copy character skills, officers, credits, or other campaign state.");
 		return true;
 	}
 

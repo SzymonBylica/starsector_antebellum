@@ -1,0 +1,1486 @@
+{
+  "sourceSave": "save_Szymon_8570178236385954707",
+  "note": "Debug start fleet. Ships, crew, and cargo resources only. Officers, skills, and credits are omitted.",
+  "ships": [
+    {
+      "name": "Imbrium Flyer",
+      "hullId": "apogee",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 11,
+      "capacitors": 35,
+      "weapons": {
+        "WS 008": "tachyonlance",
+        "WS 009": "locust",
+        "WS 006": "gravitonbeam",
+        "WS 007": "taclaser",
+        "WS 004": "lrpdlaser",
+        "WS 002": "pdburst",
+        "WS 003": "lrpdlaser",
+        "WS 001": "pdburst"
+      },
+      "wings": [],
+      "hullmods": [
+        "hiressensors",
+        "surveying_equipment",
+        "hardenedshieldemitter",
+        "targetingunit",
+        "stabilizedshieldemitter",
+        "pointdefenseai"
+      ],
+      "permaMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "sMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 009"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 007"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 004",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SDS Camilla",
+      "hullId": "eagle",
+      "variantName": "Assault",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 14,
+      "capacitors": 31,
+      "weapons": {
+        "WS 008": "hveldriver",
+        "WS 009": "heavyburst",
+        "WS 006": "gravitonbeam",
+        "WS 007": "hveldriver",
+        "WS 004": "pdlaser",
+        "WS 005": "gravitonbeam",
+        "WS 013": "heavymauler",
+        "WS 002": "annihilator",
+        "WS 003": "pdlaser",
+        "WS 001": "annihilator",
+        "WS 012": "taclaser",
+        "WS 010": "taclaser"
+      },
+      "wings": [],
+      "hullmods": [
+        "targetingunit",
+        "augmentedengines",
+        "hardenedshieldemitter",
+        "adaptiveshields"
+      ],
+      "permaMods": [
+        "augmentedengines",
+        "targetingunit"
+      ],
+      "sMods": [
+        "augmentedengines",
+        "targetingunit"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008",
+            "WS 007"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 013"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 005"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 012",
+            "WS 010"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 009"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 004",
+            "WS 003"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Hot Pursuit",
+      "hullId": "falcon_LG",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 24,
+      "capacitors": 26,
+      "weapons": {
+        "WS 008": "hveldriver",
+        "WS 009": "irpulse",
+        "WS 006": "gravitonbeam",
+        "WS 007": "hveldriver",
+        "WS 004": "pdlaser",
+        "WS 005": "irautolance",
+        "WS 002": "annihilator",
+        "WS 003": "pdlaser",
+        "WS 001": "annihilator",
+        "WS 010": "irpulse"
+      },
+      "wings": [],
+      "hullmods": [
+        "solar_shielding",
+        "coherer",
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "permaMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "sMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "suppressedMods": [
+        "andrada_mods"
+      ],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008",
+            "WS 007"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 005"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 009",
+            "WS 010"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 004",
+            "WS 003"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "HSS Vindicator",
+      "hullId": "falcon_xiv",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 12,
+      "capacitors": 33,
+      "weapons": {
+        "WS 008": "heavymauler",
+        "WS 006": "gravitonbeam",
+        "WS 007": "hveldriver",
+        "WS 004": "pdlaser",
+        "WS 005": "irautolance",
+        "WS 002": "annihilator",
+        "WS 003": "pdlaser",
+        "WS 001": "annihilator"
+      },
+      "wings": [],
+      "hullmods": [
+        "fourteenth",
+        "targetingunit",
+        "hardenedshieldemitter",
+        "heavyarmor",
+        "armoredweapons"
+      ],
+      "permaMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "sMods": [
+        "targetingunit",
+        "hardenedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 007"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 005"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 004",
+            "WS 003"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TTS Free Plenty",
+      "hullId": "fury",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 30,
+      "capacitors": 24,
+      "weapons": {
+        "WS 006": "pdburst",
+        "WS 005": "pdburst",
+        "WS 002": "sabotpod",
+        "WS 003": "ioncannon",
+        "WS 000": "heavyblaster",
+        "WS 001": "heavyblaster"
+      },
+      "wings": [],
+      "hullmods": [
+        "targetingunit",
+        "unstable_injector",
+        "hardenedshieldemitter",
+        "autorepair"
+      ],
+      "permaMods": [
+        "hardenedshieldemitter",
+        "targetingunit"
+      ],
+      "sMods": [
+        "hardenedshieldemitter",
+        "targetingunit"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 000",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 002"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 005"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Balmung",
+      "hullId": "sunder",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 15,
+      "capacitors": 17,
+      "weapons": {
+        "WS 006": "railgun",
+        "WS 007": "railgun",
+        "WS 005": "gazer",
+        "WS 002": "gravitonbeam",
+        "WS 003": "hil",
+        "WS 001": "gazer"
+      },
+      "wings": [],
+      "hullmods": [
+        "extendedshieldemitter",
+        "targetingunit",
+        "stabilizedshieldemitter",
+        "escort_package"
+      ],
+      "permaMods": [
+        "escort_package"
+      ],
+      "sMods": [
+        "escort_package"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 001",
+            "WS 005"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 007"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Korolev Dreaming",
+      "hullId": "hammerhead",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 25,
+      "capacitors": 16,
+      "weapons": {
+        "WS 008": "vulcan",
+        "WS 006": "lightag",
+        "WS 007": "vulcan",
+        "WS 004": "annihilator",
+        "WS 005": "lightag",
+        "WS 002": "heavyac",
+        "WS 003": "annihilator",
+        "WS 001": "heavyac"
+      },
+      "wings": [],
+      "hullmods": [
+        "hardenedshieldemitter",
+        "targetingunit"
+      ],
+      "permaMods": [
+        "hardenedshieldemitter"
+      ],
+      "sMods": [
+        "hardenedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 004",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 005"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 008",
+            "WS 007"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Amaethon",
+      "hullId": "tempest",
+      "variantName": "Custom",
+      "flagship": true,
+      "mothballed": false,
+      "vents": 11,
+      "capacitors": 8,
+      "weapons": {
+        "WS 002": "phasebeam",
+        "WS 003": "reaper",
+        "WS 001": "phasebeam"
+      },
+      "wings": [
+        "terminator_wing"
+      ],
+      "hullmods": [
+        "extendedshieldemitter",
+        "missile_autoloader",
+        "advancedoptics",
+        "hardenedshieldemitter"
+      ],
+      "permaMods": [
+        "missile_autoloader",
+        "advancedoptics"
+      ],
+      "sMods": [
+        "missile_autoloader",
+        "advancedoptics"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 003"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Worshift Endurang",
+      "hullId": "hyperion",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 12,
+      "capacitors": 4,
+      "weapons": {
+        "WS 002": "heavyblaster",
+        "WS 003": "heavyneedler",
+        "WS 001": "ionpulser"
+      },
+      "wings": [],
+      "hullmods": [
+        "high_maintenance",
+        "delicate",
+        "efficiency_overhaul",
+        "targetingunit",
+        "stabilizedshieldemitter",
+        "extendedshieldemitter",
+        "hardenedshieldemitter"
+      ],
+      "permaMods": [
+        "efficiency_overhaul",
+        "hardenedshieldemitter"
+      ],
+      "sMods": [
+        "efficiency_overhaul",
+        "hardenedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 002"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Caswallawn",
+      "hullId": "scarab",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 8,
+      "capacitors": 15,
+      "weapons": {
+        "WS 002": "sabot_single",
+        "WS 003": "sabot_single",
+        "WS 001": "ioncannon",
+        "WS 010": "amblaster",
+        "WS 005": "amblaster"
+      },
+      "wings": [],
+      "hullmods": [
+        "hardenedshieldemitter",
+        "unstable_injector",
+        "targetingunit"
+      ],
+      "permaMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "sMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 010",
+            "WS 005"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Trooperon",
+      "hullId": "scarab",
+      "variantName": "Experimental",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 8,
+      "capacitors": 15,
+      "weapons": {
+        "WS 002": "sabot_single",
+        "WS 003": "sabot_single",
+        "WS 001": "ioncannon",
+        "WS 010": "amblaster",
+        "WS 005": "amblaster"
+      },
+      "wings": [],
+      "hullmods": [
+        "hardenedshieldemitter",
+        "unstable_injector",
+        "targetingunit"
+      ],
+      "permaMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "sMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 010",
+            "WS 005"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Lucky Dragon",
+      "hullId": "scarab",
+      "variantName": "Experimental",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 8,
+      "capacitors": 15,
+      "weapons": {
+        "WS 002": "sabot_single",
+        "WS 003": "sabot_single",
+        "WS 001": "ioncannon",
+        "WS 010": "amblaster",
+        "WS 005": "amblaster"
+      },
+      "wings": [],
+      "hullmods": [
+        "hardenedshieldemitter",
+        "unstable_injector",
+        "targetingunit"
+      ],
+      "permaMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "sMods": [
+        "hardenedshieldemitter",
+        "unstable_injector"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 005",
+            "WS 010"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TTS Fumbleglory",
+      "hullId": "omen",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 2,
+      "capacitors": 15,
+      "weapons": {
+        "WS 002": "pdburst",
+        "WS 003": "swarmer",
+        "WS 001": "irpulse"
+      },
+      "wings": [],
+      "hullmods": [
+        "hiressensors",
+        "ecm",
+        "eccm",
+        "hardenedshieldemitter",
+        "unstable_injector",
+        "stabilizedshieldemitter"
+      ],
+      "permaMods": [
+        "stabilizedshieldemitter"
+      ],
+      "sMods": [
+        "stabilizedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Sabled Sun",
+      "hullId": "omen",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 2,
+      "capacitors": 15,
+      "weapons": {
+        "WS 002": "pdburst",
+        "WS 003": "swarmer",
+        "WS 001": "irpulse"
+      },
+      "wings": [],
+      "hullmods": [
+        "hiressensors",
+        "ecm",
+        "eccm",
+        "hardenedshieldemitter",
+        "unstable_injector",
+        "stabilizedshieldemitter"
+      ],
+      "permaMods": [
+        "stabilizedshieldemitter"
+      ],
+      "sMods": [
+        "stabilizedshieldemitter"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PLS Interstitial Breeze",
+      "hullId": "monitor",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 8,
+      "capacitors": 5,
+      "weapons": {
+        "WS 004": "lightac",
+        "WS 002": "flak",
+        "WS 003": "lightac",
+        "WS 001": "flak"
+      },
+      "wings": [],
+      "hullmods": [
+        "fluxshunt",
+        "pointdefenseai",
+        "extendedshieldemitter",
+        "hardenedshieldemitter"
+      ],
+      "permaMods": [
+        "pointdefenseai"
+      ],
+      "sMods": [
+        "pointdefenseai"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 003",
+            "WS 004"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Breg",
+      "hullId": "monitor",
+      "variantName": "Escort",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 8,
+      "capacitors": 5,
+      "weapons": {
+        "WS 004": "lightac",
+        "WS 002": "flak",
+        "WS 003": "lightac",
+        "WS 001": "flak"
+      },
+      "wings": [],
+      "hullmods": [
+        "fluxshunt",
+        "pointdefenseai",
+        "extendedshieldemitter",
+        "hardenedshieldemitter"
+      ],
+      "permaMods": [
+        "pointdefenseai"
+      ],
+      "sMods": [
+        "pointdefenseai"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 003",
+            "WS 004"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Fand",
+      "hullId": "mule_d_pirates",
+      "variantName": "Smuggler",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 2,
+      "capacitors": 14,
+      "weapons": {
+        "WS 006": "vulcan",
+        "WS 004": "vulcan",
+        "WS 005": "vulcan",
+        "WS 002": "heatseeker",
+        "WS 003": "pilum",
+        "WS 001": "heatseeker"
+      },
+      "wings": [],
+      "hullmods": [
+        "shielded_holds",
+        "expanded_cargo_holds",
+        "surveying_equipment",
+        "heavyarmor",
+        "blast_doors",
+        "solar_shielding"
+      ],
+      "permaMods": [
+        "surveying_equipment"
+      ],
+      "sMods": [
+        "surveying_equipment"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 002",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 004",
+            "WS 005"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SDS Tracker",
+      "hullId": "buffalo",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 2,
+      "weapons": {
+        "WS 006": "blinker_green",
+        "WS 004": "blinker_green",
+        "WS 005": "blinker_red",
+        "WS 003": "blinker_red"
+      },
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "expanded_cargo_holds",
+        "unstable_injector",
+        "solar_shielding"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": []
+    },
+    {
+      "name": "Tachyon And On",
+      "hullId": "buffalo",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 2,
+      "weapons": {
+        "WS 006": "blinker_green",
+        "WS 004": "blinker_green",
+        "WS 005": "blinker_red",
+        "WS 003": "blinker_red"
+      },
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "expanded_cargo_holds",
+        "unstable_injector",
+        "solar_shielding"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": []
+    },
+    {
+      "name": "HSS Kosmonaut",
+      "hullId": "phaeton",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 7,
+      "weapons": {
+        "WS 001": "vulcan"
+      },
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "auxiliary_fuel_tanks",
+        "unstable_injector",
+        "blast_doors",
+        "efficiency_overhaul"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PLS Amber",
+      "hullId": "phaeton",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 7,
+      "weapons": {
+        "WS 001": "vulcan"
+      },
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "auxiliary_fuel_tanks",
+        "unstable_injector",
+        "blast_doors",
+        "efficiency_overhaul"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 001"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ISS Glower",
+      "hullId": "phaeton",
+      "variantName": "Standard",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 11,
+      "weapons": {},
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "auxiliary_fuel_tanks",
+        "efficiency_overhaul",
+        "unstable_injector",
+        "blast_doors"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": []
+    },
+    {
+      "name": "Mu Herculis Lost",
+      "hullId": "valkyrie",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 9,
+      "weapons": {
+        "WS 004": "lightmg",
+        "WS 002": "lightdualmg",
+        "WS 003": "lightmg",
+        "WS 001": "lightdualmg"
+      },
+      "wings": [],
+      "hullmods": [
+        "ground_support",
+        "hiressensors",
+        "efficiency_overhaul",
+        "blast_doors",
+        "unstable_injector",
+        "recovery_shuttles"
+      ],
+      "permaMods": [
+        "efficiency_overhaul"
+      ],
+      "sMods": [
+        "efficiency_overhaul"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002",
+            "WS 003",
+            "WS 001",
+            "WS 004"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SDS Arising Hyperbolic",
+      "hullId": "dram",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 3,
+      "weapons": {
+        "WS 002": "lightmg"
+      },
+      "wings": [],
+      "hullmods": [
+        "civgrade",
+        "militarized_subsystems",
+        "auxiliary_fuel_tanks",
+        "unstable_injector",
+        "blast_doors",
+        "reinforcedhull",
+        "surveying_equipment"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 002"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tengu",
+      "hullId": "shepherd",
+      "variantName": "Custom",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 0,
+      "capacitors": 4,
+      "weapons": {
+        "WS 008": "heatseeker",
+        "WS 007": "vulcan"
+      },
+      "wings": [
+        "borer_wing"
+      ],
+      "hullmods": [
+        "civgrade",
+        "surveying_equipment",
+        "repair_gantry",
+        "militarized_subsystems",
+        "hiressensors",
+        "unstable_injector",
+        "efficiency_overhaul"
+      ],
+      "permaMods": [
+        "militarized_subsystems"
+      ],
+      "sMods": [
+        "militarized_subsystems"
+      ],
+      "suppressedMods": [],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 007"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SDS Azhi Dahaka",
+      "hullId": "executor",
+      "variantName": "Standard",
+      "flagship": false,
+      "mothballed": false,
+      "vents": 55,
+      "capacitors": 44,
+      "weapons": {
+        "WS 008": "heavyneedler",
+        "WS 009": "heavyac",
+        "WS 006": "gravitonbeam",
+        "WS 015": "pdburst",
+        "WS 004": "dualflak",
+        "WS 005": "dualflak",
+        "WS 013": "squall",
+        "WS 003": "gravitonbeam",
+        "WS 014": "pdburst",
+        "WS 011": "dualflak",
+        "WS 000": "autopulse",
+        "WS 012": "squall",
+        "WS 001": "autopulse",
+        "WS 010": "heavyneedler"
+      },
+      "wings": [],
+      "hullmods": [
+        "solar_shielding",
+        "coherer",
+        "hardenedshieldemitter",
+        "targetingunit",
+        "augmentedengines",
+        "magazines",
+        "armoredweapons"
+      ],
+      "permaMods": [
+        "augmentedengines",
+        "magazines"
+      ],
+      "sMods": [
+        "augmentedengines",
+        "magazines"
+      ],
+      "suppressedMods": [
+        "andrada_mods"
+      ],
+      "weaponGroups": [
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 000",
+            "WS 001"
+          ]
+        },
+        {
+          "type": "ALTERNATING",
+          "autofire": false,
+          "slots": [
+            "WS 013",
+            "WS 012"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 008",
+            "WS 010"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": false,
+          "slots": [
+            "WS 009"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 006",
+            "WS 003"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 015",
+            "WS 014"
+          ]
+        },
+        {
+          "type": "LINKED",
+          "autofire": true,
+          "slots": [
+            "WS 004",
+            "WS 005",
+            "WS 011"
+          ]
+        }
+      ]
+    }
+  ],
+  "commodities": {
+    "supplies": 2431.0,
+    "fuel": 2434.0,
+    "crew": 1760.0,
+    "marines": 189.0,
+    "heavy_machinery": 89.0,
+    "parts": 256.0,
+    "volatiles": 26.0,
+    "survey_data_1": 1.0,
+    "metals": 954.0,
+    "alpha_core": 1.0
+  }
+}
