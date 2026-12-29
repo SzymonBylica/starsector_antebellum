@@ -729,11 +729,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 		return "Strategic bombing. nachiketa: Tri-Tachyon strategic bombing from Culann [culann] to Nachiketa [nachiketa], "
 				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100, plus 12 Valkyries. "
 				+ "Hegemony defenders muster at Nachiketa, Yama, Jangala, and Chicomoztoc. "
+				+ "Success decivilizes Nachiketa and leaves its battlestation on the map as an abandoned station. "
 				+ "eochu: Hegemony strategic bombing from Chicomoztoc [chicomoztoc] to Eochu Bres [eochu_bres], "
 				+ "the same force sizes. Tri-Tachyon defenders muster at Eochu Bres and Culann. "
 				+ "The force fights the station if one is present, performs a tactical bombardment, then saturates the planet for "
 				+ (int) SATURATION_DAYS + " days. Success effects apply only if that saturation finishes. "
-				+ "Successful Eochu Bres bombing removes the orbital solar array. The physical mirrors are then bombarded for 3 days and removed; once they are gone, Eochu Bres gains the vanilla Cold condition. "
+				+ "Successful Eochu Bres bombing removes the orbital solar array. The physical mirrors are then bombarded for 3 days, close toward the planet, and are removed; once they are gone, Eochu Bres gains the vanilla Cold condition. "
 				+ "This is not the Hegemony pacification of Eochu Bres. That mission stays on AnteWarInvade eochu. "
 				+ "The war must be running.";
 	}
@@ -2120,7 +2121,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	/**
 	 * Success effects apply only after the saturation hold finishes.
 	 * Nachiketa is decivilized. Eochu Bres is disrupted and loses its mirrors.
-	 * An experimental coda can keep those mirrors for a short bombardment first.
+	 * An experimental coda can keep those mirrors for a short bombardment while they close toward the planet.
 	 * Once those mirrors are gone, Eochu Bres gains the vanilla Cold condition.
 	 */
 	protected void finishStrategicBombing(MarketAPI target) {

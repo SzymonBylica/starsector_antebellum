@@ -12,15 +12,18 @@ import com.fs.starfarer.api.campaign.econ.MarketAPI;
 import com.fs.starfarer.api.campaign.econ.MarketConditionAPI;
 import com.fs.starfarer.api.impl.campaign.ids.Conditions;
 import com.fs.starfarer.api.impl.campaign.ids.Entities;
+import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.intel.deciv.DecivTracker;
 import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
+import com.fs.starfarer.api.util.Misc;
 
 import antebellum.AntebellumModPlugin;
 
 /**
  * Success effects for Second AI War strategic bombing.
- * Nachiketa is decivilized. Eochu Bres stays a colony: every industry is disrupted,
+ * Nachiketa is decivilized, and its battlestation is left on the map as an
+ * abandoned station. Eochu Bres stays a colony: every industry is disrupted,
  * ruins are added, and the orbital solar array is removed. Once the physical
  * mirrors are gone, Eochu Bres also gains the vanilla Cold condition.
  */
@@ -47,9 +50,71 @@ public class SAWStrategicBombingEffects {
 		if (market.isPlanetConditionMarketOnly()) {
 			return market.getName() + " is already decivilized.";
 		}
+		keepStationEntityForDecivilize(market);
 		DecivTracker.decivilize(market, false, true);
+		String station = ensureNachiketaAbandonedStation();
 		AntebellumModPlugin.log.info("Antebellum: strategic bombing decivilized " + market.getName()
-				+ " and added ruins.");
+				+ " and added ruins. " + station);
+		return null;
+	}
+
+	/**
+	 * Nachiketa's battlestation is spawned by the industry, so vanilla decivilize
+	 * deletes that entity before it can become an abandoned station. Removing the
+	 * station industry as an upgrade leaves the entity in place. DecivTracker then
+	 * turns the remaining connected station into an abandoned station.
+	 */
+	protected static void keepStationEntityForDecivilize(MarketAPI market) {
+		Industry station = Misc.getStationIndustry(market);
+		if (station == null) return;
+		market.removeIndustry(station.getId(), null, true);
+	}
+
+	/**
+	 * Leaves Nachiketa's battlestation on the map after decivilization.
+	 * Safe to call on load: does nothing while Nachiketa is still a colony, or
+	 * when an abandoned station is already orbiting the planet.
+	 */
+	public static String ensureNachiketaAbandonedStation() {
+		MarketAPI market = findMarket(MARKET_NACHIKETA);
+		if (market == null || !market.isPlanetConditionMarketOnly()) {
+			return "Nachiketa is still a colony, so no abandoned station was added.";
+		}
+		SectorEntityToken planet = market.getPrimaryEntity();
+		if (planet == null) planet = Global.getSector() != null ? Global.getSector().getEntityById(MARKET_NACHIKETA) : null;
+		if (planet == null || planet.getContainingLocation() == null) {
+			return "could not look for a Nachiketa station because the planet is missing.";
+		}
+		SectorEntityToken existing = findNachiketaStation(planet);
+		if (existing != null) {
+			if (!existing.getMemoryWithoutUpdate().getBoolean("$abandonedStation")) {
+				Misc.setAbandonedStationMarket(MARKET_NACHIKETA + "_deciv", existing);
+			}
+			existing.setFaction(Factions.NEUTRAL);
+			return "left the Nachiketa station on the map as an abandoned station.";
+		}
+		LocationAPI location = planet.getContainingLocation();
+		SectorEntityToken station = location.addCustomEntity(null, "Nachiketa Station",
+				Entities.STATION_BUILT_FROM_INDUSTRY, Factions.NEUTRAL);
+		float orbitRadius = planet.getRadius() + 150f;
+		station.setCircularOrbitWithSpin(planet, 0f, orbitRadius, orbitRadius / 10f, 5f, 5f);
+		Misc.setAbandonedStationMarket(MARKET_NACHIKETA + "_deciv", station);
+		AntebellumModPlugin.log.info("Antebellum: restored an abandoned station at decivilized Nachiketa.");
+		return "restored an abandoned station at Nachiketa.";
+	}
+
+	protected static SectorEntityToken findNachiketaStation(SectorEntityToken planet) {
+		if (planet == null || planet.getContainingLocation() == null) return null;
+		for (SectorEntityToken entity : planet.getContainingLocation().getAllEntities()) {
+			if (entity == null || entity == planet) continue;
+			if (!orbitsPlanet(entity, planet)) continue;
+			if (entity.hasTag(Tags.STATION)) return entity;
+			if (entity.getMemoryWithoutUpdate() != null
+					&& entity.getMemoryWithoutUpdate().getBoolean("$abandonedStation")) {
+				return entity;
+			}
+			if (Entities.STATION_BUILT_FROM_INDUSTRY.equals(entity.getCustomEntityType())) return entity;
+		}
 		return null;
 	}
 
@@ -61,8 +126,9 @@ public class SAWStrategicBombingEffects {
 		int disrupted = disruptEveryIndustry(market);
 		addSurveyedRuins(market);
 		boolean removedCondition = removeMirrorCondition(market);
-		// Experimental: keep the mirrors for a short bombardment coda. Set
-		// SAWEochuMirrorBombingScript.ENABLED to false to restore immediate removal.
+		// Experimental: keep the mirrors for a short bombardment coda while they
+		// close toward the planet. Set SAWEochuMirrorBombingScript.ENABLED to false
+		// to restore immediate removal.
 		String mirrors = SAWEochuMirrorBombingScript.beginAfterBombing(market);
 		boolean addedCold = applyColdIfMirrorsGone(market);
 		AntebellumModPlugin.log.info("Antebellum: strategic bombing of " + market.getName()
