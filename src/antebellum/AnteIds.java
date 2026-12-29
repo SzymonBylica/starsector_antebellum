@@ -45,6 +45,6 @@ public class AnteIds {
 	/** Set when the debug save-fleet occupation is chosen. */
 	public static final String MEM_DEBUG_SAVE_FLEET = "$ante_debugSaveFleet";
 
-	/** Set after the debug save fleet has replaced the starting ships, crew, and cargo. */
+	/** Set after the debug save fleet has replaced the starting ships, crew, and cargo, and granted level 10. */
 	public static final String MEM_DEBUG_SAVE_FLEET_APPLIED = "$ante_debugSaveFleetApplied";
 }
