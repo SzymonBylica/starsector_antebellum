@@ -116,6 +116,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		long gatherReadyTimestamp;
 		List<CampaignFleetAPI> gatherCommitted = new ArrayList<CampaignFleetAPI>();
 		List<CampaignFleetAPI> joinedPlace = new ArrayList<CampaignFleetAPI>();
+		/** Fleets already given the outer-jump order after the hyperspace wait. */
+		List<CampaignFleetAPI> outerJumpOrdered = new ArrayList<CampaignFleetAPI>();
 	}
 
 	protected String placeId;
@@ -585,7 +587,8 @@ public class SAWBattleMission implements EveryFrameScript {
 				+ " (" + describeForce(hegemony) + "). "
 				+ "Escorts follow the lead fleet. Prep " + (int) PREP_DAYS
 				+ " days. A force of several fleets gathers in hyperspace near the destination for up to "
-				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then regroups at one jump point inside the system, then travels, then a "
+				+ (int) GATHER_TIME_LIMIT_DAYS + " days, then goes to the jump it waited at and enters through that jump, "
+				+ "then regroups at the matching jump inside the system, then travels, then a "
 				+ (int) LEASH_DAYS + "-day leash.";
 	}
 
@@ -697,6 +700,7 @@ public class SAWBattleMission implements EveryFrameScript {
 			}
 		}
 		if (force.gatherCommitted.isEmpty() && lead(force) != null) force.gatherCommitted.add(lead(force));
+		force.outerJumpOrdered.clear();
 		force.gatherTrip = false;
 		force.phase = Phase.APPROACH;
 		force.inSystemWaypoint = SAWHyperspaceGather.pickInSystemWaypoint(force.gatherPoint, place());
@@ -752,7 +756,14 @@ public class SAWBattleMission implements EveryFrameScript {
 
 	protected void orderApproachHop(Force force, CampaignFleetAPI fleet, String waitText) {
 		SectorEntityToken hop = approachHop(force, fleet);
-		if (hop == null) return;
+		if (hop == null || force == null) return;
+		SectorEntityToken entrance = SAWHyperspaceGather.pickHyperEntrance(force.gatherPoint, place());
+		if (entrance != null && hop == entrance) {
+			if (!force.outerJumpOrdered.contains(fleet)) force.outerJumpOrdered.add(fleet);
+			orderFleet(fleet, FleetAssignment.GO_TO_LOCATION, entrance, 1000f,
+					"going to " + SAWHyperspaceGather.name(entrance) + " to enter " + placeName(placeId));
+			return;
+		}
 		if (hop == force.inSystemWaypoint && fleetAtWaypoint(force, fleet)) {
 			orderFleet(fleet, FleetAssignment.ORBIT_PASSIVE, force.inSystemWaypoint, 2f, waitText);
 			return;
@@ -765,7 +776,8 @@ public class SAWBattleMission implements EveryFrameScript {
 		if (force == null) return place();
 		if (force.inSystemWaypoint == null) return place();
 		if (force.waypointReached && fleetInTargetSystem(fleet)) return place();
-		return SAWHyperspaceGather.entryHop(fleet, force.gatherPoint, force.inSystemWaypoint, place(), HOLD_MARGIN);
+		return SAWHyperspaceGather.entryHop(fleet, force.gatherPoint, force.inSystemWaypoint, place(),
+				force.outerJumpOrdered.contains(fleet));
 	}
 
 	protected boolean fleetInTargetSystem(CampaignFleetAPI fleet) {
