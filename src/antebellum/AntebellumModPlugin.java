@@ -132,5 +132,6 @@ public class AntebellumModPlugin extends BaseModPlugin {
 		SAWAztlanNukeAftermathScript.ensure();
 		SAWEochuMirrorBombingScript.ensure();
 		SAWStrategicBombingEffects.applyColdIfMirrorsGone();
+		SAWStrategicBombingEffects.ensureNachiketaAbandonedStation();
 	}
 }
