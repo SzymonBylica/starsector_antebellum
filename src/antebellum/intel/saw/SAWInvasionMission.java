@@ -27,7 +27,6 @@ import com.fs.starfarer.api.impl.campaign.fleets.FleetParamsV3;
 import com.fs.starfarer.api.impl.campaign.ids.Factions;
 import com.fs.starfarer.api.impl.campaign.ids.FleetTypes;
 import com.fs.starfarer.api.impl.campaign.ids.MemFlags;
-import com.fs.starfarer.api.impl.campaign.ids.Tags;
 import com.fs.starfarer.api.impl.campaign.intel.MessageIntel;
 import com.fs.starfarer.api.impl.campaign.intel.events.sd.SDResolution;
 import com.fs.starfarer.api.impl.campaign.rulecmd.salvage.MarketCMD;
@@ -146,13 +145,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	public static final float FIGHT_RETURN_DAYS = 2f;
 	public static final float ESCORT_RANGE = SAWBattleMission.ESCORT_RANGE;
 	public static final float DEFENDER_LIFETIME_DAYS = SAWDisruptPlanetMission.DEFENDER_LIFETIME_DAYS;
-	/**
-	 * Vanilla {@code LeashAssignmentAI} returns a guard once it is more than 700 from the
-	 * guarded point. Invasion defenders use that same leash around the station, or the planet
-	 * when no fighting station is present. The raid pursue cap of 175 is shorter than a
-	 * defender's orbit, so it is not used here.
-	 */
-	public static final float DEFENDER_LEASH_RANGE = 700f;
+	public static final float DEFENDER_PURSUE_RANGE = SAWDisruptPlanetMission.DEFENDER_PURSUE_RANGE;
 	public static final float MOSTLY_DESTROYED_FRACTION = SAWDisruptPlanetMission.MOSTLY_DESTROYED_FRACTION;
 	/**
 	 * After every living fleet is at the gather point, the force waits this long to form up
@@ -1005,15 +998,13 @@ public class SAWInvasionMission implements EveryFrameScript {
 		fleet.setName(home + (picket ? " Defense Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
 		makeHostileTo(fleet, attackerFactionId);
-		applyDefenderStance(fleet);
 		holdMissionCourse(fleet);
 	}
 
 	protected void giveDefenderTravel(CampaignFleetAPI fleet, MarketAPI target) {
-		SectorEntityToken guard = guardedPoint(target, fleet);
-		if (fleet == null || guard == null) return;
+		if (fleet == null || target == null || target.getPrimaryEntity() == null) return;
 		fleet.clearAssignments();
-		fleet.addAssignment(FleetAssignment.GO_TO_LOCATION, guard, 1000f,
+		fleet.addAssignment(FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity(), 1000f,
 				"moving to defend " + target.getName());
 		clearPlanetOrbit(fleet);
 	}
@@ -1075,58 +1066,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void giveDefenderOrbit(CampaignFleetAPI fleet, MarketAPI target) {
-		SectorEntityToken guard = guardedPoint(target, fleet);
-		if (fleet == null || guard == null) return;
+		if (fleet == null || target == null || target.getPrimaryEntity() == null) return;
+		SectorEntityToken planet = target.getPrimaryEntity();
 		fleet.clearAssignments();
-		fleet.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, guard, DEFENDER_LIFETIME_DAYS,
+		fleet.addAssignment(FleetAssignment.ORBIT_AGGRESSIVE, planet, DEFENDER_LIFETIME_DAYS,
 				"defending " + target.getName());
 		clearPlanetOrbit(fleet);
-	}
-
-	/**
-	 * Station when one can still fight, otherwise the planet. Station fleets stay on the
-	 * station, so the leash is tied to that local point.
-	 */
-	protected SectorEntityToken guardedPoint(MarketAPI target, CampaignFleetAPI fleet) {
-		if (target == null) return null;
-		if (stationCanFight(target)) {
-			SectorEntityToken station = stationGuardEntity(target, fleet);
-			if (station != null && station.getContainingLocation() != null) return station;
-		}
-		return target.getPrimaryEntity();
-	}
-
-	protected SectorEntityToken stationGuardEntity(MarketAPI target, CampaignFleetAPI fleet) {
-		if (target == null) return null;
-		if (target.getConnectedEntities() != null) {
-			for (SectorEntityToken entity : target.getConnectedEntities()) {
-				if (entity != null && entity.hasTag(Tags.STATION) && entity.getContainingLocation() != null) {
-					return entity;
-				}
-			}
-		}
-		CampaignFleetAPI station = Misc.getStationFleet(target);
-		if (station != null && station.isAlive() && station.getContainingLocation() != null) {
-			return station;
-		}
-		if (fleet != null) {
-			SectorEntityToken entity = Misc.getStationEntity(target, fleet);
-			if (entity != null) return entity;
-		}
-		return null;
-	}
-
-	/**
-	 * A weaker defense still has to contest invaders on the world. Make-aggressive lets a
-	 * smaller fleet start the fight, and hold-vs-stronger keeps it from running away.
-	 * {@link #makeHostileTo} clears make-aggressive, so this is applied after hostility.
-	 */
-	protected void applyDefenderStance(CampaignFleetAPI fleet) {
-		if (fleet == null) return;
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.MEMORY_KEY_MAKE_HOLD_VS_STRONGER, true);
-		fleet.getMemoryWithoutUpdate().set(MemFlags.FLEET_FIGHT_TO_THE_LAST, true);
-		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_NON_AGGRESSIVE);
 	}
 
 	protected void clearPlanetOrbit(CampaignFleetAPI fleet) {
@@ -1157,10 +1102,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		if (attackerFactionId != null) {
 			for (int i = 0; i < defenders.size(); i++) {
 				CampaignFleetAPI fleet = defenders.get(i);
-				if (fleetAlive(fleet)) {
-					makeHostileTo(fleet, attackerFactionId);
-					applyDefenderStance(fleet);
-				}
+				if (fleetAlive(fleet)) makeHostileTo(fleet, attackerFactionId);
 			}
 		}
 	}
@@ -2018,113 +1960,44 @@ public class SAWInvasionMission implements EveryFrameScript {
 			}
 			if (fleet.getBattle() != null) continue;
 			holdMissionCourse(fleet);
-			applyDefenderStance(fleet);
 			if (isResupplying(fleet)) continue;
-			SectorEntityToken guard = guardedPoint(target, fleet);
-			if (guard == null) continue;
-			if (defenderOutsideLeash(fleet, guard)) {
-				returnDefenderToGuard(fleet, target, guard);
-				continue;
-			}
-			if (!defenderNearGuard(fleet, guard)) {
-				if (!assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION, guard)) {
+			if (!defenderNearTarget(fleet, target)) {
+				if (!assignmentIs(fleet, FleetAssignment.GO_TO_LOCATION, target.getPrimaryEntity())) {
 					giveDefenderTravel(fleet, target);
 				}
 				continue;
 			}
-			if (!assignmentIs(fleet, FleetAssignment.ORBIT_AGGRESSIVE, guard)) {
+			if (!assignmentIs(fleet, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())
+					&& !assignmentIs(fleet, FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveDefenderOrbit(fleet, target);
 			} else {
 				clearPlanetOrbit(fleet);
 			}
-			engageLocalInvaders(fleet, guard);
+			limitDefenderPursuit(fleet, target);
 		}
 	}
 
-	protected boolean defenderNearGuard(CampaignFleetAPI fleet, SectorEntityToken guard) {
-		if (!fleetAlive(fleet) || guard == null) return false;
-		if (fleet.getContainingLocation() != guard.getContainingLocation()) return false;
-		return Misc.getDistance(fleet, guard) <= DEFENDER_LEASH_RANGE;
+	protected boolean defenderNearTarget(CampaignFleetAPI fleet, MarketAPI target) {
+		return inPlanetRange(fleet, target) || holdingPlanet(fleet, target);
 	}
 
-	protected boolean defenderOutsideLeash(CampaignFleetAPI fleet, SectorEntityToken guard) {
-		if (!fleetAlive(fleet) || guard == null) return false;
-		if (fleet.getContainingLocation() != guard.getContainingLocation()) return false;
-		return Misc.getDistance(fleet, guard) > DEFENDER_LEASH_RANGE;
-	}
-
-	/**
-	 * Same return as vanilla {@code LeashAssignmentAI}: drop the current pursuit and orbit
-	 * the guarded point passively until the fleet is back inside 700.
-	 */
-	protected void returnDefenderToGuard(CampaignFleetAPI defender, MarketAPI target, SectorEntityToken guard) {
-		if (!fleetAlive(defender) || guard == null) return;
-		interruptDefenderPursuit(defender, true);
-		if (!assignmentIs(defender, FleetAssignment.ORBIT_PASSIVE, guard)) {
-			defender.clearAssignments();
-			String place = target != null ? target.getName() : guard.getName();
-			defender.addAssignment(FleetAssignment.ORBIT_PASSIVE, guard, 3f, "returning to defend " + place);
-			clearPlanetOrbit(defender);
-		}
-	}
-
-	/**
-	 * Pursue invasion fleets that are still near the guarded station or planet. Vanilla
-	 * {@code ORBIT_AGGRESSIVE} only starts a chase inside 250, which can be shorter than the
-	 * orbit gap, so a local invader is assigned as the pursuit target directly.
-	 */
-	protected void engageLocalInvaders(CampaignFleetAPI defender, SectorEntityToken guard) {
+	protected void limitDefenderPursuit(CampaignFleetAPI defender, MarketAPI target) {
 		if (!fleetAlive(defender) || defender.getAI() == null || defender.getBattle() != null) return;
 		if (!(defender.getAI() instanceof ModularFleetAIAPI)) return;
 		TacticalModulePlugin tactical = ((ModularFleetAIAPI) defender.getAI()).getTacticalModule();
 		if (tactical == null) return;
-		CampaignFleetAPI invader = nearestLocalInvader(defender, guard);
 		SectorEntityToken pursuit = tactical.getTarget();
-		if (invader == null) {
-			if (pursuit != null && !inLocalRange(pursuit, guard)) {
-				interruptDefenderPursuit(defender, false);
-			}
+		if (pursuit == null) return;
+		if (pursuit.getContainingLocation() == defender.getContainingLocation()
+				&& Misc.getDistance(defender, pursuit) <= DEFENDER_PURSUE_RANGE) {
 			return;
-		}
-		if (pursuit != invader) {
-			tactical.setTarget(invader);
-			tactical.setPriorityTarget(invader, 1f, false);
-		}
-	}
-
-	protected CampaignFleetAPI nearestLocalInvader(CampaignFleetAPI defender, SectorEntityToken guard) {
-		CampaignFleetAPI nearest = null;
-		float best = Float.MAX_VALUE;
-		for (int i = 0; i < attackers.size(); i++) {
-			CampaignFleetAPI attacker = attackers.get(i);
-			if (!fleetAlive(attacker) || attacker.isEmpty()) continue;
-			if (!inLocalRange(attacker, guard)) continue;
-			float dist = Misc.getDistance(defender, attacker);
-			if (dist < best) {
-				best = dist;
-				nearest = attacker;
-			}
-		}
-		return nearest;
-	}
-
-	protected boolean inLocalRange(SectorEntityToken fleet, SectorEntityToken guard) {
-		if (fleet == null || guard == null) return false;
-		if (fleet.getContainingLocation() != guard.getContainingLocation()) return false;
-		return Misc.getDistance(fleet, guard) <= DEFENDER_LEASH_RANGE;
-	}
-
-	protected void interruptDefenderPursuit(CampaignFleetAPI defender, boolean pauseAttack) {
-		if (!fleetAlive(defender) || defender.getAI() == null) return;
-		if (!(defender.getAI() instanceof ModularFleetAIAPI)) return;
-		TacticalModulePlugin tactical = ((ModularFleetAIAPI) defender.getAI()).getTacticalModule();
-		if (tactical == null) return;
-		SectorEntityToken pursuit = tactical.getTarget();
-		if (pauseAttack && pursuit != null) {
-			defender.getAI().doNotAttack(pursuit, 1f);
 		}
 		tactical.setTarget(null);
 		tactical.forceTargetReEval();
+		if (target != null && target.getPrimaryEntity() != null
+				&& !assignmentIs(defender, FleetAssignment.ORBIT_AGGRESSIVE, target.getPrimaryEntity())) {
+			giveDefenderOrbit(defender, target);
+		}
 	}
 
 	/**
