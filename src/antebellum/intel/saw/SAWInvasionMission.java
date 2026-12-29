@@ -38,8 +38,8 @@ import antebellum.AntebellumModPlugin;
 /**
  * Special Second AI War invasion. Not on a spawn cooldown. An invasion force gathers in hyperspace
  * around the target, regroups at one jump point inside the target system, then travels to the target,
- * fights the station if one is present, bombards,
- * then holds the planet for the order's invasion length.
+ * fights the station if one is present, waits until the attacking force has won the fight
+ * and is orbiting the planet, then bombards and holds the planet for the order's invasion length.
  * If that hold is uninterrupted, the market changes to the order's capture faction.
  *
  * Call {@link #spawn(Order)} for a later invasion. The pirate invasion of Tibicena is
@@ -163,6 +163,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	public static final String MEM_ATTACKER = "$ante_saw_invasionAttacker";
 	public static final String MEM_DEFENDER = "$ante_saw_invasionDefender";
+	public static final String MEM_DEFENDER_MUSTER = "$ante_saw_invasionDefenderMuster";
 	public static final String MEM_ACTIVE = "$ante_saw_invasionActive";
 
 	protected enum Phase {
@@ -292,6 +293,8 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected Phase phase = Phase.PREP;
 	protected float pausedStationDays = -1f;
 	protected boolean stationHoldLogged;
+	protected boolean bombardWaitLogged;
+	protected boolean defendersReleased;
 	protected boolean gatherTimedOut;
 	protected long startTimestamp;
 	protected long defenderSpawnTimestamp;
@@ -301,6 +304,9 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected long saturateStartTimestamp;
 	protected long invadeStartTimestamp;
 	protected long occupyStartTimestamp;
+	protected long bombardPauseTimestamp;
+	protected long saturatePauseTimestamp;
+	protected long invadePauseTimestamp;
 	protected boolean stationFightStarted;
 	protected boolean fightWasActive;
 	protected long fightReturnTimestamp;
@@ -698,28 +704,28 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "ragnar: a Tri-Tachyon invasion from Culann [culann] to Ragnar Complex [ragnar_complex], "
 				+ "two large fleets of 200, two medium fleets of 150, and two pickets of 100. "
 				+ "Hegemony defenders muster at Ragnar Complex, Jangala, Raesvelg, and Chicomoztoc and move to Ragnar Complex. "
-				+ "The force fights the station if one is present, bombards, then invades for "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then invades for "
 				+ (int) INVADE_DAYS + " days. A destroyed station does not finish repairs while the invasion holds the planet. "
 				+ "An uninterrupted invasion takes the planet, and the fleets stay there for "
 				+ (int) OCCUPY_DAYS + " days before despawning. "
 				+ "eochu: a Hegemony pacification from Chicomoztoc [chicomoztoc] to Eochu Bres [eochu_bres], "
 				+ "the same force sizes as the Ragnar invasion. Tri-Tachyon defenders muster at Eochu Bres and Culann and move to Eochu Bres. "
-				+ "The force fights the station if one is present, bombards, then pacifies for "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then pacifies for "
 				+ (int) INVADE_DAYS + " days. Success leaves Eochu Bres with Tri-Tachyon and sends the attackers home. "
 				+ "chicomoztoc: a Tri-Tachyon strike from Culann [culann] to Chicomoztoc [chicomoztoc], "
 				+ "five large fleets of 220, three medium fleets of 160, and two pickets of 110. "
 				+ "Hegemony defenders muster at Chicomoztoc, Coatl, Jangala, and Eventide and move to Chicomoztoc. "
-				+ "The force fights the station if one is present, bombards, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then destroys Chicomoztoc with the vanilla Sindria explosion instead of invading. "
 				+ "culann: a Hegemony strike from Chicomoztoc [chicomoztoc] to Culann [culann], "
 				+ "the same force sizes as the Chicomoztoc strike. Tri-Tachyon defenders muster at Culann, Eochu Bres, Tibicena, and Skathi and move to Culann. "
-				+ "The force fights the station if one is present, bombards, then destroys Culann with the vanilla Sindria explosion instead of invading. "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then destroys Culann with the vanilla Sindria explosion instead of invading. "
 				+ "raesvelg: a Tri-Tachyon slight-win invasion from Culann [culann] to Raesvelg [raesvelg], "
 				+ "the same force sizes as the Ragnar invasion, plus 12 Valkyries. Hegemony defenders muster at Raesvelg, Ragnar Complex, Jangala, and Chicomoztoc and move to Raesvelg. "
-				+ "The force fights the station if one is present, bombards, then invades for "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then invades for "
 				+ (int) INVADE_DAYS + " days. An uninterrupted invasion takes Raesvelg for Tri-Tachyon. "
 				+ "skathi: a Hegemony slight-win invasion from Chicomoztoc [chicomoztoc] to Skathi [skathi], "
 				+ "the same force sizes. Tri-Tachyon defenders muster at Skathi, Culann, and Eochu Bres and move to Skathi. "
-				+ "The force fights the station if one is present, bombards, then invades for "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, then invades for "
 				+ (int) INVADE_DAYS + " days. An uninterrupted invasion takes Skathi for the Hegemony. "
 				+ "Every invasion gathers in hyperspace near the target before entering the system, then regroups at one jump point inside. "
 				+ "There is no spawn cooldown. Strategic bombing is a separate command: AnteWarBombard nachiketa or AnteWarBombard eochu.";
@@ -732,7 +738,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 				+ "Success decivilizes Nachiketa and leaves its battlestation on the map as an abandoned station. "
 				+ "eochu: Hegemony strategic bombing from Chicomoztoc [chicomoztoc] to Eochu Bres [eochu_bres], "
 				+ "the same force sizes. Tri-Tachyon defenders muster at Eochu Bres and Culann. "
-				+ "The force fights the station if one is present, performs a tactical bombardment, then saturates the planet for "
+				+ "The force fights the station if one is present, then bombards only after the fight is won and the fleets are orbiting the planet, performs a tactical bombardment, then saturates the planet for "
 				+ (int) SATURATION_DAYS + " days. Success effects apply only if that saturation finishes. "
 				+ "Successful Eochu Bres bombing removes the orbital solar array. The physical mirrors are then bombarded for 3 days, close toward the planet, and are removed; once they are gone, Eochu Bres gains the vanilla Cold condition. "
 				+ "This is not the Hegemony pacification of Eochu Bres. That mission stays on AnteWarInvade eochu. "
@@ -999,6 +1005,11 @@ public class SAWInvasionMission implements EveryFrameScript {
 		String home = muster != null ? muster.getName() : target.getName();
 		fleet.setName(home + (picket ? " Defense Picket" : " Defense Fleet"));
 		fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER, true);
+		if (muster != null && muster.getId() != null) {
+			fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER_MUSTER, muster.getId());
+		} else if (target != null && target.getId() != null) {
+			fleet.getMemoryWithoutUpdate().set(MEM_DEFENDER_MUSTER, target.getId());
+		}
 		makeHostileTo(fleet, attackerFactionId);
 		holdMissionCourse(fleet);
 	}
@@ -1101,7 +1112,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			CampaignFleetAPI fleet = attackers.get(i);
 			if (fleetAlive(fleet) && target != null) makeHostileTo(fleet, target.getFactionId());
 		}
-		if (attackerFactionId != null) {
+		if (!defendersReleased && attackerFactionId != null) {
 			for (int i = 0; i < defenders.size(); i++) {
 				CampaignFleetAPI fleet = defenders.get(i);
 				if (fleetAlive(fleet)) makeHostileTo(fleet, attackerFactionId);
@@ -1805,15 +1816,17 @@ public class SAWInvasionMission implements EveryFrameScript {
 				finishFleets(source);
 				return;
 			}
-			if (!stationCanFight(target)) {
+			if (readyForBombardment(target)) {
 				beginBombardHold(target);
-			} else {
+			} else if (stationCanFight(target)) {
 				CampaignFleetAPI station = Misc.getStationFleet(target);
 				if (leadNeedsOrder(FleetAssignment.ATTACK_LOCATION, station)) {
 					giveStationAttack(target);
 				} else {
 					orderEscorts();
 				}
+			} else {
+				waitToBombard(target);
 			}
 			break;
 		case BOMBARD:
@@ -1824,6 +1837,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				finishFleets(source);
 				return;
 			}
+			if (!readyForBombardment(target)) {
+				pauseHoldClock(true, false, false);
+				waitToBombard(target);
+				break;
+			}
+			resumeHoldClock(true, false, false);
 			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveHold(target, BOMBARD_DAYS + 1f, "bombarding");
 			} else {
@@ -1845,6 +1864,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				finishFleets(source);
 				return;
 			}
+			if (!readyForBombardment(target)) {
+				pauseHoldClock(false, true, false);
+				waitToBombard(target);
+				break;
+			}
+			resumeHoldClock(false, true, false);
 			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveHold(target, SATURATION_DAYS + 1f, "saturating");
 			} else {
@@ -1864,6 +1889,12 @@ public class SAWInvasionMission implements EveryFrameScript {
 				finishFleets(source);
 				return;
 			}
+			if (!readyForBombardment(target)) {
+				pauseHoldClock(false, false, true);
+				waitToBombard(target);
+				break;
+			}
+			resumeHoldClock(false, false, true);
 			if (leadNeedsOrder(FleetAssignment.ORBIT_PASSIVE, target.getPrimaryEntity())) {
 				giveHold(target, invadeDays + 1f, holdAction());
 			} else {
@@ -1942,6 +1973,10 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void tickDefenders(float days) {
+		if (defendersReleased) {
+			finishDefenderRelease();
+			return;
+		}
 		MarketAPI target = findMarket(targetId);
 		boolean expired = Global.getSector().getClock().getElapsedDaysSince(defenderSpawnTimestamp) >= DEFENDER_LIFETIME_DAYS;
 		for (int i = 0; i < defenders.size(); i++) {
@@ -2038,9 +2073,18 @@ public class SAWInvasionMission implements EveryFrameScript {
 	}
 
 	protected void beginAtPlanet(MarketAPI target) {
+		if (readyForBombardment(target)) {
+			stationFightStarted = false;
+			if (!stationCanFight(target)) {
+				AntebellumModPlugin.log.info("Antebellum: " + logKind() + " found no fighting station at " + target.getName()
+						+ "; skipping the station fight.");
+			}
+			beginBombardHold(target);
+			return;
+		}
+		phase = Phase.STATION;
 		if (stationCanFight(target)) {
 			stationFightStarted = true;
-			phase = Phase.STATION;
 			giveStationAttack(target);
 			AntebellumModPlugin.log.info("Antebellum: " + logKind() + " engaging station at " + target.getName());
 			return;
@@ -2048,17 +2092,69 @@ public class SAWInvasionMission implements EveryFrameScript {
 		stationFightStarted = false;
 		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " found no fighting station at " + target.getName()
 				+ "; skipping the station fight.");
-		beginBombardHold(target);
+		waitToBombard(target);
+	}
+
+	/**
+	 * Bombardment, including the vanilla glow, starts only after any station fight is over,
+	 * the attacking force has won the local battle, and the fleets are orbiting the planet.
+	 * A world with no station, such as Raesvelg, still has to wait out the defender fight.
+	 */
+	protected boolean readyForBombardment(MarketAPI target) {
+		if (target == null || target.getPrimaryEntity() == null) return false;
+		if (stationCanFight(target)) return false;
+		if (forceInBattle()) return false;
+		return forceOnTightHold(target);
+	}
+
+	protected void waitToBombard(MarketAPI target) {
+		if (target == null) return;
+		if (!bombardWaitLogged) {
+			AntebellumModPlugin.log.info("Antebellum: " + logKind() + " waiting to bombard " + target.getName()
+					+ " until the fight is won and the force is orbiting the planet.");
+			bombardWaitLogged = true;
+		}
+		if (fightingAttacker(target) != null) {
+			joinOngoingFight(target);
+			return;
+		}
+		giveHold(target, 2f, "holding");
+	}
+
+	protected void pauseHoldClock(boolean bombard, boolean saturate, boolean invade) {
+		long now = Global.getSector().getClock().getTimestamp();
+		if (bombard && bombardPauseTimestamp == 0L) bombardPauseTimestamp = now;
+		if (saturate && saturatePauseTimestamp == 0L) saturatePauseTimestamp = now;
+		if (invade && invadePauseTimestamp == 0L) invadePauseTimestamp = now;
+	}
+
+	protected void resumeHoldClock(boolean bombard, boolean saturate, boolean invade) {
+		long now = Global.getSector().getClock().getTimestamp();
+		if (bombard && bombardPauseTimestamp != 0L) {
+			bombardStartTimestamp += now - bombardPauseTimestamp;
+			bombardPauseTimestamp = 0L;
+		}
+		if (saturate && saturatePauseTimestamp != 0L) {
+			saturateStartTimestamp += now - saturatePauseTimestamp;
+			saturatePauseTimestamp = 0L;
+		}
+		if (invade && invadePauseTimestamp != 0L) {
+			invadeStartTimestamp += now - invadePauseTimestamp;
+			invadePauseTimestamp = 0L;
+		}
 	}
 
 	protected void beginBombardHold(MarketAPI target) {
 		phase = Phase.BOMBARD;
 		bombardStartTimestamp = Global.getSector().getClock().getTimestamp();
+		bombardPauseTimestamp = 0L;
+		bombardWaitLogged = false;
 		giveHold(target, BOMBARD_DAYS + 1f, "bombarding");
 	}
 
 	protected void attemptBombard(MarketAPI target, MarketAPI source) {
 		if (bombardAttempted) return;
+		if (!readyForBombardment(target)) return;
 		bombardAttempted = true;
 
 		if (!strongEnoughToBombard()) {
@@ -2094,6 +2190,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginSaturate(MarketAPI target) {
 		phase = Phase.SATURATE;
 		saturateStartTimestamp = Global.getSector().getClock().getTimestamp();
+		saturatePauseTimestamp = 0L;
 		giveHold(target, SATURATION_DAYS + 1f, "saturating");
 		playSaturationBombardment(target);
 		String text = attackerFactionName() + " strategic bombing force is saturating " + target.getName()
@@ -2104,6 +2201,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 
 	protected void playSaturationBombardment(MarketAPI target) {
 		if (target == null || target.getPrimaryEntity() == null) return;
+		if (!readyForBombardment(target)) return;
 		SectorEntityToken planet = target.getPrimaryEntity();
 		int running = 0;
 		if (planet.getScripts() != null) {
@@ -2141,7 +2239,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return;
 		}
 		SAWDevastationScore.addSaturationBombardment(target);
-		landDefenders(target.getPrimaryEntity());
+		standDownDefenders();
 		succeeded = true;
 		outcome = attackerFactionName() + " completed strategic bombing of " + target.getName() + ".";
 		AntebellumModPlugin.log.info("Antebellum: " + outcome);
@@ -2211,7 +2309,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 			return;
 		}
 		SAWAztlanNukeEffects.applyAftermath(targetId);
-		if (planet != null) landDefenders(planet);
+		if (planet != null) standDownDefenders();
 		phase = Phase.RETURN;
 		if (forceAlive()) giveReturnAssignments(source);
 		else completeReturn();
@@ -2220,6 +2318,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void beginInvade(MarketAPI target) {
 		phase = Phase.INVADE;
 		invadeStartTimestamp = Global.getSector().getClock().getTimestamp();
+		invadePauseTimestamp = 0L;
 		giveHold(target, invadeDays + 1f, holdAction());
 		playInvasionBombardment(target);
 		String text = attackerFactionName() + " invasion force is " + holdAction() + " " + target.getName()
@@ -2256,6 +2355,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 */
 	protected void playInvasionBombardment(MarketAPI target) {
 		if (target == null || target.getPrimaryEntity() == null) return;
+		if (!readyForBombardment(target)) return;
 		SectorEntityToken planet = target.getPrimaryEntity();
 		if (bombardmentVisualRunning(planet)) return;
 		MarketCMD.addBombardVisual(planet);
@@ -2276,7 +2376,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		SDResolution.changeFaction(target, captureFactionId, null, 0);
 		if (target.getPrimaryEntity() != null) target.getPrimaryEntity().setFaction(captureFactionId);
 		settlePirateCapture(target);
-		landDefenders(target.getPrimaryEntity());
+		standDownDefenders();
 		succeeded = true;
 		outcome = factionDisplayName(captureFactionId) + " took " + target.getName() + " from " + previous + ".";
 		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " " + outcome);
@@ -2297,7 +2397,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	 */
 	protected void finishPacify(MarketAPI target) {
 		if (target == null) return;
-		landDefenders(target.getPrimaryEntity());
+		standDownDefenders();
 		succeeded = true;
 		outcome = attackerFactionName() + " pacified " + target.getName()
 				+ ". " + target.getName() + " stays with " + factionDisplayName(target.getFactionId()) + ".";
@@ -2393,6 +2493,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 		}
 		awardSpecialFailure();
 		SAWWarBarEvents.noteMissionFinished(targetId, strategicBombing, false, attackerFactionId, defenderFactionId);
+		standDownDefenders();
 	}
 
 	protected void awardSpecialFailure() {
@@ -2463,6 +2564,7 @@ public class SAWInvasionMission implements EveryFrameScript {
 	protected void endBecauseMarketsGone(MarketAPI source, MarketAPI target) {
 		if (!succeeded) fail("Target or source market disappeared.");
 		if (!marketPresent(target)) despawnDefenders();
+		else standDownDefenders();
 		if (phase != Phase.DONE) {
 			phase = Phase.RETURN;
 			if (marketPresent(source) && forceAlive()) {
@@ -2714,11 +2816,123 @@ public class SAWInvasionMission implements EveryFrameScript {
 		defenders.clear();
 	}
 
-	protected void landDefenders(SectorEntityToken planet) {
+	/**
+	 * After the invasion ends, leftover defenders stop the invasion-defense orders.
+	 * Surviving fleets patrol like ordinary fleets instead of staying on "defending" assignments.
+	 * The old landing order was overwritten on the next tick, which left small remnants
+	 * still trying to defend after the attackers despawned.
+	 */
+	protected void standDownDefenders() {
+		if (defendersReleased) {
+			finishDefenderRelease();
+			return;
+		}
+		MarketAPI target = findMarket(targetId);
+		if (!marketPresent(target)) {
+			defendersReleased = true;
+			despawnDefenders();
+			return;
+		}
+		defendersReleased = true;
+		AntebellumModPlugin.log.info("Antebellum: " + logKind() + " released leftover defenders at "
+				+ targetPlanetName() + " to normal patrols.");
+		finishDefenderRelease();
+	}
+
+	protected void finishDefenderRelease() {
+		MarketAPI target = findMarket(targetId);
+		boolean anyLeft = false;
 		for (int i = 0; i < defenders.size(); i++) {
 			CampaignFleetAPI fleet = defenders.get(i);
-			if (fleetAlive(fleet)) SAWFleetDespawn.into(fleet, planet);
+			if (!fleetAlive(fleet)) {
+				defenders.set(i, null);
+				continue;
+			}
+			if (fleet.getBattle() != null) {
+				anyLeft = true;
+				continue;
+			}
+			releaseDefenderAsPatrol(fleet, target);
+			defenders.set(i, null);
 		}
+		if (!anyLeft) defenders.clear();
+	}
+
+	protected void releaseDefenderAsPatrol(CampaignFleetAPI fleet, MarketAPI target) {
+		if (!fleetAlive(fleet)) return;
+		clearDefenderMissionFlags(fleet);
+		if (fleet.getAI() instanceof ModularFleetAIAPI) {
+			TacticalModulePlugin tactical = ((ModularFleetAIAPI) fleet.getAI()).getTacticalModule();
+			if (tactical != null) {
+				tactical.setTarget(null);
+				tactical.forceTargetReEval();
+			}
+		}
+		MarketAPI home = patrolHome(fleet, target);
+		SectorEntityToken homeEntity = home != null ? home.getPrimaryEntity() : null;
+		fleet.clearAssignments();
+		clearPlanetOrbit(fleet);
+		if (homeEntity == null) {
+			fleet.setNoAutoDespawn(Boolean.FALSE);
+			return;
+		}
+		String patrolText = "patrolling " + home.getName();
+		if (fleet.getContainingLocation() != homeEntity.getContainingLocation()) {
+			fleet.addAssignment(FleetAssignment.GO_TO_LOCATION, homeEntity, 1000f,
+					"returning to " + home.getName());
+		}
+		fleet.addAssignment(FleetAssignment.PATROL_SYSTEM, homeEntity, 1000f, patrolText);
+		fleet.setNoAutoDespawn(Boolean.FALSE);
+	}
+
+	protected void clearDefenderMissionFlags(CampaignFleetAPI fleet) {
+		if (fleet == null) return;
+		fleet.getMemoryWithoutUpdate().unset(MEM_DEFENDER);
+		fleet.getMemoryWithoutUpdate().unset(MEM_DEFENDER_MUSTER);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_WAR_FLEET);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_FIGHT_TO_THE_LAST);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_FLEET_DO_NOT_GET_SIDETRACKED);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_BUSY);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_SPECIAL_ACTION);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_NO_MILITARY_RESPONSE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.FLEET_NOT_CHASING_GHOST);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.DO_NOT_TRY_TO_AVOID_NEARBY_FLEETS);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_HOSTILE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_MAKE_AGGRESSIVE);
+		fleet.getMemoryWithoutUpdate().unset(MemFlags.MEMORY_KEY_LOW_REP_IMPACT);
+	}
+
+	protected MarketAPI patrolHome(CampaignFleetAPI fleet, MarketAPI target) {
+		String musterId = null;
+		if (fleet != null) {
+			musterId = fleet.getMemoryWithoutUpdate().getString(MEM_DEFENDER_MUSTER);
+		}
+		MarketAPI muster = findMarket(musterId);
+		if (ownedByDefenders(muster)) return muster;
+		if (ownedByDefenders(target)) return target;
+		if (muster != null && muster.getContainingLocation() != null) {
+			MarketAPI local = defenderMarketIn(muster.getContainingLocation());
+			if (local != null) return local;
+		}
+		if (target != null && target.getContainingLocation() != null) {
+			MarketAPI local = defenderMarketIn(target.getContainingLocation());
+			if (local != null) return local;
+		}
+		if (marketPresent(muster)) return muster;
+		return target;
+	}
+
+	protected boolean ownedByDefenders(MarketAPI market) {
+		return marketPresent(market) && defenderFactionId != null && defenderFactionId.equals(market.getFactionId());
+	}
+
+	protected MarketAPI defenderMarketIn(LocationAPI location) {
+		if (location == null || defenderFactionId == null) return null;
+		for (MarketAPI market : Global.getSector().getEconomy().getMarketsCopy()) {
+			if (market == null || market.getContainingLocation() != location) continue;
+			if (ownedByDefenders(market)) return market;
+		}
+		return null;
 	}
 
 	protected boolean anyDefenderAlive() {
